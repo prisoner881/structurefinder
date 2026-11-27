@@ -1,0 +1,192 @@
+"""Company-name normalisation and conservative matching.
+
+Two forms are derived from a name:
+
+* **canonical** - lower-case ASCII, punctuation removed, legal-form words
+  normalised ("Incorporated" -> "inc", "L.L.C." -> "llc") but kept.
+* **core** - the canonical form with trailing legal-form tokens removed.
+
+Matching is deliberately strict.  There is no fuzzy scoring: two names match
+only if their canonical forms are identical, or their cores are identical and
+their legal forms are compatible.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from functools import lru_cache
+
+# single-word normalisations applied token by token
+_WORD_MAP = {
+    "incorporated": "inc",
+    "incorporation": "inc",
+    "corporation": "corp",
+    "company": "co",
+    "companies": "cos",
+    "limited": "ltd",
+    "limitada": "ltda",
+    "ltée": "ltee",
+    "plc": "plc",
+    "gesellschaft": "gesellschaft",
+}
+
+# multi-word legal forms, applied (in order) to the token string after _WORD_MAP
+_PHRASE_MAP = [
+    ("public ltd co", "plc"),
+    ("ltd liability co", "llc"),
+    ("ltd liability partnership", "llp"),
+    ("ltd liability limited partnership", "lllp"),
+    ("ltd partnership", "lp"),
+    ("unltd co", "uc"),
+    ("unlimited co", "uc"),
+    ("designated activity co", "dac"),
+    ("gesellschaft mit beschrankter haftung", "gmbh"),
+    ("mit beschrankter haftung", "mbh"),
+    ("aktiengesellschaft", "ag"),
+    ("kommanditgesellschaft", "kg"),
+    ("sociedad anonima", "sa"),
+    ("societe anonyme", "sa"),
+    ("sociedade anonima", "sa"),
+    ("societa per azioni", "spa"),
+    ("societa a responsabilita limitata", "srl"),
+    ("societe par actions simplifiee", "sas"),
+    ("societe a responsabilite limitee", "sarl"),
+    ("sociedad de responsabilidad limitada", "srl"),
+    ("besloten vennootschap", "bv"),
+    ("naamloze vennootschap", "nv"),
+    ("private ltd", "pvt ltd"),
+    ("proprietary ltd", "pty ltd"),
+    ("kabushiki kaisha", "kk"),
+    ("aktiebolag", "ab"),
+    ("aksjeselskap", "as"),
+    ("aktieselskab", "as"),
+    ("anpartsselskab", "aps"),
+]
+
+# tokens that are legal forms (stripped from the end of a name to get the core)
+LEGAL_SUFFIXES = frozenset("""
+inc corp co cos ltd llc lp llp lllp plc pllc pc gmbh mbh ag kg kgaa se sa sas sasu sarl
+bv nv srl spa sl slu ab publ as asa aps oy oyj kk gk pte pty pvt ltda ltee uc ulc dac
+ug cv sapi de rl bhd sdn tbk jsc ojsc pjsc ooo zao ao spzoo sp zoo kft zrt nyrt doo dd
+ead sro lda sc scs sca scrl cvba bvba sprl ehf hf sal wll fze fzco fzllc lc unltd
+na nyrt sapa sae saa sab saic sacv bhd mbh co kgaa limited
+""".split())
+
+# tokens that describe an organisation but are not distinctive on their own
+GENERIC_WORDS = frozenset("""
+the and of group holding holdings international intl global worldwide services service
+solutions systems technologies technology company co corp inc ltd llc enterprises
+industries partners management capital ventures trust bank investments
+""".split())
+
+_SINGLE_LETTER_RUN = re.compile(r"\b(?:[a-z0-9] )+[a-z0-9]\b")
+
+
+def _ascii(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in text if not unicodedata.combining(ch))
+
+
+@lru_cache(maxsize=65536)
+def canonical(name: str | None) -> str:
+    """Return the canonical form of a company name ("" for empty input)."""
+    if not name:
+        return ""
+    s = _ascii(name).lower()
+    s = s.replace("&", " and ").replace("+", " and ")
+    s = re.sub(r"['’`´]", "", s)          # McDonald's -> mcdonalds
+    s = re.sub(r"[^a-z0-9]+", " ", s).strip()
+    # collapse runs of single characters: "l l c" -> "llc", "s a" -> "sa"
+    s = _SINGLE_LETTER_RUN.sub(lambda m: m.group(0).replace(" ", ""), s)
+    tokens = [_WORD_MAP.get(t, t) for t in s.split()]
+    s = " ".join(tokens)
+    for phrase, repl in _PHRASE_MAP:
+        s = re.sub(rf"\b{phrase}\b", repl, s)
+    tokens = s.split()
+    if len(tokens) > 1 and tokens[0] == "the":
+        tokens = tokens[1:]
+    return " ".join(tokens)
+
+
+def split_suffix(name: str | None) -> tuple[str, tuple[str, ...]]:
+    """Split a name into (core, legal-form tokens)."""
+    tokens = canonical(name).split()
+    suffix: list[str] = []
+    while len(tokens) > 1 and tokens[-1] in LEGAL_SUFFIXES:
+        suffix.insert(0, tokens.pop())
+    return " ".join(tokens), tuple(suffix)
+
+
+def core(name: str | None) -> str:
+    return split_suffix(name)[0]
+
+
+def has_legal_suffix(name: str | None) -> bool:
+    return bool(split_suffix(name)[1])
+
+
+def is_distinctive(core_name: str) -> bool:
+    """True if a core name is specific enough to be matched on its own."""
+    tokens = [t for t in core_name.split() if t not in GENERIC_WORDS]
+    if not tokens:
+        return False
+    return len("".join(tokens)) >= 3
+
+
+def names_match(a: str | None, b: str | None, *, allow_missing_suffix: bool = True) -> bool:
+    """Conservative equality test for two organisation names.
+
+    * identical canonical forms always match;
+    * otherwise the cores must be identical and distinctive, and the legal
+      forms must be identical - or, if ``allow_missing_suffix``, one side may
+      have no legal form at all (e.g. a Wikidata label "WhatsApp" versus the
+      legal name "WhatsApp LLC").
+    """
+    ca, cb = canonical(a), canonical(b)
+    if not ca or not cb:
+        return False
+    if ca == cb:
+        return True
+    core_a, suf_a = split_suffix(a)
+    core_b, suf_b = split_suffix(b)
+    if core_a != core_b or not is_distinctive(core_a):
+        return False
+    if not suf_a or not suf_b:
+        return allow_missing_suffix
+    return suf_a == suf_b
+
+
+def any_names_match(names_a, names_b, **kw) -> bool:
+    return any(names_match(x, y, **kw) for x in names_a if x for y in names_b if y)
+
+
+def normalize_text(text: str) -> str:
+    """Normalise free text so that :func:`text_contains_name` can search it."""
+    return " " + canonical(text) + " "
+
+
+def text_contains_name(normalized_text: str, name: str, *, require_suffix: bool = True) -> bool:
+    """True if ``name`` occurs as a whole phrase in text from :func:`normalize_text`.
+
+    With ``require_suffix`` the name must carry a legal form (e.g. "Acme Brick
+    Company"), which makes accidental matches on ordinary words unlikely.
+    """
+    core_name, suffix = split_suffix(name)
+    if require_suffix and not suffix:
+        return False
+    if not is_distinctive(core_name):
+        return False
+    needle = canonical(name)
+    return bool(needle) and f" {needle} " in normalized_text
+
+
+def display_name(*candidates: str | None) -> str:
+    """Pick a human-friendly name: prefer mixed case over ALL CAPS."""
+    names = [c for c in candidates if c]
+    if not names:
+        return ""
+    for n in names:
+        if not n.isupper():
+            return n
+    return names[0]

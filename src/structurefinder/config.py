@@ -1,0 +1,55 @@
+"""Runtime configuration."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import __version__
+
+
+def default_cache_dir() -> Path:
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return Path(base) / "structurefinder"
+
+
+@dataclass
+class Config:
+    # Contact string (normally an e-mail address) sent in the User-Agent to
+    # services whose access policies require one (SEC EDGAR, Wikidata).
+    contact: str | None = None
+    companies_house_key: str | None = None
+    cache_dir: Path | None = None  # None disables the cache
+    cache_ttl_hours: float = 24.0
+    timeout: float = 30.0
+    website_timeout: float = 15.0
+    domain_guessing: bool = True
+    max_domain_lookups: int = 250
+    reverse_sec_search: bool = True
+    max_children_per_source: int = 2000
+    workers: int = 12
+
+    @classmethod
+    def from_env(cls, **overrides) -> "Config":
+        cfg = cls(
+            contact=os.environ.get("STRUCTUREFINDER_CONTACT") or None,
+            companies_house_key=os.environ.get("COMPANIES_HOUSE_API_KEY") or None,
+            cache_dir=default_cache_dir(),
+        )
+        for key, value in overrides.items():
+            if value is not None:
+                setattr(cfg, key, value)
+        return cfg
+
+    @property
+    def api_user_agent(self) -> str:
+        """User-Agent for data APIs (identifies the tool and, if set, a contact)."""
+        if self.contact:
+            return f"structurefinder/{__version__} ({self.contact})"
+        return f"structurefinder/{__version__}"
+
+    @property
+    def web_user_agent(self) -> str:
+        """User-Agent for fetching ordinary company websites."""
+        return f"Mozilla/5.0 (compatible; structurefinder/{__version__})"

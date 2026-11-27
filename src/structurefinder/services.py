@@ -1,0 +1,20 @@
+"""Container for the source adapters used in a run."""
+
+from __future__ import annotations
+
+from .context import Context
+from .sources.companies_house import CompaniesHouse
+from .sources.entra import Entra
+from .sources.gleif import Gleif
+from .sources.sec import Sec
+from .sources.wikidata import Wikidata
+
+
+class Services:
+    def __init__(self, ctx: Context):
+        self.ctx = ctx
+        self.gleif = Gleif(ctx)
+        self.sec = Sec(ctx)
+        self.wikidata = Wikidata(ctx)
+        self.companies_house = CompaniesHouse(ctx)
+        self.entra = Entra(ctx)

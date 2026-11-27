@@ -1,0 +1,175 @@
+"""Parser for SEC "list of subsidiaries" exhibits (10-K Exhibit 21, 20-F Exhibit 8).
+
+The exhibits have no fixed format.  Common shapes handled here:
+
+* HTML tables: ``Name | Jurisdiction [| Percent owned]``
+* lines: ``Name (Jurisdiction)``
+* lines: ``Name ........ Jurisdiction`` / ``Name<tab>Jurisdiction``
+* lines: ``Name, a Delaware corporation``
+* bare lines ending in a legal form (``Acme Widgets, LLC``)
+
+An entry is kept only if it carries a legal form or a recognised jurisdiction,
+and is dropped if a stated ownership percentage is 50% or less.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from bs4 import BeautifulSoup
+
+from .. import names
+from ..jurisdictions import is_bare_jurisdiction, normalize_jurisdiction
+
+
+@dataclass
+class Ex21Entry:
+    name: str
+    jurisdiction: str | None = None   # code, e.g. "US-DE"
+    jurisdiction_text: str | None = None
+    percent: float | None = None
+
+
+_PCT = re.compile(r"^(\d{1,3}(?:\.\d+)?)\s*%?$")
+_HEADER = re.compile(
+    r"^(?:(?:company|legal|entity|subsidiary|corporate)\s+)?names?\b|^subsidiar(?:y|ies)\b|"
+    r"^jurisdiction|^(?:state|country|place|domicile)\b|^exhibit\b|^list of\b|^significant\b|"
+    r"^percent|^%|^ownership|^registrant|^the following|^as of\b|^omitted|^pursuant|^incorporated in\b|"
+    r"^organized under|^\(?continued\)?$|^page\b|^\*|^note",
+    re.I)
+_LEADING_JUNK = re.compile(r"^\s*(?:[-•·*▪●]+|\(?\d{1,3}[.)]|\(?[a-z][.)])\s+")
+_TRAILING_JUNK = re.compile(r"(?:\s*(?:\(\d{1,2}\)|\*+|†|‡|\[\d{1,2}\]|\(\w\)))+\s*$")
+_PAREN = re.compile(r"^(?P<name>.+?)\s*\((?P<jur>[^()]{2,60})\)\s*$")
+_SEPARATED = re.compile(r"^(?P<name>.+?)(?:\t+|\s{3,}|\s*[.·…_]{3,}\s*|\s+[-–—]\s+)(?P<jur>[^\t]{2,60})$")
+_COMMA_JUR = re.compile(r"^(?P<name>.+?),\s+(?P<jur>[A-Z][A-Za-z .'()-]{1,40})$")
+_A_STATE_CORP = re.compile(
+    r"^(?P<name>.+?),?\s+an?\s+(?P<jur>[A-Z][A-Za-z .]+?)\s+(?:corporation|limited liability company|"
+    r"limited partnership|general partnership|company|partnership|corp\.?|business trust|statutory trust)\.?$")
+_PCT_IN_NAME = re.compile(r"\s*[\(\[]?(\d{1,3}(?:\.\d+)?)\s*%\s*(?:owned|ownership|interest)?[\)\]]?\s*$", re.I)
+
+MAX_NAME_WORDS = 16
+# words that occur in sentences/footnotes but practically never in company names
+_SENTENCE_WORDS = re.compile(r"\b(?:is|are|was|were|not|that|which|would|has|have|been|our|we|its|than|such|these|those)\b", re.I)
+
+
+def _clean(text: str) -> str:
+    text = text.replace("\xa0", " ")
+    text = re.sub(r"\s+", " ", text).strip()
+    text = _LEADING_JUNK.sub("", text)
+    text = _TRAILING_JUNK.sub("", text)
+    return text.strip(" :;,")
+
+
+def _plausible_name(name: str, excluded: list[str]) -> bool:
+    if not name or not re.search(r"[A-Za-z]{2}", name):
+        return False
+    if _HEADER.search(name):
+        return False
+    if len(name.split()) > MAX_NAME_WORDS or len(name) > 200:
+        return False
+    if _SENTENCE_WORDS.search(name):
+        return False
+    if is_bare_jurisdiction(name):  # a bare jurisdiction, not a company
+        return False
+    if names.any_names_match([name], excluded, allow_missing_suffix=False):
+        return False
+    return True
+
+
+def _entry(name: str, jur_text: str | None, pct: float | None, excluded: list[str]) -> Ex21Entry | None:
+    name = _clean(name)
+    m = _PCT_IN_NAME.search(name)
+    if m and pct is None:
+        pct = float(m.group(1))
+        name = name[: m.start()].strip(" ,;-")
+    jur = normalize_jurisdiction(jur_text) if jur_text else None
+    if not _plausible_name(name, excluded):
+        return None
+    if not jur and not names.has_legal_suffix(name):
+        return None
+    if pct is not None and pct <= 50:
+        return None
+    return Ex21Entry(name=name, jurisdiction=jur, jurisdiction_text=jur_text if jur else None, percent=pct)
+
+
+def parse_line(line: str, excluded: list[str]) -> Ex21Entry | None:
+    # Keep internal runs of whitespace/tabs: they separate name and jurisdiction.
+    raw = _LEADING_JUNK.sub("", line.replace("\xa0", " ").strip())
+    if not raw:
+        return None
+    collapsed = _clean(raw)
+    for pattern in (_A_STATE_CORP, _PAREN, _SEPARATED, _COMMA_JUR):
+        for candidate in ((raw, collapsed) if pattern is _SEPARATED else (collapsed,)):
+            m = pattern.match(candidate)
+            if m and normalize_jurisdiction(m.group("jur")):
+                return _entry(m.group("name"), m.group("jur").strip(), None, excluded)
+    return _entry(collapsed, None, None, excluded)
+
+
+def _parse_row(cells: list[str], excluded: list[str]) -> Ex21Entry | None:
+    cells = [c for c in (_clean(c) for c in cells) if c and c not in {"%", "$"}]
+    if not cells:
+        return None
+    if len(cells) == 1:
+        return parse_line(cells[0], excluded)
+    name = jur_text = None
+    pct = None
+    for cell in cells:
+        m = _PCT.match(cell)
+        if m and name is not None:
+            if pct is None:
+                pct = float(m.group(1))
+            continue
+        if name is None:
+            if is_bare_jurisdiction(cell):
+                continue  # leading jurisdiction column / section heading
+            name = cell
+        elif jur_text is None and normalize_jurisdiction(cell):
+            jur_text = cell
+    if name is None:
+        return None
+    if jur_text is None:
+        return parse_line(name, excluded) if pct is None else _entry(name, None, pct, excluded)
+    return _entry(name, jur_text, pct, excluded)
+
+
+def parse_exhibit(content: str, filer_names: list[str] | None = None) -> list[Ex21Entry]:
+    """Parse an Exhibit 21 document (HTML or plain text) into subsidiary entries.
+
+    ``filer_names`` are excluded (exhibits often repeat the registrant's name
+    as a heading).
+    """
+    excluded = list(filer_names or [])
+    if "<" not in content[:2000] and "<" not in content[-2000:]:
+        content = "<pre>" + content.replace("&", "&amp;").replace("<", "&lt;") + "</pre>"
+    soup = BeautifulSoup(content, "lxml")
+    for tag in soup(["script", "style", "head"]):
+        tag.decompose()
+
+    entries: list[Ex21Entry] = []
+    for tr in soup.find_all("tr"):
+        cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
+        e = _parse_row(cells, excluded)
+        if e:
+            entries.append(e)
+    for table in soup.find_all("table"):
+        table.decompose()
+
+    for br in soup.find_all("br"):
+        br.replace_with("\n")
+    for tag in soup.find_all(["p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "pre"]):
+        tag.insert_after("\n")
+    for line in soup.get_text().splitlines():
+        e = parse_line(line, excluded)
+        if e:
+            entries.append(e)
+
+    seen, out = set(), []
+    for e in entries:
+        key = names.canonical(e.name)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(e)
+    return out

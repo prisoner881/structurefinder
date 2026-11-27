@@ -1,0 +1,268 @@
+"""Wikidata via the SPARQL query service.
+
+Used for: domain -> organisation (P856 official website), identifier
+cross-references (P1278 LEI, P5531 SEC CIK, P2622 Companies House number),
+parent/subsidiary statements (P749 / P355) and subsidiaries' websites.
+
+Wikidata is crowd-sourced, so relationship statements are tier B.  Statements
+with an end time (P582), deprecated rank or on dissolved organisations (P576)
+are ignored.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from .. import domains as dom
+from ..context import Context
+from ..models import OrgRef
+
+ENDPOINT = "https://query.wikidata.org/sparql"
+ENTITY_PREFIX = "http://www.wikidata.org/entity/"
+LABEL_SERVICE = 'SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }'
+BATCH = 40
+
+# Fast "is this an organisation?" test.  Walking the class hierarchy
+# (P31/P279*) is too slow on the public endpoint, so instead an item counts as
+# an organisation if it has a property that only organisations carry (legal
+# form, headquarters, LEI, SEC CIK, Companies House number, industry,
+# employees, revenue, parent organisation) or is an instance of a common
+# organisation class.
+_ORG_PROPS = "wdt:P1454 wdt:P159 wdt:P1278 wdt:P5531 wdt:P2622 wdt:P452 wdt:P1128 wdt:P2139 wdt:P749"
+_ORG_CLASSES = ("wd:Q43229 wd:Q4830453 wd:Q783794 wd:Q6881511 wd:Q891723 wd:Q658255 wd:Q167037 "
+                "wd:Q1589009 wd:Q219577 wd:Q22687 wd:Q1631111 wd:Q2085381 wd:Q18388277")
+ORG_TEST = ("(EXISTS { VALUES ?op { " + _ORG_PROPS + " } ?item ?op ?anyValue } || "
+            "EXISTS { VALUES ?oc { " + _ORG_CLASSES + " } ?item wdt:P31 ?oc })")
+
+
+@dataclass
+class WDItem:
+    qid: str
+    label: str = ""
+    official_names: list[str] = field(default_factory=list)
+    aliases: list[str] = field(default_factory=list)
+    lei: str | None = None
+    cik: str | None = None
+    ch_number: str | None = None
+    websites: list[str] = field(default_factory=list)
+    country: str | None = None
+    is_org: bool = False
+    dissolved: bool = False
+
+    def orgref(self) -> OrgRef:
+        name = self.official_names[0] if self.official_names else self.label
+        others = [n for n in [self.label, *self.official_names, *self.aliases] if n and n != name]
+        return OrgRef(name=name or self.qid, wikidata=self.qid, lei=self.lei, cik=self.cik,
+                      ch_number=self.ch_number, jurisdiction=self.country,
+                      other_names=others, websites=list(self.websites))
+
+    @property
+    def domains(self) -> list[str]:
+        out = []
+        for url in self.websites:
+            d = dom.website_domain(url)
+            if d and d not in out:
+                out.append(d)
+        return out
+
+
+def _qid(uri: str) -> str:
+    return uri.rsplit("/", 1)[-1]
+
+
+def _proportion(value: str | None) -> float | None:
+    """P1107 value as a float; None if absent or an 'unknown value' blank node."""
+    try:
+        return float(value) if value is not None else None
+    except ValueError:
+        return None
+
+
+def _lit(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+class Wikidata:
+    family = "wikidata"
+
+    def __init__(self, ctx: Context):
+        self.ctx = ctx
+        self._details: dict[str, WDItem] = {}
+
+    def sparql(self, query: str) -> list[dict]:
+        resp = self.ctx.http.get(ENDPOINT, params={"query": query},
+                                 headers={"Accept": "application/sparql-results+json"}, timeout=65, retries=1)
+        if not resp.ok:
+            self.ctx.error(self.family, f"SPARQL query failed: {resp.describe()}")
+            return []
+        try:
+            rows = resp.json()["results"]["bindings"]
+        except (ValueError, KeyError):
+            self.ctx.error(self.family, "SPARQL query returned invalid JSON")
+            return []
+        self.ctx.mark(self.family, "ok")
+        return [{k: v.get("value") for k, v in row.items()} for row in rows]
+
+    # -- lookups -------------------------------------------------------------
+    def qids_by_website(self, domain: str) -> list[str]:
+        values = " ".join(f"<{u}>" for u in dom.url_variants(domain))
+        rows = self.sparql(f"""
+SELECT DISTINCT ?item WHERE {{
+  VALUES ?site {{ {values} }}
+  ?item p:P856 ?st . ?st ps:P856 ?site ; wikibase:rank ?rank .
+  FILTER(?rank != wikibase:DeprecatedRank)
+}} LIMIT 50""")
+        return [_qid(r["item"]) for r in rows]
+
+    def qids_by_name(self, name: str, limit: int = 10) -> list[str]:
+        rows = self.sparql(f"""
+SELECT ?item WHERE {{
+  SERVICE wikibase:mwapi {{
+    bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "EntitySearch";
+                    mwapi:search {_lit(name)}; mwapi:language "en"; mwapi:limit "{limit}" .
+    ?item wikibase:apiOutputItem mwapi:item .
+  }}
+}}""")
+        return [_qid(r["item"]) for r in rows if r.get("item")]
+
+    def qids_by_identifier(self, prop: str, values: list[str]) -> dict[str, str]:
+        """Map identifier value -> QID for property ``prop`` (P1278, P5531, P2622)."""
+        out: dict[str, str] = {}
+        values = [v for v in dict.fromkeys(values) if v]
+        for i in range(0, len(values), 100):
+            chunk = values[i:i + 100]
+            rows = self.sparql(f"""
+SELECT ?item ?v WHERE {{ VALUES ?v {{ {" ".join(_lit(v) for v in chunk)} }} ?item wdt:{prop} ?v . }}""")
+            for r in rows:
+                out.setdefault(r["v"], _qid(r["item"]))
+        return out
+
+    def details(self, qids: list[str]) -> dict[str, WDItem]:
+        """Fetch labels, identifiers, websites and type information for items."""
+        todo = [q for q in dict.fromkeys(qids) if q and q not in self._details]
+        for i in range(0, len(todo), BATCH):
+            chunk = todo[i:i + BATCH]
+            values = " ".join(f"wd:{q}" for q in chunk)
+            items = {q: WDItem(qid=q) for q in chunk}
+            rows = self.sparql(f"""
+SELECT ?item ?itemLabel ?lei ?cik ?ch ?site ?offname ?iso ?dissolved ?isOrg WHERE {{
+  VALUES ?item {{ {values} }}
+  OPTIONAL {{ ?item wdt:P1278 ?lei }}
+  OPTIONAL {{ ?item wdt:P5531 ?cik }}
+  OPTIONAL {{ ?item wdt:P2622 ?ch }}
+  OPTIONAL {{ ?item p:P856 ?ws . ?ws ps:P856 ?site ; wikibase:rank ?wr .
+             FILTER(?wr != wikibase:DeprecatedRank) FILTER NOT EXISTS {{ ?ws pq:P582 ?wend }} }}
+  OPTIONAL {{ ?item wdt:P1448 ?offname . FILTER(LANG(?offname) IN ("en", "mul", "")) }}
+  OPTIONAL {{ ?item wdt:P17 ?c . ?c wdt:P297 ?iso }}
+  OPTIONAL {{ ?item wdt:P576 ?dissolved }}
+  BIND({ORG_TEST} AS ?isOrg)
+  {LABEL_SERVICE}
+}}""")
+            values: dict[str, dict[str, set]] = {q: {"lei": set(), "cik": set(), "ch": set(), "iso": set()}
+                                                  for q in chunk}
+            for r in rows:
+                q = _qid(r["item"])
+                it = items.get(q)
+                if it is None:
+                    continue
+                label = r.get("itemLabel") or ""
+                if label and label != it.qid:
+                    it.label = label
+                if r.get("lei"):
+                    values[q]["lei"].add(r["lei"].strip().upper())
+                if r.get("cik"):
+                    values[q]["cik"].add(r["cik"].strip().zfill(10))
+                if r.get("ch"):
+                    values[q]["ch"].add(r["ch"].strip().upper().zfill(8))
+                if r.get("iso"):
+                    values[q]["iso"].add(r["iso"])
+                if r.get("site") and r["site"] not in it.websites:
+                    it.websites.append(r["site"])
+                if r.get("offname") and r["offname"] not in it.official_names:
+                    it.official_names.append(r["offname"])
+                it.dissolved = it.dissolved or bool(r.get("dissolved"))
+                it.is_org = it.is_org or r.get("isOrg") == "true"
+            # An item carrying several values for an identifier usually conflates
+            # several legal entities (e.g. a group and its national subsidiaries);
+            # such identifiers cannot be trusted, so none is used.
+            for q, it in items.items():
+                v = values[q]
+                it.lei = next(iter(v["lei"])) if len(v["lei"]) == 1 else None
+                it.cik = next(iter(v["cik"])) if len(v["cik"]) == 1 else None
+                it.ch_number = next(iter(v["ch"])) if len(v["ch"]) == 1 else None
+                it.country = next(iter(v["iso"])) if len(v["iso"]) == 1 else None
+            self._details.update(items)
+        return {q: self._details[q] for q in qids if q in self._details}
+
+    # -- relationships ----------------------------------------------------------
+    def _related(self, qid: str, direction: str) -> list[tuple[str, str]]:
+        """(related QID, property) pairs; direction 'parents' or 'children'."""
+        if direction == "parents":
+            a = f"wd:{qid} p:P749 ?st . ?st ps:P749 ?other ."
+            b = f"?other p:P355 ?st . ?st ps:P355 wd:{qid} ."
+        else:
+            a = f"wd:{qid} p:P355 ?st . ?st ps:P355 ?other ."
+            b = f"?other p:P749 ?st . ?st ps:P749 wd:{qid} ."
+        # rank / end-time filters must sit inside each branch, or the query
+        # planner scans every statement and the endpoint times out.
+        live = "?st wikibase:rank ?rank . FILTER(?rank != wikibase:DeprecatedRank) FILTER NOT EXISTS { ?st pq:P582 ?end }"
+        rows = self.sparql(f"""
+SELECT DISTINCT ?other ?how WHERE {{
+  {{ {a} {live} BIND("{'P749' if direction == 'parents' else 'P355'}" AS ?how) }}
+  UNION
+  {{ {b} {live} BIND("{'P355' if direction == 'parents' else 'P749'}" AS ?how) }}
+}} LIMIT 2000""")
+        return [(_qid(r["other"]), r["how"]) for r in rows if r.get("other", "").startswith(ENTITY_PREFIX)]
+
+    def _majority_owned(self, qid: str, direction: str) -> list[tuple[str, str]]:
+        """"Owned by" (P127) statements that indicate control.
+
+        P127 also records minority shareholders, so a statement counts only if
+        its proportion qualifier (P1107) is above 50%, or - with no proportion -
+        if the owner is the item's *sole* recorded owner.
+        """
+        live = "?st wikibase:rank ?rank . FILTER(?rank != wikibase:DeprecatedRank) FILTER NOT EXISTS { ?st pq:P582 ?end }"
+        if direction == "parents":
+            rows = self.sparql(f"""
+SELECT ?other ?prop WHERE {{
+  wd:{qid} p:P127 ?st . ?st ps:P127 ?other . {live}
+  OPTIONAL {{ ?st pq:P1107 ?prop }}
+}} LIMIT 500""")
+            owners = {r["other"] for r in rows}
+            out = []
+            for r in rows:
+                prop = _proportion(r.get("prop"))
+                if (prop is not None and prop > 0.5) or (r.get("prop") is None and len(owners) == 1):
+                    out.append((_qid(r["other"]), "P127"))
+            return out
+        rows = self.sparql(f"""
+SELECT ?other ?prop ?coOwner WHERE {{
+  ?other p:P127 ?st . ?st ps:P127 wd:{qid} . {live}
+  OPTIONAL {{ ?st pq:P1107 ?prop }}
+  OPTIONAL {{ ?other wdt:P127 ?coOwner . FILTER(?coOwner != wd:{qid}) }}
+}} LIMIT 5000""")
+        by_child: dict[str, dict] = {}
+        for r in rows:
+            d = by_child.setdefault(r["other"], {"prop": None, "stated": False, "co": False})
+            if r.get("prop") is not None:
+                d["stated"] = True
+                d["prop"] = _proportion(r["prop"])
+            d["co"] = d["co"] or bool(r.get("coOwner"))
+        return [(_qid(o), "P127") for o, d in by_child.items()
+                if (d["prop"] is not None and d["prop"] > 0.5) or (not d["stated"] and not d["co"])]
+
+    def related_orgs(self, qid: str, direction: str) -> list[tuple[WDItem, list[str]]]:
+        pairs = self._related(qid, direction) + [
+            p for p in self._majority_owned(qid, direction) if p[0].startswith("Q")]
+        props: dict[str, list[str]] = {}
+        for other, how in pairs:
+            props.setdefault(other, [])
+            if how not in props[other]:
+                props[other].append(how)
+        det = self.details(list(props))
+        out = []
+        for q, how in props.items():
+            it = det.get(q)
+            if it and it.is_org and not it.dissolved and it.label:
+                out.append((it, how))
+        return out

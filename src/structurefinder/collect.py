@@ -1,0 +1,219 @@
+"""Collect parent/subsidiary claims about a resolved entity from every source."""
+
+from __future__ import annotations
+
+import logging
+
+from . import jurisdictions, names
+from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, ULTIMATE, UNSPECIFIED,
+                     Claim, Entity, Evidence, OrgRef)
+from .services import Services
+from .sources import gleif as gleif_mod
+from .sources.website import SiteInfo
+
+log = logging.getLogger(__name__)
+
+GLEIF_RECORD_URL = "https://search.gleif.org/#/record/{lei}"
+WIKIDATA_URL = "https://www.wikidata.org/wiki/{qid}"
+WD_PROPS = {"P749": "parent organization (P749)", "P355": "has subsidiary (P355)",
+            "P127": "owned by (P127) as sole or majority owner"}
+
+
+def _is_self(entity: Entity, org: OrgRef) -> bool:
+    e = entity.org
+    if e.id_pairs() & org.id_pairs():
+        return True
+    return names.any_names_match(e.all_names(), org.all_names(), allow_missing_suffix=False)
+
+
+class Collector:
+    def __init__(self, svc: Services, entity: Entity, site: SiteInfo | None):
+        self.svc = svc
+        self.ctx = svc.ctx
+        self.entity = entity
+        self.site = site
+        self.claims: list[Claim] = []
+        self.parent_info: dict = {}
+
+    def add(self, relation: str, level: str, org: OrgRef, ev: Evidence) -> None:
+        if not org.name or _is_self(self.entity, org):
+            return
+        self.claims.append(Claim(relation, level, org, ev))
+
+    def run(self) -> tuple[list[Claim], dict]:
+        steps = [self.gleif_parents, self.companies_house_parents, self.wikidata_relations,
+                 self.website_statements, self.sec_reverse_parents, self.gleif_children,
+                 self.sec_children]
+        for step in steps:
+            try:
+                step()
+            except Exception as exc:  # one failing source must not sink the run
+                log.exception("collector step %s failed", step.__name__)
+                self.ctx.error(step.__name__, f"unexpected error: {exc}")
+        return self.claims, self.parent_info
+
+    # -- parents ---------------------------------------------------------------
+    def gleif_parents(self) -> None:
+        lei = self.entity.org.lei
+        if not lei:
+            return
+        for level in (DIRECT, ULTIMATE):
+            rec, rel, exc = self.svc.gleif.parent(lei, level)
+            if rec and rel:
+                tier, note = gleif_mod.relationship_tier(rel)
+                if not tier or not gleif_mod.record_is_live(rec):
+                    self.parent_info[f"gleif_{level}_discarded"] = note if not tier else "parent LEI not live"
+                    continue
+                reg = rel["attributes"].get("registration", {})
+                self.add(PARENT, level, gleif_mod.orgref_from_record(rec), Evidence(
+                    source="gleif", method=f"gleif:{level}-parent-relationship", tier=tier,
+                    statement=f"GLEIF Level 2 data: {level} accounting-consolidation parent ({note}).",
+                    url=GLEIF_RECORD_URL.format(lei=lei), as_of=(reg.get("lastUpdateDate") or "")[:10] or None,
+                    details={"corroboration_documents": reg.get("corroborationDocuments")}))
+            elif exc:
+                self.parent_info[f"gleif_{level}_reporting_exception"] = gleif_mod.reporting_exception_summary(exc)
+
+    def companies_house_parents(self) -> None:
+        number = self.entity.org.ch_number
+        ch = self.svc.companies_house
+        if not number or not ch.enabled:
+            return
+        for org, natures, url in ch.corporate_controllers(number):
+            self.add(PARENT, DIRECT, org, Evidence(
+                source="companies_house", method="companies-house:psc", tier=TIER_A,
+                statement="UK Companies House PSC register: corporate entity with "
+                          + ", ".join(natures) + ".",
+                url=url))
+
+    def wikidata_relations(self) -> None:
+        qid = self.entity.org.wikidata
+        if not qid:
+            return
+        for direction, relation in (("parents", PARENT), ("children", SUBSIDIARY)):
+            for item, props in self.svc.wikidata.related_orgs(qid, direction):
+                self.add(relation, UNSPECIFIED, item.orgref(), Evidence(
+                    source="wikidata", method="wikidata:" + "+".join(props), tier=TIER_B,
+                    statement="Wikidata statement(s): " + ", ".join(WD_PROPS.get(p, p) for p in props) + ".",
+                    url=WIKIDATA_URL.format(qid=qid)))
+
+    def website_statements(self) -> None:
+        site = self.site
+        if not site or not site.reachable:
+            return
+        # Only use the site if resolution tied it to the entity (not after a
+        # name-only fallback), and not if it redirects to some other operator.
+        if site.domain not in self.entity.domains:
+            return
+        if site.redirected_offsite and site.final_domain not in self.entity.domains:
+            return
+        seen = set()
+        for pname, method, snippet, url in site.parent_statements:
+            key = (names.canonical(pname), method)
+            if key in seen:
+                continue
+            seen.add(key)
+            self.add(PARENT, UNSPECIFIED, OrgRef(name=pname), Evidence(
+                source="website", method=f"website:{method}", tier=TIER_B,
+                statement=f'Company website states: "{snippet[:240]}"', url=url))
+        for sname, url in site.sub_organizations:
+            self.add(SUBSIDIARY, UNSPECIFIED, OrgRef(name=sname), Evidence(
+                source="website", method="website:jsonld-subOrganization", tier=TIER_B,
+                statement="Company website schema.org data lists it as a subOrganization.", url=url))
+
+    def sec_reverse_parents(self) -> None:
+        sec = self.svc.sec
+        if not sec.enabled or not self.ctx.config.reverse_sec_search:
+            return
+        e = self.entity.org
+        # Exact legal names (with legal form) first; then, for entities known only
+        # by a plain name such as Wikidata's "LinkedIn", the core name.  Core-name
+        # matches are always tier B, so they need an independent second source.
+        searches: list[tuple[str, bool]] = []
+        seen_exact, seen_core = set(), set()
+        for n in e.all_names():
+            key = names.canonical(n)
+            if names.has_legal_suffix(n) and key not in seen_exact:
+                seen_exact.add(key)
+                searches.append((n, True))
+        for n in e.all_names():
+            c = names.core(n)
+            if (not names.has_legal_suffix(n) and len(c) >= 4 and names.is_distinctive(c)
+                    and c not in seen_core):
+                seen_core.add(c)
+                searches.append((n, False))
+        done_ciks: set[str] = set()
+        for search_name, exact in sorted(searches, key=lambda s: not s[1])[:4]:
+            key = names.canonical(search_name)
+            for cik in sec.filers_listing(search_name):
+                if cik in done_ciks or (e.cik and int(cik) == int(e.cik)):
+                    continue
+                sl = sec.subsidiary_list(cik)
+                if not sl:
+                    continue
+                for entry in sl.entries:
+                    if exact:
+                        if names.canonical(entry.name) != key:
+                            continue
+                    elif not names.names_match(entry.name, search_name):
+                        continue
+                    if not jurisdictions.compatible(entry.jurisdiction, e.jurisdiction):
+                        continue
+                    same_reg = exact and jurisdictions.same_registry(entry.jurisdiction, e.jurisdiction)
+                    if exact:
+                        basis = ("; same legal name in the same company register." if same_reg else
+                                 "; jurisdiction could not be confirmed, so this is name-based only.")
+                    else:
+                        basis = f"; matched on the name '{search_name}' without legal form, so this is name-based only."
+                    org = sec.orgref(cik) or OrgRef(name=sl.filer_name, cik=sl.cik)
+                    self.add(PARENT, UNSPECIFIED, org, Evidence(
+                        source="sec", method="sec:exhibit21-reverse", tier=TIER_A if same_reg else TIER_B,
+                        statement=(f"{sl.filer_name} lists '{entry.name}'"
+                                   + (f" ({entry.jurisdiction_text})" if entry.jurisdiction_text else "")
+                                   + f" as a subsidiary in its {sl.form} {sl.exhibit_type} filed {sl.filing_date}"
+                                   + basis),
+                        url=sl.url, as_of=sl.filing_date))
+                    done_ciks.add(cik)
+                    break
+
+    # -- subsidiaries ------------------------------------------------------------
+    def gleif_children(self) -> None:
+        lei = self.entity.org.lei
+        if not lei:
+            return
+        cap = self.ctx.config.max_children_per_source
+        direct = self.svc.gleif.children(lei, DIRECT, cap)
+        direct_ids = {rec["id"] for rec, _ in direct}
+        ultimate = [(r, rel) for r, rel in self.svc.gleif.children(lei, ULTIMATE, cap) if r["id"] not in direct_ids]
+        for pairs, level in ((direct, DIRECT), (ultimate, INDIRECT)):
+            for rec, rel in pairs:
+                if not gleif_mod.record_is_live(rec):
+                    continue
+                tier, note = gleif_mod.relationship_tier(rel)
+                if not tier:
+                    continue
+                reg = rel["attributes"].get("registration", {})
+                org = gleif_mod.orgref_from_record(rec)
+                self.add(SUBSIDIARY, level, org, Evidence(
+                    source="gleif", method=f"gleif:{'direct' if level == DIRECT else 'ultimate'}-child-relationship",
+                    tier=tier,
+                    statement=f"GLEIF Level 2 data: consolidated by the entity as a {level} subsidiary ({note}).",
+                    url=GLEIF_RECORD_URL.format(lei=org.lei), as_of=(reg.get("lastUpdateDate") or "")[:10] or None))
+
+    def sec_children(self) -> None:
+        cik = self.entity.org.cik
+        if not cik or not self.svc.sec.enabled:
+            return
+        sl = self.svc.sec.subsidiary_list(cik)
+        if not sl:
+            self.parent_info["sec_exhibit21"] = "no recent subsidiary exhibit found"
+            return
+        for entry in sl.entries:
+            details = {}
+            if entry.percent is not None:
+                details["percent_owned"] = entry.percent
+            self.add(SUBSIDIARY, UNSPECIFIED, OrgRef(name=entry.name, jurisdiction=entry.jurisdiction), Evidence(
+                source="sec", method="sec:exhibit21", tier=TIER_A,
+                statement=(f"Listed as a subsidiary in {sl.filer_name}'s {sl.form} {sl.exhibit_type} "
+                           f"filed {sl.filing_date}"
+                           + (f" (jurisdiction: {entry.jurisdiction_text})" if entry.jurisdiction_text else "") + "."),
+                url=sl.url, as_of=sl.filing_date, details=details))

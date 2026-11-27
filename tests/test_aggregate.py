@@ -1,0 +1,77 @@
+from structurefinder.aggregate import aggregate, cluster_claims, parent_status
+from structurefinder.models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, TIER_C,
+                                    UNSPECIFIED, Claim, Evidence, OrgRef)
+
+
+def claim(name, source, tier, relation=SUBSIDIARY, level=UNSPECIFIED, **ids):
+    jur = ids.pop("jurisdiction", None)
+    return Claim(relation, level, OrgRef(name=name, jurisdiction=jur, **ids),
+                 Evidence(source=source, method=source, tier=tier, statement="test"))
+
+
+def by_name(rels):
+    return {r.org.name: r for r in rels}
+
+
+def test_single_tier_a_is_accepted_high():
+    r = by_name(aggregate([claim("Acme Widgets, Inc.", "sec", TIER_A)], SUBSIDIARY))
+    assert r["Acme Widgets, Inc."].accepted and r["Acme Widgets, Inc."].confidence == "high"
+
+
+def test_single_tier_b_is_rejected():
+    r = aggregate([claim("Acme Widgets", "wikidata", TIER_B)], SUBSIDIARY)[0]
+    assert not r.accepted and "single tier-B" in r.reason
+
+
+def test_two_independent_tier_b_sources_are_accepted_medium():
+    rels = aggregate([claim("Acme Widgets", "wikidata", TIER_B),
+                      claim("Acme Widgets LLC", "website", TIER_B)], SUBSIDIARY)
+    assert len(rels) == 1
+    assert rels[0].accepted and rels[0].confidence == "medium"
+
+
+def test_same_source_family_twice_does_not_count_as_two():
+    rels = aggregate([claim("Acme Widgets", "website", TIER_B),
+                      claim("Acme Widgets LLC", "website", TIER_B)], SUBSIDIARY)
+    assert not rels[0].accepted
+
+
+def test_tier_c_never_counts():
+    rels = aggregate([claim("Acme Widgets", "wikidata", TIER_B),
+                      claim("Acme Widgets LLC", "entra", TIER_C)], SUBSIDIARY)
+    assert not rels[0].accepted
+
+
+def test_conflicting_identifiers_are_not_merged():
+    clusters = cluster_claims([claim("Acme Ltd", "gleif", TIER_A, lei="LEI1"),
+                               claim("Acme Ltd", "gleif", TIER_A, lei="LEI2")])
+    assert len(clusters) == 2
+
+
+def test_different_jurisdictions_are_not_merged_by_name():
+    clusters = cluster_claims([claim("Acme Ltd", "sec", TIER_A, jurisdiction="GB"),
+                               claim("Acme Ltd", "wikidata", TIER_B, jurisdiction="IE")])
+    assert len(clusters) == 2
+
+
+def test_identifier_merge_and_levels():
+    rels = aggregate([
+        claim("ACME EUROPE B.V.", "gleif", TIER_A, level=INDIRECT, lei="L1", jurisdiction="NL"),
+        claim("Acme Europe", "wikidata", TIER_B, lei="L1", wikidata="Q1"),
+        claim("Acme Payments Inc.", "gleif", TIER_B, level=DIRECT, lei="L2"),
+        claim("Acme Payments Inc.", "sec", TIER_A, jurisdiction="US-FL"),
+    ], SUBSIDIARY)
+    r = by_name(rels)
+    assert r["Acme Europe"].levels == [INDIRECT] if "Acme Europe" in r else r["ACME EUROPE B.V."].levels == [INDIRECT]
+    pay = r["Acme Payments Inc."]
+    assert pay.levels == [DIRECT] and pay.accepted and pay.org.lei == "L2"
+
+
+def test_parent_status():
+    accepted = aggregate([claim("Parent Inc.", "gleif", TIER_A, relation=PARENT)], PARENT)
+    assert parent_status(accepted, {})["status"] == "has_parent"
+    assert parent_status([], {"gleif_direct_reporting_exception": {"reason": "NO_KNOWN_PERSON", "no_parent": True}})[
+        "status"] == "no_parent_reported"
+    assert parent_status([], {"gleif_direct_reporting_exception": {"reason": "NON_PUBLIC", "no_parent": False}})[
+        "status"] == "parent_not_disclosed"
+    assert parent_status([], {})["status"] == "none_found"

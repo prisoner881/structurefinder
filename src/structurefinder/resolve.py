@@ -1,0 +1,445 @@
+"""Entity resolution: map the input name and/or domain to one legal entity.
+
+The rest of the pipeline is only as good as this step, so it is strict:
+
+* With a domain, the entity must be tied to the domain by an *anchor* - the
+  domain is the entity's official website in Wikidata, the website links to
+  the entity's Wikidata item, or the website states a UK company number.  A
+  weaker anchor (the website states a legal name that exactly matches a
+  registry record) is accepted only when it agrees with the supplied name, or
+  comes from the site's own schema.org ``legalName`` and no name was given.
+* With only a name, the match must be corroborated by at least two
+  independent registries/sources sharing an identifier, or be an exact,
+  unique legal-name match (including legal form) in GLEIF.
+* If more than one candidate survives, the result is "ambiguous" and nothing
+  further is reported.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from . import domains as dom
+from . import jurisdictions, names
+from .models import Entity, OrgRef
+from .services import Services
+from .sources import gleif as gleif_mod
+from .sources.website import SiteInfo, fetch_site
+
+STRONG_DOMAIN_ANCHORS = {"domain:wikidata-website", "domain:website-jsonld-sameas",
+                         "domain:website-uk-company-number"}
+ID_SOURCES = {"gleif", "wikidata", "sec", "companies_house"}
+
+
+@dataclass
+class Candidate:
+    org: OrgRef
+    sources: set[str] = field(default_factory=set)
+    anchors: set[str] = field(default_factory=set)
+    names_by_source: dict[str, str] = field(default_factory=dict)
+    domains: list[str] = field(default_factory=list)
+
+    def absorb(self, other: "Candidate") -> None:
+        self.org.absorb(other.org)
+        self.sources |= other.sources
+        self.anchors |= other.anchors
+        for k, v in other.names_by_source.items():
+            self.names_by_source.setdefault(k, v)
+        for d in other.domains:
+            if d not in self.domains:
+                self.domains.append(d)
+
+    @property
+    def domain_anchors(self) -> set[str]:
+        return {a for a in self.anchors if a.startswith("domain:")}
+
+    @property
+    def name_anchors(self) -> set[str]:
+        return {a for a in self.anchors if a.startswith("name:")}
+
+    def summary(self) -> dict:
+        d = self.org.to_dict()
+        d["sources"] = sorted(self.sources)
+        d["anchors"] = sorted(self.anchors)
+        return d
+
+
+@dataclass
+class Resolution:
+    status: str  # resolved | ambiguous | unresolved
+    entity: Entity | None = None
+    candidates: list[Candidate] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    site: SiteInfo | None = None
+
+    def to_dict(self) -> dict:
+        d = {"status": self.status}
+        if self.notes:
+            d["notes"] = self.notes
+        if self.status == "ambiguous":
+            d["candidates"] = [c.summary() for c in self.candidates]
+        return d
+
+
+def same_entity(a: OrgRef, b: OrgRef) -> bool:
+    """Identity test used for merging candidate records from different sources."""
+    if a.conflicts_with(b):
+        return False
+    if a.id_pairs() & b.id_pairs():
+        return True
+    if jurisdictions.same_registry(a.jurisdiction, b.jurisdiction):
+        # identical legal names (with legal form) in the same register
+        for x in a.all_names():
+            for y in b.all_names():
+                if names.has_legal_suffix(x) and names.canonical(x) == names.canonical(y):
+                    return True
+    return False
+
+
+def records_consistent(a: OrgRef, b: OrgRef) -> bool:
+    """Do two records that share an identifier plausibly describe the same entity?
+
+    Used to vet identifiers taken from Wikidata, where one item sometimes
+    conflates a group with its national subsidiaries (e.g. the item "Siemens"
+    carrying the LEI and UK company number of Siemens plc).
+    """
+    if not jurisdictions.compatible(a.jurisdiction, b.jurisdiction):
+        return False
+    canon_a = {names.canonical(n) for n in a.all_names()}
+    if any(names.canonical(n) in canon_a for n in b.all_names()):
+        return True
+    # equal apart from legal form: only if both jurisdictions are known
+    return bool(a.jurisdiction and b.jurisdiction) and names.any_names_match(a.all_names(), b.all_names())
+
+
+def merge_candidates(cands: list[Candidate]) -> list[Candidate]:
+    out: list[Candidate] = []
+    for c in cands:
+        out.append(c)
+    changed = True
+    while changed:
+        changed = False
+        result: list[Candidate] = []
+        for c in out:
+            for r in result:
+                if same_entity(r.org, c.org):
+                    r.absorb(c)
+                    changed = True
+                    break
+            else:
+                result.append(c)
+        out = result
+    return out
+
+
+class Resolver:
+    def __init__(self, svc: Services):
+        self.svc = svc
+        self.ctx = svc.ctx
+
+    # -- candidate builders ---------------------------------------------
+    def _from_gleif(self, rec: dict, anchor: str | None = None) -> Candidate:
+        org = gleif_mod.orgref_from_record(rec)
+        return Candidate(org, {"gleif"}, {anchor} if anchor else set(), {"gleif": org.name})
+
+    def _from_wd(self, item, anchor: str | None = None) -> Candidate:
+        org = item.orgref()
+        return Candidate(org, {"wikidata"}, {anchor} if anchor else set(),
+                         {"wikidata": org.name}, list(item.domains))
+
+    def _from_sec(self, cik: str, anchor: str | None = None) -> Candidate | None:
+        org = self.svc.sec.orgref(cik)
+        if not org:
+            return None
+        doms = [d for d in (dom.website_domain(w) for w in org.websites) if d]
+        return Candidate(org, {"sec"}, {anchor} if anchor else set(), {"sec": org.name}, doms)
+
+    def _from_ch(self, number: str, anchor: str | None = None) -> Candidate | None:
+        org = self.svc.companies_house.orgref(number)
+        if not org:
+            return None
+        return Candidate(org, {"companies_house"}, {anchor} if anchor else set(), {"companies_house": org.name})
+
+    # -- steps --------------------------------------------------------------
+    def _domain_candidates(self, domain: str, notes: list[str]) -> tuple[list[Candidate], SiteInfo]:
+        wd = self.svc.wikidata
+        cands: list[Candidate] = []
+        for item in wd.details(wd.qids_by_website(domain)).values():
+            if item.is_org and not item.dissolved:
+                cands.append(self._from_wd(item, "domain:wikidata-website"))
+        if not cands:
+            # Websites recorded on a subdomain (https://corporate.visa.com/) are not
+            # found by the exact-URL query: search by the domain label and keep only
+            # items whose stated website is on the input domain.
+            label = domain.split(".")[0]
+            for item in wd.details(wd.qids_by_name(label)).values():
+                if item.is_org and not item.dissolved and domain in item.domains:
+                    cands.append(self._from_wd(item, "domain:wikidata-website"))
+
+        site = fetch_site(self.ctx, domain)
+        if not site.reachable:
+            notes.append(f"Website for {domain} could not be fetched; website evidence unavailable.")
+        elif site.redirected_offsite:
+            notes.append(f"{domain} redirects to {site.final_domain}; website evidence describes "
+                         f"the operator of {site.final_domain}.")
+
+        qids = list(dict.fromkeys(q for q, _ in site.wikidata_qids))
+        for item in wd.details(qids).values():
+            if item.is_org and not item.dissolved:
+                cands.append(self._from_wd(item, "domain:website-jsonld-sameas"))
+
+        numbers = list(dict.fromkeys(n for n, _ in site.uk_company_numbers))
+        if len(numbers) == 1:
+            num = numbers[0]
+            c = self._from_ch(num, "domain:website-uk-company-number")
+            if c:
+                cands.append(c)
+            for rec in self.svc.gleif.search_by_registration(num, "GB"):
+                cands.append(self._from_gleif(rec, "domain:website-uk-company-number"))
+        elif len(numbers) > 1:
+            notes.append(f"Website states several UK company numbers ({', '.join(numbers)}); ignored.")
+
+        seen = set()
+        for lname, how, _url in site.legal_names:
+            key = names.canonical(lname)
+            if key in seen or not names.has_legal_suffix(lname):
+                continue
+            seen.add(key)
+            anchor = f"domain:website-legal-name:{how}"
+            for rec in self.svc.gleif.search_by_name(lname):
+                if any(names.canonical(n) == key for n in gleif_mod.orgref_from_record(rec).all_names()):
+                    cands.append(self._from_gleif(rec, anchor))
+            for t in self.svc.sec.search_by_name(lname):
+                if names.canonical(t.get("title")) == key:
+                    c = self._from_sec(str(t["cik_str"]), anchor)
+                    if c:
+                        cands.append(c)
+        for c in cands:
+            if domain not in c.domains:
+                c.domains.insert(0, domain)
+        return cands, site
+
+    def _name_candidates(self, name: str) -> list[Candidate]:
+        cands = [self._from_gleif(rec) for rec in self.svc.gleif.search_by_name(name)]
+        wd = self.svc.wikidata
+        for item in wd.details(wd.qids_by_name(name)).values():
+            if item.is_org and not item.dissolved and names.any_names_match([name], item.orgref().all_names()):
+                cands.append(self._from_wd(item))
+        for t in self.svc.sec.search_by_name(name):
+            c = self._from_sec(str(t["cik_str"]))
+            if c:
+                cands.append(c)
+        return cands
+
+    def _vet_wikidata_ids(self, cands: list[Candidate], notes: list[str]) -> None:
+        """Drop identifiers on Wikidata-only candidates that do not match the
+        record they point to (name and jurisdiction must agree)."""
+        svc = self.svc
+        for c in cands:
+            if c.sources != {"wikidata"}:
+                continue
+            org = c.org
+            if org.lei:
+                rec = svc.gleif.record(org.lei)
+                target = gleif_mod.orgref_from_record(rec) if rec else None
+                if target is None or not records_consistent(org, target):
+                    notes.append(f"Ignored LEI {org.lei} on Wikidata item {org.wikidata} ({org.name}): "
+                                 + ("not found in GLEIF." if target is None else
+                                    f"it belongs to {target.name} [{target.jurisdiction}]."))
+                    org.lei = None
+                elif not org.jurisdiction or (target.jurisdiction or "").startswith(org.jurisdiction):
+                    org.jurisdiction = target.jurisdiction or org.jurisdiction
+            if org.cik and svc.sec.enabled:
+                target = svc.sec.orgref(org.cik)
+                if target is None or not records_consistent(org, target):
+                    notes.append(f"Ignored SEC CIK {org.cik} on Wikidata item {org.wikidata} ({org.name}).")
+                    org.cik = None
+            if org.ch_number and not jurisdictions.compatible(org.jurisdiction, "GB"):
+                notes.append(f"Ignored UK company number {org.ch_number} on Wikidata item {org.wikidata} "
+                             f"({org.name}): the item's country is {org.jurisdiction}.")
+                org.ch_number = None
+
+    def _enrich(self, cands: list[Candidate], notes: list[str]) -> list[Candidate]:
+        """Follow identifiers across sources so that independent sources can corroborate."""
+        svc = self.svc
+        extra: list[Candidate] = []
+        leis = [c.org.lei for c in cands if c.org.lei and "wikidata" not in c.sources]
+        ciks = [c.org.cik for c in cands if c.org.cik and "wikidata" not in c.sources]
+        qids = set()
+        if leis:
+            qids |= set(svc.wikidata.qids_by_identifier("P1278", leis).values())
+        if ciks:
+            qids |= set(svc.wikidata.qids_by_identifier("P5531", ciks).values())
+        for item in svc.wikidata.details(sorted(qids)).values():
+            if item.is_org and not item.dissolved:
+                extra.append(self._from_wd(item))
+        self._vet_wikidata_ids(extra, notes)
+        for c in cands:
+            if c.org.lei and "gleif" not in c.sources:
+                rec = svc.gleif.record(c.org.lei)
+                if rec and gleif_mod.record_is_live(rec):
+                    extra.append(self._from_gleif(rec))
+            if c.org.cik and "sec" not in c.sources:
+                s = self._from_sec(c.org.cik)
+                if s:
+                    extra.append(s)
+            if c.org.ch_number and "companies_house" not in c.sources and svc.companies_house.enabled:
+                ch = self._from_ch(c.org.ch_number)
+                if ch:
+                    extra.append(ch)
+        return merge_candidates(cands + extra)
+
+    @staticmethod
+    def _apply_name_anchors(cands: list[Candidate], name: str | None) -> None:
+        if not name:
+            return
+        target = names.canonical(name)
+        for c in cands:
+            c.anchors = {a for a in c.anchors if not a.startswith("name:")}
+            all_names = c.org.all_names()
+            if any(names.canonical(n) == target for n in all_names):
+                c.anchors.add("name:exact")
+            elif names.any_names_match([name], all_names):
+                c.anchors.add("name:core")
+
+    # -- main entry point ------------------------------------------------------
+    def resolve(self, name: str | None, domain: str | None) -> Resolution:
+        notes: list[str] = []
+        cands: list[Candidate] = []
+        site = None
+        if domain:
+            dc, site = self._domain_candidates(domain, notes)
+            cands += dc
+        if name:
+            cands += self._name_candidates(name)
+        self._vet_wikidata_ids(cands, notes)
+        cands = merge_candidates(cands)
+        self._apply_name_anchors(cands, name)
+        relevant = [c for c in cands if c.anchors]
+        relevant = self._enrich(relevant, notes)
+        self._apply_name_anchors(relevant, name)
+
+        chosen, status, how = self._select(relevant, name, domain, notes)
+        if status == "resolved" and domain:
+            chosen = [self._absorb_consistent(chosen[0], relevant, name, notes)]
+        notes[:] = list(dict.fromkeys(notes))
+        res = Resolution(status=status, notes=notes, site=site)
+        if status == "ambiguous":
+            res.candidates = chosen
+        elif status == "resolved":
+            c = chosen[0]
+            if how:
+                c.anchors.add(how)
+            # A user-supplied full legal name that agrees with the resolved entity
+            # (e.g. "Instagram, LLC" for the Wikidata item "Instagram") is kept as an
+            # alias so legal-name-based lookups (SEC reverse search) can use it.
+            if (name and names.has_legal_suffix(name) and name not in c.org.all_names()
+                    and names.any_names_match([name], c.org.all_names())):
+                c.org.other_names.append(name)
+                notes.append(f"Using the supplied legal name '{name}' as an alias of the resolved entity.")
+            res.entity = self._to_entity(c, domain)
+        return res
+
+    def _absorb_consistent(self, winner: Candidate, cands: list[Candidate], name: str | None,
+                           notes: list[str]) -> Candidate:
+        """Fold other candidates into the winner when they are clearly the same
+        organisation (names agree, jurisdictions compatible, no conflicting
+        identifiers) and either
+
+        * are also tied to the input domain - e.g. Wikidata's "LinkedIn" and
+          GLEIF's "LINKEDIN CORPORATION" named on linkedin.com; or
+        * are the *only* record whose legal name exactly equals the supplied
+          name - e.g. GLEIF's "Siemens Aktiengesellschaft" for siemens.com
+          (Wikidata: "Siemens") with --name "Siemens Aktiengesellschaft".
+        """
+        exact_named = [c for c in cands if c is not winner and "name:exact" in c.anchors
+                       and not c.domain_anchors]
+        unique_exact = exact_named[0] if (name and names.has_legal_suffix(name) and len(exact_named) == 1) else None
+        for c in cands:
+            if c is winner or not (c.domain_anchors or c is unique_exact):
+                continue
+            if winner.org.conflicts_with(c.org):
+                continue
+            if not jurisdictions.compatible(winner.org.jurisdiction, c.org.jurisdiction):
+                continue
+            if not names.any_names_match(winner.org.all_names(), c.org.all_names()):
+                continue
+            # one record per registry: never absorb a second LEI/CIK/company number
+            if any(getattr(c.org, k) and getattr(winner.org, k) for k in ("lei", "cik", "ch_number")):
+                continue
+            winner.absorb(c)
+            why = "same domain and matching name" if c.domain_anchors else "exact match for the supplied legal name"
+            notes.append(f"Linked '{c.org.name}' ({', '.join(sorted(c.sources))}) to the entity: {why}.")
+        return winner
+
+    def _select(self, cands: list[Candidate], name: str | None, domain: str | None,
+                notes: list[str]) -> tuple[list[Candidate], str, str | None]:
+        if domain:
+            pool = [c for c in cands if c.domain_anchors]
+            if name and pool:
+                named = [c for c in pool if c.name_anchors]
+                if named:
+                    pool = named
+                else:
+                    notes.append(f"The organisation(s) linked to {domain} do not match the name "
+                                 f"'{name}'; the domain-linked organisation is used.")
+            strong = [c for c in pool if c.domain_anchors & STRONG_DOMAIN_ANCHORS]
+            if strong:
+                pool = strong
+            else:
+                pool = [c for c in pool
+                        if c.name_anchors or (not name and "domain:website-legal-name:jsonld-legalName" in c.anchors)]
+            if len(pool) > 1:
+                # Tie-break: exactly one candidate whose name *is* the domain label
+                # (instagram.com -> "Instagram").  Guards against Wikidata items that
+                # list a social-media URL as their "official website".
+                label = domain.split(".")[0].replace("-", "")
+                by_label = [c for c in pool
+                            if any(names.core(n).replace(" ", "") == label for n in c.org.all_names())]
+                if len(by_label) == 1:
+                    others = ", ".join(c.org.name for c in pool if c is not by_label[0])
+                    notes.append(f"Other organisations also list {domain} as their website ({others}); "
+                                 f"chose the one whose name matches the domain.")
+                    return by_label, "resolved", "domain:name-matches-domain-label"
+            if len(pool) == 1:
+                return pool, "resolved", None
+            if len(pool) > 1:
+                notes.append("More than one organisation is linked to the domain.")
+                return pool, "ambiguous", None
+            if not name:
+                notes.append(f"No organisation could be tied to {domain} with sufficient confidence.")
+                return [], "unresolved", None
+            notes.append(f"No organisation could be tied to {domain}; falling back to the name only.")
+
+        named = [c for c in cands if c.name_anchors]
+        corroborated = [c for c in named if len(c.sources & ID_SOURCES) >= 2]
+        exact = [c for c in corroborated if "name:exact" in c.anchors]
+        pool = exact or corroborated
+        if len(pool) == 1:
+            return pool, "resolved", "name:corroborated-by-identifiers"
+        if len(pool) > 1:
+            notes.append(f"Several organisations match the name '{name}'.")
+            return pool, "ambiguous", None
+        exact_gleif = [c for c in named if "name:exact" in c.anchors and "gleif" in c.sources]
+        exact_any = [c for c in named if "name:exact" in c.anchors]
+        if names.has_legal_suffix(name) and len(exact_gleif) == 1 and len(exact_any) == 1:
+            return exact_gleif, "resolved", "name:exact-unique-in-gleif"
+        if named:
+            notes.append(f"Organisations matching '{name}' could not be confirmed by a second source "
+                         "or a unique exact legal-name match.")
+            return named[:10], "ambiguous", None
+        notes.append(f"No organisation matching '{name}' was found.")
+        return [], "unresolved", None
+
+    def _to_entity(self, c: Candidate, domain: str | None) -> Entity:
+        nbs = c.names_by_source
+        c.org.name = names.display_name(nbs.get("sec"), nbs.get("companies_house"), nbs.get("gleif"),
+                                        nbs.get("wikidata"), c.org.name)
+        doms = list(c.domains)
+        for w in c.org.websites:
+            d = dom.website_domain(w)
+            if d and d not in doms:
+                doms.append(d)
+        if domain and domain not in doms and c.domain_anchors:
+            doms.insert(0, domain)
+        return Entity(org=c.org, domains=doms, anchors=sorted(c.anchors), sources=sorted(c.sources))

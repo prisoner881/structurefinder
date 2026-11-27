@@ -1,0 +1,74 @@
+from structurefinder.sources.exhibit21 import parse_exhibit, parse_line
+
+TABLE = """
+<html><body>
+<p>EXHIBIT 21</p><p>SUBSIDIARIES OF THE REGISTRANT</p>
+<table>
+ <tr><td>Name</td><td>Jurisdiction of Incorporation</td><td>Percent Owned</td></tr>
+ <tr><td>Acme Widgets, Inc.</td><td>Delaware</td><td>100</td><td>%</td></tr>
+ <tr><td>Acme (China) Co., Ltd.</td><td>China (P.R.C.)</td><td>100</td></tr>
+ <tr><td>Acme Joint Venture LLC</td><td>Texas</td><td>50</td></tr>
+ <tr><td>Acme Minority GmbH</td><td>Germany</td><td>25%</td></tr>
+ <tr><td>Acme Europe B.V.</td><td>The Netherlands</td><td></td></tr>
+ <tr><td>Company Name</td><td>Domicile or State of Incorporation</td></tr>
+ <tr><td>Acme Holdings Corp</td><td></td></tr>
+</table>
+</body></html>
+"""
+
+LINES = """
+<html><body>
+<p>EXHIBIT 21.1</p>
+<p>LIST OF SUBSIDIARIES</p>
+<p>ACME PARENT, INC.</p>
+<p>Acme Payments Inc. (Florida)</p>
+<p>Acme Ireland Limited (Ireland)</p>
+<p>Acme Labs LLC ........ Delaware</p>
+<p>Acme Services LP, a Delaware limited partnership</p>
+<p>* Excludes subsidiaries which in the aggregate would not constitute a significant subsidiary.</p>
+<p>Some random paragraph that is not a company</p>
+</body></html>
+"""
+
+
+def _by_name(entries):
+    return {e.name: e for e in entries}
+
+
+def test_table_format():
+    entries = _by_name(parse_exhibit(TABLE, ["Acme Parent, Inc."]))
+    assert entries["Acme Widgets, Inc."].jurisdiction == "US-DE"
+    assert entries["Acme Widgets, Inc."].percent == 100
+    assert entries["Acme (China) Co., Ltd."].jurisdiction == "CN"
+    assert entries["Acme Europe B.V."].jurisdiction == "NL"
+    assert "Acme Holdings Corp" in entries  # legal form, no jurisdiction
+    # 50% or less is not control
+    assert "Acme Joint Venture LLC" not in entries
+    assert "Acme Minority GmbH" not in entries
+    # headers are not companies
+    assert not any(n.lower().startswith(("name", "company name")) for n in entries)
+
+
+def test_line_formats_and_filer_exclusion():
+    entries = _by_name(parse_exhibit(LINES, ["Acme Parent, Inc."]))
+    assert entries["Acme Payments Inc."].jurisdiction == "US-FL"
+    assert entries["Acme Ireland Limited"].jurisdiction == "IE"
+    assert entries["Acme Labs LLC"].jurisdiction == "US-DE"
+    assert entries["Acme Services LP"].jurisdiction == "US-DE"
+    assert "ACME PARENT, INC." not in entries
+    assert len(entries) == 4
+
+
+def test_plain_text_exhibit():
+    text = "SUBSIDIARIES\nAlpha Corp\tDelaware\nBeta Limited    United Kingdom\nnot a company line\n"
+    entries = _by_name(parse_exhibit(text))
+    assert entries["Alpha Corp"].jurisdiction == "US-DE"
+    assert entries["Beta Limited"].jurisdiction == "GB"
+    assert len(entries) == 2
+
+
+def test_parse_line_rejects_noise():
+    assert parse_line("Subsidiaries of the Registrant", []) is None
+    assert parse_line("Delaware", []) is None
+    assert parse_line("Acme", []) is None  # no legal form and no jurisdiction
+    assert parse_line("Acme Widgets LLC (1)", []).name == "Acme Widgets LLC"

@@ -1,0 +1,184 @@
+"""Small HTTP client with per-host rate limiting, retries and a disk cache.
+
+Errors never raise: callers get a :class:`Response` whose ``status`` is 0 and
+whose ``error`` describes what went wrong.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import threading
+import time
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
+
+import requests
+
+log = logging.getLogger(__name__)
+
+# Minimum seconds between requests to the same host. Values are chosen to stay
+# well inside each service's published fair-use limits.
+HOST_INTERVALS = {
+    "data.sec.gov": 0.15,
+    "www.sec.gov": 0.15,
+    "efts.sec.gov": 0.15,
+    "api.gleif.org": 1.05,  # ~60 requests/minute
+    "query.wikidata.org": 1.0,
+    "www.wikidata.org": 1.0,
+    "api.company-information.service.gov.uk": 0.55,  # 600 per 5 minutes
+    "login.microsoftonline.com": 0.1,
+}
+DEFAULT_INTERVAL = 0.5  # any other host (company websites)
+
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+CACHEABLE_STATUSES = {200, 400, 404, 410}
+
+
+class Response:
+    __slots__ = ("status", "url", "text", "headers", "error", "from_cache")
+
+    def __init__(self, status=0, url="", text="", headers=None, error=None, from_cache=False):
+        self.status = status
+        self.url = url
+        self.text = text
+        self.headers = headers or {}
+        self.error = error
+        self.from_cache = from_cache
+
+    @property
+    def ok(self) -> bool:
+        return 200 <= self.status < 300
+
+    def json(self):
+        return json.loads(self.text)
+
+    def describe(self) -> str:
+        return self.error or f"HTTP {self.status}"
+
+
+class HttpClient:
+    def __init__(self, user_agent: str, cache_dir: Path | None = None,
+                 ttl_seconds: float = 86400, timeout: float = 30.0):
+        self.user_agent = user_agent
+        self.cache_dir = Path(cache_dir) if cache_dir else None
+        self.ttl = ttl_seconds
+        self.timeout = timeout
+        self._local = threading.local()
+        self._host_locks: dict[str, threading.Lock] = {}
+        self._host_last: dict[str, float] = {}
+        self._meta_lock = threading.Lock()
+        if self.cache_dir:
+            try:
+                self.cache_dir.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                log.warning("cache disabled: %s", exc)
+                self.cache_dir = None
+
+    # -- internals -----------------------------------------------------
+    def _session(self) -> requests.Session:
+        s = getattr(self._local, "session", None)
+        if s is None:
+            s = requests.Session()
+            self._local.session = s
+        return s
+
+    def _wait_for_host(self, host: str) -> None:
+        with self._meta_lock:
+            lock = self._host_locks.setdefault(host, threading.Lock())
+        interval = HOST_INTERVALS.get(host, DEFAULT_INTERVAL)
+        with lock:
+            last = self._host_last.get(host, 0.0)
+            delay = last + interval - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            self._host_last[host] = time.monotonic()
+
+    def _cache_path(self, key: str) -> Path | None:
+        if not self.cache_dir:
+            return None
+        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+        return self.cache_dir / digest[:2] / f"{digest}.json"
+
+    def _cache_read(self, key: str) -> Response | None:
+        path = self._cache_path(key)
+        if not path or not path.exists():
+            return None
+        try:
+            data = json.loads(path.read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+        if time.time() - data.get("time", 0) > self.ttl:
+            return None
+        return Response(data["status"], data["url"], data["text"], data.get("headers"), from_cache=True)
+
+    def _cache_write(self, key: str, resp: Response) -> None:
+        path = self._cache_path(key)
+        if not path or resp.status not in CACHEABLE_STATUSES:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({
+                "time": time.time(), "status": resp.status, "url": resp.url,
+                "text": resp.text, "headers": resp.headers,
+            }), "utf-8")
+            tmp.replace(path)
+        except OSError as exc:
+            log.debug("cache write failed: %s", exc)
+
+    # -- public --------------------------------------------------------
+    def get(self, url: str, params: dict | None = None, headers: dict | None = None, *,
+            auth: tuple | None = None, use_cache: bool = True, max_bytes: int = 8_000_000,
+            timeout: float | None = None, retries: int = 3, user_agent: str | None = None) -> Response:
+        full_url = url + ("?" + urlencode(params, doseq=True) if params else "")
+        hdrs = {"User-Agent": user_agent or self.user_agent}
+        if headers:
+            hdrs.update(headers)
+        cache_key = full_url + "|" + hdrs.get("Accept", "")
+        if use_cache:
+            cached = self._cache_read(cache_key)
+            if cached is not None:
+                return cached
+
+        host = urlsplit(full_url).hostname or ""
+        resp = Response(error="not attempted")
+        started = time.monotonic()
+        for attempt in range(retries + 1):
+            self._wait_for_host(host)
+            try:
+                with self._session().get(full_url, headers=hdrs, auth=auth, stream=True,
+                                         timeout=timeout or self.timeout, allow_redirects=True) as r:
+                    chunks, size = [], 0
+                    for chunk in r.iter_content(65536):
+                        chunks.append(chunk)
+                        size += len(chunk)
+                        if size >= max_bytes:
+                            break
+                    raw = b"".join(chunks)
+                    encoding = r.encoding or "utf-8"
+                    if "json" in r.headers.get("Content-Type", ""):
+                        encoding = "utf-8"
+                    try:
+                        text = raw.decode(encoding, errors="replace")
+                    except LookupError:
+                        text = raw.decode("utf-8", errors="replace")
+                    resp = Response(r.status_code, r.url, text,
+                                    {"content-type": r.headers.get("Content-Type", "")})
+                    retry_after = r.headers.get("Retry-After")
+            except requests.RequestException as exc:
+                resp = Response(error=f"{type(exc).__name__}: {exc}"[:300], url=full_url)
+                retry_after = None
+            if resp.status and resp.status not in RETRY_STATUSES:
+                break
+            if attempt < retries:
+                wait = 2 ** attempt
+                if retry_after and str(retry_after).isdigit():
+                    wait = min(int(retry_after), 30)
+                log.debug("retrying %s in %ss (%s)", full_url, wait, resp.describe())
+                time.sleep(wait)
+        log.debug("GET %s -> %s in %.1fs", full_url[:200], resp.describe(), time.monotonic() - started)
+        if use_cache and resp.status:
+            self._cache_write(cache_key, resp)
+        return resp

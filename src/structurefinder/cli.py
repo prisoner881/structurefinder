@@ -1,0 +1,85 @@
+"""Command-line interface."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from pathlib import Path
+
+from . import __version__
+from .config import Config, default_cache_dir
+from .pipeline import run
+from .report import RENDERERS
+
+EXIT_OK = 0
+EXIT_USAGE = 2
+EXIT_UNRESOLVED = 3
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="structurefinder",
+        description="Best-effort, conservative discovery of a company's parent and subsidiaries "
+                    "(with subsidiary domains) from free public sources.")
+    p.add_argument("--name", "-n", help="company name (ideally the full legal name, e.g. 'Acme Widgets, Inc.')")
+    p.add_argument("--domain", "-d", help="company root domain, e.g. acme.com")
+    p.add_argument("--format", "-f", choices=sorted(RENDERERS), default="json", help="output format (default: json)")
+    p.add_argument("--output", "-o", help="write output to this file instead of stdout")
+    p.add_argument("--contact", help="contact e-mail sent in the User-Agent to SEC EDGAR and Wikidata, as their "
+                                     "access policies require (env: STRUCTUREFINDER_CONTACT). Without it, SEC "
+                                     "sources are skipped.")
+    p.add_argument("--companies-house-key", help="UK Companies House API key (env: COMPANIES_HOUSE_API_KEY)")
+    p.add_argument("--no-domain-guessing", action="store_true",
+                   help="only use stated websites for subsidiary domains; do not guess and verify domains")
+    p.add_argument("--max-domain-lookups", type=int, default=None,
+                   help="maximum number of organisations for which domains are guessed (default: 250)")
+    p.add_argument("--no-reverse-sec", action="store_true",
+                   help="skip the SEC full-text search for registrants listing the company as a subsidiary")
+    p.add_argument("--show-unconfirmed", action="store_true",
+                   help="also output claims that did not meet the evidence threshold (clearly marked)")
+    p.add_argument("--cache-dir", help=f"HTTP cache directory (default: {default_cache_dir()})")
+    p.add_argument("--no-cache", action="store_true", help="disable the HTTP cache")
+    p.add_argument("--cache-ttl", type=float, default=None, help="cache lifetime in hours (default: 24)")
+    p.add_argument("--workers", type=int, default=None, help="parallel workers for domain verification (default: 12)")
+    p.add_argument("--verbose", "-v", action="count", default=0, help="log progress to stderr (-vv for debug)")
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not args.name and not args.domain:
+        parser.error("provide --name and/or --domain")
+
+    level = logging.WARNING if args.verbose == 0 else logging.INFO if args.verbose == 1 else logging.DEBUG
+    logging.basicConfig(level=level, format="%(levelname)s %(name)s: %(message)s", stream=sys.stderr)
+    if args.verbose < 2:
+        # urllib3 logs tracebacks for harmless oddities (e.g. malformed headers on
+        # company websites); only show them when debugging.
+        logging.getLogger("urllib3").setLevel(logging.CRITICAL)
+
+    config = Config.from_env(
+        contact=args.contact,
+        companies_house_key=args.companies_house_key,
+        max_domain_lookups=args.max_domain_lookups,
+        cache_ttl_hours=args.cache_ttl,
+        workers=args.workers,
+    )
+    if args.cache_dir:
+        config.cache_dir = Path(args.cache_dir)
+    if args.no_cache:
+        config.cache_dir = None
+    if args.no_domain_guessing:
+        config.domain_guessing = False
+    if args.no_reverse_sec:
+        config.reverse_sec_search = False
+
+    result = run(args.name, args.domain, config)
+    text = RENDERERS[args.format](result, args.show_unconfirmed)
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    return EXIT_OK if result.resolution.entity else EXIT_UNRESOLVED

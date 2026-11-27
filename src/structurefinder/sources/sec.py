@@ -1,0 +1,201 @@
+"""SEC EDGAR: company lookup, subsidiary exhibits and full-text search.
+
+SEC fair-access policy requires a User-Agent that identifies the requester
+with contact details, and at most 10 requests per second.  The adapter is
+disabled when no contact is configured.
+https://www.sec.gov/os/accessing-edgar-data
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from bs4 import BeautifulSoup
+
+from .. import names
+from ..context import Context
+from ..models import OrgRef
+from .exhibit21 import Ex21Entry, parse_exhibit
+
+TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
+SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
+ARCHIVE_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc_nodash}/"
+EFTS_URL = "https://efts.sec.gov/LATEST/search-index"
+
+ANNUAL_FORMS = ("10-K", "10-K405", "10-KT", "20-F", "10-K/A", "20-F/A")
+MAX_EXHIBIT_AGE = timedelta(days=3 * 365 + 60)
+
+
+@dataclass
+class SubsidiaryList:
+    cik: str
+    filer_name: str
+    form: str
+    accession: str
+    filing_date: str
+    report_date: str | None
+    exhibit_type: str
+    url: str
+    entries: list[Ex21Entry]
+
+
+class Sec:
+    family = "sec"
+
+    def __init__(self, ctx: Context):
+        self.ctx = ctx
+        self.enabled = bool(ctx.config.contact)
+        if not self.enabled:
+            ctx.mark(self.family, "skipped: no contact configured (SEC requires one; use --contact)")
+        self._tickers: list[dict] | None = None
+        self._sub_cache: dict[str, SubsidiaryList | None] = {}
+
+    def _get(self, url: str, params: dict | None = None):
+        resp = self.ctx.http.get(url, params=params)
+        if resp.status == 404:
+            return None
+        if not resp.ok:
+            self.ctx.error(self.family, f"{url}: {resp.describe()}")
+            return None
+        self.ctx.mark(self.family, "ok")
+        return resp
+
+    def _json(self, url: str, params: dict | None = None):
+        resp = self._get(url, params)
+        if not resp:
+            return None
+        try:
+            return resp.json()
+        except ValueError:
+            self.ctx.error(self.family, f"{url}: invalid JSON")
+            return None
+
+    # -- company lookup ----------------------------------------------------
+    def tickers(self) -> list[dict]:
+        if self._tickers is None:
+            data = self._json(TICKERS_URL) if self.enabled else None
+            self._tickers = list(data.values()) if isinstance(data, dict) else []
+        return self._tickers
+
+    def search_by_name(self, name: str) -> list[dict]:
+        """Exchange-listed SEC registrants whose name matches (deduplicated by CIK)."""
+        out: dict[int, dict] = {}
+        for t in self.tickers():
+            if names.names_match(name, t.get("title")):
+                out.setdefault(int(t["cik_str"]), t)
+        return list(out.values())
+
+    def submissions(self, cik: str | int) -> dict | None:
+        if not self.enabled:
+            return None
+        return self._json(SUBMISSIONS_URL.format(cik=int(cik)))
+
+    def orgref(self, cik: str | int) -> OrgRef | None:
+        sub = self.submissions(cik)
+        if not sub:
+            return None
+        state = (sub.get("stateOfIncorporation") or "").strip().upper()
+        juris = f"US-{state}" if len(state) == 2 and state.isalpha() else None
+        return OrgRef(
+            name=sub.get("name") or "",
+            cik=f"{int(cik):010d}",
+            jurisdiction=juris,
+            other_names=[f.get("name") for f in sub.get("formerNames", []) if f.get("name")],
+            websites=[w for w in (sub.get("website"),) if w],
+        )
+
+    # -- subsidiary exhibits -----------------------------------------------
+    def _annual_filings(self, sub: dict) -> list[dict]:
+        recent = sub.get("filings", {}).get("recent", {})
+        forms = recent.get("form", [])
+        out = []
+        for i, form in enumerate(forms):
+            if form in ANNUAL_FORMS:
+                out.append({
+                    "form": form,
+                    "accession": recent["accessionNumber"][i],
+                    "filing_date": recent["filingDate"][i],
+                    "report_date": (recent.get("reportDate") or [None] * len(forms))[i] or None,
+                })
+        return out
+
+    def _exhibit_url(self, cik: int, accession: str, form: str) -> tuple[str, str] | None:
+        base = ARCHIVE_URL.format(cik=cik, acc_nodash=accession.replace("-", ""))
+        resp = self._get(base + f"{accession}-index.htm")
+        if not resp:
+            return None
+        soup = BeautifulSoup(resp.text, "lxml")
+        candidates = []
+        for tr in soup.select("table.tableFile tr"):
+            tds = [td.get_text(strip=True) for td in tr.find_all("td")]
+            link = tr.find("a")
+            if len(tds) < 4 or not link or not link.get("href"):
+                continue
+            ex_type = tds[3].upper()
+            # Exhibit 21 for 10-K; Exhibit 8 is the subsidiary list only on 20-F.
+            if re.match(r"^EX-21(\.\d+)?$", ex_type) or (form.startswith("20-F") and re.match(r"^EX-8(\.\d+)?$", ex_type)):
+                href = link["href"]
+                if href.startswith("/ix?doc="):
+                    href = href[len("/ix?doc="):]
+                candidates.append((ex_type, "https://www.sec.gov" + href))
+        return candidates[0] if candidates else None
+
+    def subsidiary_list(self, cik: str | int) -> SubsidiaryList | None:
+        """Entries from the most recent annual-report subsidiary exhibit (if not stale)."""
+        if not self.enabled:
+            return None
+        key = str(int(cik))
+        if key in self._sub_cache:
+            return self._sub_cache[key]
+        result = None
+        sub = self.submissions(cik)
+        if sub:
+            filer_names = [sub.get("name") or ""] + [f.get("name") for f in sub.get("formerNames", [])]
+            for filing in self._annual_filings(sub)[:4]:
+                try:
+                    filed = date.fromisoformat(filing["filing_date"])
+                except ValueError:
+                    continue
+                if date.today() - filed > MAX_EXHIBIT_AGE:
+                    break
+                found = self._exhibit_url(int(cik), filing["accession"], filing["form"])
+                if not found:
+                    continue  # often "incorporated by reference" - try the previous filing
+                ex_type, url = found
+                resp = self._get(url)
+                if not resp:
+                    continue
+                entries = parse_exhibit(resp.text, filer_names)
+                result = SubsidiaryList(
+                    cik=f"{int(cik):010d}", filer_name=sub.get("name") or "", form=filing["form"],
+                    accession=filing["accession"], filing_date=filing["filing_date"],
+                    report_date=filing["report_date"], exhibit_type=ex_type, url=url, entries=entries)
+                break
+        self._sub_cache[key] = result
+        return result
+
+    # -- full-text search (reverse lookup) ---------------------------------
+    def filers_listing(self, legal_name: str, max_filers: int = 5) -> list[str]:
+        """CIKs of registrants whose recent subsidiary exhibits mention ``legal_name``."""
+        if not self.enabled:
+            return []
+        end = date.today()
+        start = end - MAX_EXHIBIT_AGE
+        data = self._json(EFTS_URL, {
+            "q": f'"{legal_name}"', "forms": "10-K,20-F",
+            "dateRange": "custom", "startdt": start.isoformat(), "enddt": end.isoformat(),
+        })
+        if not data:
+            return []
+        ciks: list[str] = []
+        for hit in data.get("hits", {}).get("hits", []):
+            src = hit.get("_source", {})
+            ftype = (src.get("file_type") or "").upper()
+            if not (ftype.startswith("EX-21") or (ftype.startswith("EX-8") and "20-F" in (src.get("root_forms") or []))):
+                continue
+            for cik in src.get("ciks") or []:
+                if cik not in ciks:
+                    ciks.append(cik)
+        return ciks[:max_filers]

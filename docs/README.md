@@ -1,0 +1,128 @@
+# structurefinder
+
+`structurefinder` is a best-effort Python tool that takes a company name and/or root domain and answers two questions:
+
+1. **Is the company a subsidiary of another company?** If so, which one(s).
+2. **Is the company a parent of subsidiaries?** If so, which ones, and a **web domain for each subsidiary** where one can be found. If no domain is found, the subsidiary is still listed with the notice *"Domain could not be obtained."*
+
+It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the company's own website and Microsoft Entra tenant discovery.
+
+The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
+
+Version: **0.1.0**. See the [changelog](CHANGELOG.md).
+
+## Installation
+
+Requires Python 3.10+.
+
+```bash
+git clone https://github.com/prisoner881/structurefinder.git
+```
+
+```bash
+cd structurefinder && pip install .
+```
+
+For development (adds pytest):
+
+```bash
+pip install -e ".[dev]"
+```
+
+## Configuration
+
+| Setting | CLI flag | Environment variable | Needed for |
+|---|---|---|---|
+| Contact e-mail | `--contact` | `STRUCTUREFINDER_CONTACT` | **SEC EDGAR** (its fair-access policy requires a User-Agent with contact details). Also sent to Wikidata. Without it, SEC sources are skipped. |
+| Companies House API key | `--companies-house-key` | `COMPANIES_HOUSE_API_KEY` | UK parent detection via the PSC register. Free key: <https://developer.company-information.service.gov.uk/> |
+
+Responses are cached on disk for 24 hours (`~/.cache/structurefinder`; change with `--cache-dir`, `--cache-ttl` or `--no-cache`). Re-running the same company is fast.
+
+## Usage
+
+```bash
+export STRUCTUREFINDER_CONTACT="you@example.com"
+```
+
+```bash
+structurefinder --domain meta.com --format text
+```
+
+```bash
+structurefinder --name "Meta Platforms, Inc." --domain meta.com --output meta.json
+```
+
+```bash
+structurefinder --name "Alphabet Inc." --format csv --output alphabet.csv
+```
+
+Supplying **both name and domain** gives the most reliable entity resolution. Use the full legal name if you know it (e.g. `--domain siemens.com --name "Siemens Aktiengesellschaft"`): it lets the tool link registry records that the domain alone cannot. A name on its own is accepted only if a second source corroborates it, or if it exactly matches a full legal name, including the legal form (e.g. "Inc."), that appears once in GLEIF.
+
+Example text output (abridged):
+
+```
+Entity: Meta Platforms, Inc. [US-DE]
+  identifiers: lei=BQ4BKCS1HXDV9HN80Z93, cik=0001326801, wikidata=Q380
+  domains: meta.com
+
+1. Is it a subsidiary? NO EVIDENCE  (no_parent_reported)
+   GLEIF direct-parent reporting exception: NO_KNOWN_PERSON
+
+2. Is it a parent? YES  (14 subsidiaries)
+   - Instagram, LLC [US-DE]  (unspecified; confidence high)
+       domain: instagram.com
+       evidence: sec[A]; wikidata[B]
+   - Facebook Holdings, LLC [US-DE]  (unspecified; confidence high)
+       domain: Domain could not be obtained.
+       evidence: sec[A]
+   ...
+```
+
+### Options
+
+| Option | Meaning |
+|---|---|
+| `-n, --name` | Company name (ideally the full legal name) |
+| `-d, --domain` | Company root domain (URLs and subdomains are reduced to the registrable domain) |
+| `-f, --format` | `json` (default), `text` or `csv` |
+| `-o, --output` | Write to a file instead of stdout |
+| `--show-unconfirmed` | Also list claims that did not meet the evidence threshold, clearly marked as unconfirmed |
+| `--no-domain-guessing` | Use only stated websites for subsidiary domains |
+| `--max-domain-lookups N` | Limit domain guessing to N organisations (default 250). Any beyond the limit are reported with a "not attempted" notice. |
+| `--no-reverse-sec` | Skip the SEC full-text search for registrants that list the company as a subsidiary |
+| `--workers N` | Parallel workers for domain verification (default 12) |
+| `-v` / `-vv` | Progress / debug logging (including every HTTP request) to stderr |
+
+Exit codes: `0` when the entity was resolved, `2` for a usage error, and `3` when the entity was unresolved or ambiguous. Output is still written in the last case.
+
+## How it works (short version)
+
+1. **Resolve the entity.** The name/domain is tied to one legal entity using identifiers: LEI, SEC CIK, Wikidata QID and UK company number. If two or more candidates remain, the run stops and reports them.
+2. **Collect claims** about parents and subsidiaries from every source. Each claim is graded by evidence tier:
+   - **A**: authoritative. GLEIF corroborated relationships, SEC Exhibit 21, the Companies House PSC register.
+   - **B**: credible but noisy. Wikidata, the company website, GLEIF entity-supplied data, name-based SEC matches.
+   - **C**: hints only.
+3. **Accept** a relationship only with at least one tier-A source (high confidence) or at least two independent tier-B sources (medium confidence).
+4. **Find domains** for accepted relationships. Stated websites come first. Otherwise a few candidate domains are guessed from the name and kept only if verified, for example by sharing the parent's Microsoft Entra tenant or by the site naming the parent.
+
+More detail:
+
+- [METHODOLOGY.md](METHODOLOGY.md): resolution anchors, evidence tiers, acceptance rules, domain verification.
+- [SOURCES.md](SOURCES.md): each data source, what it is used for, rate limits and terms.
+- [OUTPUT.md](OUTPUT.md): JSON/CSV output reference.
+
+## Known limitations
+
+- Coverage is best for US public companies, companies with an LEI and UK companies. US state registries do not publish ownership, so **small private US companies will usually come back as "none found"**. That is the intended conservative result.
+- SEC Exhibit 21 lists only *significant* subsidiaries, and GLEIF only covers entities that have an LEI. Neither is a complete list.
+- Many subsidiaries (holding companies, finance vehicles) have no website of their own. These are listed with "Domain could not be obtained."
+- Domain guessing only tries simple forms (`acmewidgets.com`, `acmewidgets.<country TLD>`, `acme-widgets.com`). Brand domains that differ from the legal name are found only when a source states them.
+- Relationships change. Results reflect the sources' latest data, which may lag recent acquisitions and divestitures.
+
+## Running the tests
+
+```bash
+python -m pytest
+```
+
+The unit tests run offline.

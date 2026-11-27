@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "structurefinder"
+dynamic = ["version"]
+description = "Best-effort, conservative discovery of corporate parents, subsidiaries and subsidiary domains from free public sources."
+readme = "docs/README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "requests>=2.28",
+    "beautifulsoup4>=4.11",
+    "lxml>=4.9",
+    "tldextract>=5.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+structurefinder = "structurefinder.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "structurefinder.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
