@@ -112,6 +112,8 @@ Rate limits are kept per process. When several structurefinder processes run sid
 
 ## IRS Form 990 Schedule R (US non-profits)
 
+- **EIN from Wikidata:** a single-valued Wikidata EIN (P1297) is used directly, so non-profits whose common name differs from their legal name ("Harvard University" / "President and Fellows of Harvard College") need no name search.
+
 - **Name → EIN:** ProPublica Nonprofit Explorer search API, `https://projects.propublica.org/nonprofits/api/v2/search.json?q=…` (no key). Used only when exactly one organisation has the entity's exact legal name. ProPublica's state is the mailing address, not the state of incorporation, so it is never used to choose between same-named organisations. An EIN already known from SEC is used directly. ProPublica's XML download pages are disallowed for robots and are **not** used.
 - **EIN → filing:** the IRS yearly e-file index `https://apps.irs.gov/pub/epostcard/990/xml/{year}/index_{year}.csv` (~60–90 MB). It is downloaded once into the cache directory (`irs990/`) and refreshed after a week; the latest `990` return for the EIN in the current or the two previous years' index is used. Needs the disk cache (skipped with `--no-cache`).
 - **Filing XML:** read out of the IRS monthly batch ZIP (`…/{year}/{XML_BATCH_ID}.zip`, often several GB) with HTTP range requests: the ZIP's central directory, then only that return's `{OBJECT_ID}_public.xml`. A run reads a few hundred KB, not the archive.

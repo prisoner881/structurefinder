@@ -28,7 +28,7 @@ from .sources import sec as sec_mod
 from .sources.website import SiteInfo, fetch_site
 
 STRONG_DOMAIN_ANCHORS = {"domain:wikidata-website", "domain:website-jsonld-sameas",
-                         "domain:website-uk-company-number"}
+                         "domain:website-uk-company-number", "domain:wikidata-website-of-redirect-target"}
 ID_SOURCES = {"gleif", "wikidata", "sec", "companies_house"}
 
 
@@ -169,18 +169,7 @@ class Resolver:
     # -- steps --------------------------------------------------------------
     def _domain_candidates(self, domain: str, notes: list[str]) -> tuple[list[Candidate], SiteInfo]:
         wd = self.svc.wikidata
-        cands: list[Candidate] = []
-        for item in wd.details(wd.qids_by_website(domain)).values():
-            if item.is_org and not item.dissolved:
-                cands.append(self._from_wd(item, "domain:wikidata-website"))
-        if not cands:
-            # Websites recorded on a subdomain (https://corporate.visa.com/) are not
-            # found by the exact-URL query: search by the domain label and keep only
-            # items whose stated website is on the input domain.
-            label = domain.split(".")[0]
-            for item in wd.details(wd.qids_by_name(label)).values():
-                if item.is_org and not item.dissolved and domain in item.domains:
-                    cands.append(self._from_wd(item, "domain:wikidata-website"))
+        cands = self._wikidata_by_domain(domain, "domain:wikidata-website")
 
         site = fetch_site(self.ctx, domain)
         if not site.reachable:
@@ -188,6 +177,9 @@ class Resolver:
         elif site.redirected_offsite:
             notes.append(f"{domain} redirects to {site.final_domain}; website evidence describes "
                          f"the operator of {site.final_domain}.")
+            if not cands and site.final_domain:
+                # the whole site moved (kp.org -> kaiserpermanente.org): the target's operator
+                cands += self._wikidata_by_domain(site.final_domain, "domain:wikidata-website-of-redirect-target")
 
         qids = list(dict.fromkeys(q for q, _ in site.wikidata_qids))
         for item in wd.details(qids).values():
@@ -240,6 +232,22 @@ class Resolver:
                 c.domains.insert(0, domain)
         return cands, site
 
+    def _wikidata_by_domain(self, domain: str, anchor: str) -> list[Candidate]:
+        """Items whose official website is on ``domain``: by exact URL, and by the
+        domain label for websites recorded on a subdomain (https://about.netflix.com/)."""
+        wd = self.svc.wikidata
+        out: list[Candidate] = []
+        seen: set[str] = set()
+        for item in wd.details(wd.qids_by_website(domain)).values():
+            if item.is_org and not item.dissolved:
+                out.append(self._from_wd(item, anchor))
+                seen.add(item.qid)
+        label = domain.split(".")[0]
+        for item in wd.details(wd.qids_by_name(label)).values():
+            if item.qid not in seen and item.is_org and not item.dissolved and domain in item.domains:
+                out.append(self._from_wd(item, anchor))
+        return out
+
     def _name_candidates(self, name: str) -> list[Candidate]:
         cands = [self._from_gleif(rec) for rec in self.svc.gleif.search_by_name(name)]
         wd = self.svc.wikidata
@@ -252,10 +260,31 @@ class Resolver:
                 cands.append(c)
         return cands
 
-    def _vet_wikidata_ids(self, cands: list[Candidate], notes: list[str]) -> None:
+    def _consistent(self, org: OrgRef, target: OrgRef, domain: str | None, aliases: dict) -> bool:
+        """Does the record an item's identifier points to describe the item?  Besides
+        :func:`records_consistent`, the item's own legal-name aliases ("3M Company" on
+        the item "3M") count, and so does a record named exactly like the domain
+        (CAL-MAINE FOODS, INC. for calmainefoods.com); the jurisdictions must agree."""
+        if records_consistent(org, target):
+            return True
+        if not jurisdictions.compatible(org.jurisdiction, target.jurisdiction):
+            return False
+        if domain:
+            label = dom.registrable_domain(domain).split(".")[0].replace("-", "") if dom.registrable_domain(domain) else ""
+            if len(label) >= 3 and any(names.core(n).replace(" ", "") == label for n in target.all_names()):
+                return True
+        if org.wikidata not in aliases:
+            firsts = {names.core(n).split()[:1][0] for n in org.all_names() if names.core(n).split()}
+            aliases[org.wikidata] = [a for a in self.svc.wikidata.organisation_aliases(org.wikidata)
+                                     if names.core(a).split()[:1] and names.core(a).split()[0] in firsts]
+        own = {names.canonical(a) for a in aliases[org.wikidata]}
+        return bool(own) and any(names.canonical(n) in own for n in target.all_names())
+
+    def _vet_wikidata_ids(self, cands: list[Candidate], notes: list[str], domain: str | None = None) -> None:
         """Drop identifiers on Wikidata-only candidates that do not match the
         record they point to (name and jurisdiction must agree)."""
         svc = self.svc
+        aliases: dict = {}
         for c in cands:
             if c.sources != {"wikidata"}:
                 continue
@@ -263,7 +292,7 @@ class Resolver:
             if org.lei:
                 rec = svc.gleif.record(org.lei)
                 target = gleif_mod.orgref_from_record(rec) if rec else None
-                if target is None or not records_consistent(org, target):
+                if target is None or not self._consistent(org, target, domain, aliases):
                     notes.append(f"Ignored LEI {org.lei} on Wikidata item {org.wikidata} ({org.name}): "
                                  + ("not found in GLEIF." if target is None else
                                     f"it belongs to {target.name} [{target.jurisdiction}]."))
@@ -272,7 +301,7 @@ class Resolver:
                     org.jurisdiction = target.jurisdiction or org.jurisdiction
             if org.cik and svc.sec.enabled:
                 target = svc.sec.orgref(org.cik)
-                if target is None or not records_consistent(org, target):
+                if target is None or not self._consistent(org, target, domain, aliases):
                     notes.append(f"Ignored SEC CIK {org.cik} on Wikidata item {org.wikidata} ({org.name}).")
                     org.cik = None
             if org.ch_number and not jurisdictions.compatible(org.jurisdiction, "GB"):
@@ -341,7 +370,7 @@ class Resolver:
                     cands.append(c)
         if name:
             cands += self._name_candidates(name)
-        self._vet_wikidata_ids(cands, notes)
+        self._vet_wikidata_ids(cands, notes, domain)
         cands = merge_candidates(cands)
         self._apply_name_anchors(cands, name)
         relevant = [c for c in cands if c.anchors]

@@ -11,6 +11,8 @@ are ignored.
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field
 
 from .. import domains as dom
@@ -45,6 +47,7 @@ class WDItem:
     lei: str | None = None
     cik: str | None = None
     ch_number: str | None = None
+    ein: str | None = None       # US employer identification number (P1297)
     websites: list[str] = field(default_factory=list)
     country: str | None = None
     is_org: bool = False
@@ -55,7 +58,7 @@ class WDItem:
         name = self.official_names[0] if self.official_names else self.label
         others = [n for n in [self.label, *self.official_names, *self.aliases] if n and n != name]
         return OrgRef(name=name or self.qid, wikidata=self.qid, lei=self.lei, cik=self.cik,
-                      ch_number=self.ch_number, jurisdiction=self.country,
+                      ch_number=self.ch_number, ein=self.ein, jurisdiction=self.country,
                       other_names=others, websites=list(self.websites))
 
     @property
@@ -181,11 +184,12 @@ SELECT ?item ?v WHERE {{ VALUES ?v {{ {" ".join(_lit(v) for v in chunk)} }} ?ite
             values = " ".join(f"wd:{q}" for q in chunk)
             items = {q: WDItem(qid=q) for q in chunk}
             rows = self.sparql(f"""
-SELECT ?item ?itemLabel ?lei ?cik ?ch ?site ?offname ?iso ?dissolved ?discontinued ?isOrg WHERE {{
+SELECT ?item ?itemLabel ?lei ?cik ?ch ?ein ?site ?offname ?iso ?dissolved ?discontinued ?isOrg WHERE {{
   VALUES ?item {{ {values} }}
   OPTIONAL {{ ?item wdt:P1278 ?lei }}
   OPTIONAL {{ ?item wdt:P5531 ?cik }}
   OPTIONAL {{ ?item wdt:P2622 ?ch }}
+  OPTIONAL {{ ?item wdt:P1297 ?ein }}
   OPTIONAL {{ ?item p:P856 ?ws . ?ws ps:P856 ?site ; wikibase:rank ?wr .
              FILTER(?wr != wikibase:DeprecatedRank) FILTER NOT EXISTS {{ ?ws pq:P582 ?wend }} }}
   OPTIONAL {{ ?item wdt:P1448 ?offname . FILTER(LANG(?offname) IN ("en", "mul", "")) }}
@@ -195,8 +199,8 @@ SELECT ?item ?itemLabel ?lei ?cik ?ch ?site ?offname ?iso ?dissolved ?discontinu
   BIND({ORG_TEST} AS ?isOrg)
   {LABEL_SERVICE}
 }}""")
-            values: dict[str, dict[str, set]] = {q: {"lei": set(), "cik": set(), "ch": set(), "iso": set()}
-                                                  for q in chunk}
+            values: dict[str, dict[str, set]] = {q: {"lei": set(), "cik": set(), "ch": set(), "ein": set(),
+                                                      "iso": set()} for q in chunk}
             for r in rows:
                 q = _qid(r["item"])
                 it = items.get(q)
@@ -211,6 +215,10 @@ SELECT ?item ?itemLabel ?lei ?cik ?ch ?site ?offname ?iso ?dissolved ?discontinu
                     values[q]["cik"].add(r["cik"].strip().zfill(10))
                 if r.get("ch"):
                     values[q]["ch"].add(r["ch"].strip().upper().zfill(8))
+                if r.get("ein"):
+                    digits = re.sub(r"\D", "", r["ein"])
+                    if len(digits) == 9:
+                        values[q]["ein"].add(digits)
                 if r.get("iso"):
                     values[q]["iso"].add(r["iso"])
                 if r.get("site") and r["site"] not in it.websites:
@@ -228,6 +236,7 @@ SELECT ?item ?itemLabel ?lei ?cik ?ch ?site ?offname ?iso ?dissolved ?discontinu
                 it.lei = next(iter(v["lei"])) if len(v["lei"]) == 1 else None
                 it.cik = next(iter(v["cik"])) if len(v["cik"]) == 1 else None
                 it.ch_number = next(iter(v["ch"])) if len(v["ch"]) == 1 else None
+                it.ein = next(iter(v["ein"])) if len(v["ein"]) == 1 else None
                 it.country = next(iter(v["iso"])) if len(v["iso"]) == 1 else None
             self._details.update(items)
         return {q: self._details[q] for q in qids if q in self._details}

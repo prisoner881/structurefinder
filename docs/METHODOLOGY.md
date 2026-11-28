@@ -21,12 +21,14 @@ Exhibit 21 entries with a stated ownership of 50% or less are dropped. Wikidata 
 
 Everything downstream depends on identifying the right legal entity, so resolution is strict.
 
-Candidates are collected from Wikidata, GLEIF, SEC and Companies House.
+Candidates are collected from Wikidata, GLEIF, SEC and Companies House. Wikidata items are found by their official website on the input domain: by exact URL, and by searching the domain label for items whose website is on the domain (a website recorded on a subdomain, such as about.netflix.com). If no item lists the domain and the whole site redirects to another domain (kp.org → kaiserpermanente.org), items listing the redirect target are used.
 
 **Identifiers taken from Wikidata are vetted before use.** A Wikidata item sometimes conflates a group with its national subsidiaries. For example, the item "Siemens" has carried the LEI and UK company number of Siemens plc, and trusting those would make siemens.com look like a subsidiary of Siemens AG. Therefore:
 
 - an item with **more than one** value for an identifier (LEI, CIK, company number) or for its country gets no value at all;
 - an LEI or CIK is kept only if the GLEIF/SEC record it points to has the same name (exactly; or identical apart from spacing, with the legal form on both sides, such as "ExxonMobil Corporation" / "Exxon Mobil Corporation"; or apart from legal form when both jurisdictions are known) and a compatible jurisdiction;
+- an LEI or CIK is also kept, with compatible jurisdictions, if the record's legal name is one of the item's own legal-name aliases ("3M Company" on the item "3M"; the alias must share the item's first word), or if the record is named exactly like the input domain (CAL-MAINE FOODS, INC. for calmainefoods.com);
+- a US EIN (Wikidata P1297) is used only if the item has exactly one;
 - a UK company number is dropped if the item's country is not the UK;
 - a subsidiary's stated website is used only if the Wikidata item's identifiers and name agree with that subsidiary.
 

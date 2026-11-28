@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - 2026-11-28
+
+Fixes for general failure patterns found in loop 1 of the corpus evaluation (66 new companies, 20 NAICS sectors).
+
+### Changed
+- **Wikidata identifier vetting** also accepts an LEI or CIK whose record bears one of the item's own legal-name aliases, or is named exactly like the input domain; jurisdictions must still agree. Previously the identifiers of 3M, FedEx, The Goldman Sachs Group and Cal-Maine Foods were discarded, leaving them without subsidiaries.
+- **Wikidata items are also found by domain label** when another item already lists the domain exactly. Previously netflix.com resolved to Netflix International B.V., because Netflix, Inc.'s website is recorded on a subdomain.
+- **Redirected domains:** if no item lists the input domain and the whole site redirects elsewhere, items listing the redirect target are used (kp.org → kaiserpermanente.org).
+
+### Added
+- **US EIN from Wikidata (P1297)**, single-valued only, used for the IRS Form 990 lookup without name matching (Harvard, American Red Cross, YMCA, United Way).
+
 ## [0.13.1] - 2026-11-28
 
 ### Added
