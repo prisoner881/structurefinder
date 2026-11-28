@@ -177,3 +177,25 @@ def test_warnings_for_other_seed_and_parent(tmp_path):
     ri = load_inputs([write_df(tmp_path, data)], [], [])
     w = RelatedAnalyzer(_FakeSvc(), make_entity(), ri).warnings()
     assert any("seed other.com" in x for x in w) and any("SUBSIDIARY OF X" in x for x in w)
+
+
+def test_predecessors_never_become_subsidiary_claims(tmp_path):
+    ri = load_inputs([write_df(tmp_path)], [], [])
+    preds = [("SunTrust Bank", "FDIC: SunTrust Bank merged into Branch Banking and Trust Company on 2019-12-07")]
+    analyzer = RelatedAnalyzer(_FakeSvc(), make_entity(), ri, preds)
+    claims = analyzer.claims([])
+    assert not any(c.org.name == "SunTrust Bank" for c in claims)
+    attrs = {a.domain: a for a in analyzer.attribute([], [])}
+    assert attrs["suntrust.com"].attributed_to == "entity"
+    assert "predecessor" in attrs["suntrust.com"].basis and "2019-12-07" in attrs["suntrust.com"].basis
+    assert "suntrust.com" in analyzer.entity_domains()
+
+
+def test_one_claim_per_organisation(tmp_path):
+    data = dict(DF, owned=[df_item(f"bank{i}.com", registrant="Example Bank Inc") for i in range(7)])
+    ri = load_inputs([write_df(tmp_path, data)], [], [])
+    claims = RelatedAnalyzer(_FakeSvc(), make_entity(), ri).claims([])
+    assert len(claims) == 1
+    c = claims[0]
+    assert len(c.org.websites) == 7 and c.evidence.details["domains"][0] == "bank0.com"
+    assert "7 domain(s)" in c.evidence.statement and "and 2 more" in c.evidence.statement

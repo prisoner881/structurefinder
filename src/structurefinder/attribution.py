@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from . import names
@@ -42,12 +43,17 @@ def _label(domain: str) -> str:
 
 
 class RelatedAnalyzer:
-    def __init__(self, svc: Services, entity: Entity, related: RelatedInput):
+    def __init__(self, svc: Services, entity: Entity, related: RelatedInput,
+                 predecessors: list[tuple[str, str]] | None = None):
+        """``predecessors``: (name, description) of organisations that merged into
+        the entity or that it replaced, and its former names.  Their domains
+        belong to the entity; they must never become subsidiary claims."""
         self.svc = svc
         self.ctx = svc.ctx
         self.entity = entity
         self.related = related
         self.entity_names = entity.org.all_names()
+        self.predecessors = list(predecessors or [])
 
     # -- preparation ------------------------------------------------------------
     def warnings(self) -> list[str]:
@@ -66,12 +72,17 @@ class RelatedAnalyzer:
         return out
 
     def enrich_from_rdap(self) -> None:
-        """Domains from plain lists carry no registrant: look it up (capped)."""
+        """Look up the registrant of domains that carry no organisation name
+        (plain-list domains, and domainfinder results whose fingerprint has
+        none), capped by --max-related-lookups."""
         limit = self.ctx.config.max_related_lookups
-        todo = [rd for rd in self.related.domains.values()
-                if not rd.registrant_org and not rd.cert_org and not any(s.startswith("domainfinder") for s in rd.sources)]
-        for rd in todo[:limit]:
+        todo = [rd for rd in self.related.domains.values() if not rd.registrant_org and not rd.cert_org]
+
+        def lookup(rd: RelatedDomain) -> None:
             rd.registrant_org = self.svc.rdap.registrant(rd.domain)
+
+        with ThreadPoolExecutor(max_workers=max(1, self.ctx.config.workers)) as pool:
+            list(pool.map(lookup, todo[:limit]))
         if len(todo) > limit:
             self.ctx.warn(f"Registrant lookups for related domains were limited to {limit} of {len(todo)} "
                           "(see --max-related-lookups).")
@@ -79,6 +90,13 @@ class RelatedAnalyzer:
     # -- claims -----------------------------------------------------------------------
     def _is_entity(self, name: str) -> bool:
         return names.any_names_match([name], self.entity_names)
+
+    def _predecessor(self, name: str) -> str | None:
+        """Description of the predecessor/former name ``name`` matches, if any."""
+        for pname, detail in self.predecessors:
+            if names.any_names_match([name], [pname]):
+                return detail
+        return None
 
     def claims(self, existing: list[Claim]) -> list[Claim]:
         """Tier-B "domain_ownership" claims for organisations operating group
@@ -89,20 +107,31 @@ class RelatedAnalyzer:
                         for n in c.org.all_names()]
         out: list[Claim] = []
         to_check: dict[str, str] = {}
-        for rd in self.related.domains.values():
+        # one claim per organisation, listing all its domains
+        groups: dict[str, dict] = {}
+        for d, rd in sorted(self.related.domains.items()):
             op = rd.operator(self.entity_names)
             if not op:
                 continue
             name, basis = op
-            if self._is_entity(name) or names.any_names_match([name], parent_names):
+            if self._is_entity(name) or names.any_names_match([name], parent_names) or self._predecessor(name):
                 continue
-            url = f"https://{rd.domain}"
-            org = OrgRef(name=name, websites=[url], website_sources={url: "related domain"})
-            what = "is registered to" if basis == "registrant" else "carries a TLS certificate issued to"
+            g = groups.setdefault(names.canonical(name), {"name": name, "basis": basis, "domains": [], "sources": []})
+            g["domains"].append(d)
+            for s in rd.sources:
+                if s not in g["sources"]:
+                    g["sources"].append(s)
+        for g in groups.values():
+            name, doms = g["name"], g["domains"]
+            urls = [f"https://{d}" for d in doms]
+            org = OrgRef(name=name, websites=urls, website_sources={u: "related domain" for u in urls})
+            what = "registered to" if g["basis"] == "registrant" else "carrying a TLS certificate issued to"
+            listed = ", ".join(doms[:5]) + (f" and {len(doms) - 5} more" if len(doms) > 5 else "")
             out.append(Claim(SUBSIDIARY, UNSPECIFIED, org, Evidence(
-                source="domain_ownership", method=f"related-domain:{basis}", tier=TIER_B,
-                statement=(f"{rd.domain}, supplied as a domain of the group ({'; '.join(rd.sources)}), "
-                           f"{what} {name}."))))
+                source="domain_ownership", method=f"related-domain:{g['basis']}", tier=TIER_B,
+                statement=(f"{len(doms)} domain(s) supplied as the group's are {what} {name}: {listed} "
+                           f"({'; '.join(g['sources'][:3])})."),
+                details={"domains": doms})))
             if not names.any_names_match([name], tier_a_names) and names.has_legal_suffix(name):
                 to_check.setdefault(names.canonical(name), name)
         out += self._gleif_upward(list(to_check.values()))
@@ -158,6 +187,11 @@ class RelatedAnalyzer:
             if op and self._is_entity(op[0]):
                 out.append(Attribution(d, ENTITY, self.entity.org.name, f"{op[1]} names the entity ({op[0]})", rd))
                 continue
+            if op and self._predecessor(op[0]):
+                out.append(Attribution(d, ENTITY, self.entity.org.name,
+                                       f"{op[1]} names {op[0]}, a predecessor or former name "
+                                       f"({self._predecessor(op[0])})", rd))
+                continue
             if d in by_domain:
                 r = by_domain[d]
                 out.append(Attribution(d, PARENT_T if r.relation == PARENT else SUBSIDIARY_T, r.org.name,
@@ -202,7 +236,7 @@ class RelatedAnalyzer:
         out = []
         for d, rd in self.related.domains.items():
             op = rd.operator(self.entity_names)
-            if d not in self.entity.domains and op and self._is_entity(op[0]):
+            if d not in self.entity.domains and op and (self._is_entity(op[0]) or self._predecessor(op[0])):
                 out.append(d)
         return out
 

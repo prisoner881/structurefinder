@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-11-28
+
+Found by an end-to-end run on domainfinder's real output for truist.com.
+
+### Fixed
+- **Predecessors and former names never become subsidiary claims.** Organisations that merged into the entity or that it replaced (FDIC merger history, Wikidata), and its former names, are recognised on related domains. Their domains are attributed to the entity ("registrant names SunTrust Bank, a predecessor …"), and no `domain_ownership` claim is made for them. Before, a domain registered to "SunTrust Bank" (merged into Truist Bank in 2019) would have produced a subsidiary claim, and a stale Wikidata entry could have pushed it to medium confidence.
+- The registrant is now looked up (RDAP, capped by `--max-related-lookups`) for **every** related domain without an organisation name, including domainfinder results whose fingerprint has none, not only plain-list domains. For Truist this cut undetermined domains from 20 to 1, and it restores domains such as bbt.com and suntrust.com as brand domains.
+- `domain_ownership` evidence is grouped: one claim per organisation listing its domains, instead of one per domain.
+
 ## [0.4.0] - 2026-11-28
 
 ### Added

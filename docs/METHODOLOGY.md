@@ -154,7 +154,7 @@ A confirmed brand domain means the domain is administered or registered by the c
 
 Domains supplied with `--domainfinder` (only the **owned** section) or as plain lists are taken to belong to the analysed company's group. domainfinder has already verified them on strong evidence, so structurefinder does not re-verify ownership. For each domain, it works out which legal entity operates it.
 
-**Operating organisation.** The RDAP registrant organisation is used. If there is none, the TLS certificate's organisation is used instead, since certificates can belong to a hosting vendor. Registrars, brand-protection services, privacy proxies and infrastructure providers (CDNs, certificate authorities, cloud hosts) are not operators, unless they are the analysed company. For plain lists, the registrant is looked up with RDAP.
+**Operating organisation.** The RDAP registrant organisation is used. If there is none, the TLS certificate's organisation is used instead, since certificates can belong to a hosting vendor. Registrars, brand-protection services, privacy proxies and infrastructure providers (CDNs, certificate authorities, cloud hosts) are not operators, unless they are the analysed company. For any domain without an organisation name (plain-list domains, or domainfinder results without a registrant), the registrant is looked up with RDAP.
 
 **Attribution:**
 
@@ -165,7 +165,9 @@ Domains supplied with `--domainfinder` (only the **owned** section) or as plain 
 | unconfirmed-organisation | the operator is an organisation that no other source confirms as part of the group |
 | undetermined | no operator could be identified |
 
-**Domains as subsidiary leads.** A domain operated by an organisation X that isn't the entity or its known parent creates a **tier-B** claim (`domain_ownership` family) that X is a subsidiary. Under the acceptance rules this needs a second independent source, e.g. Wikidata or a GLEIF entity-supplied relationship, before X is reported. X is also looked up in GLEIF (exact legal name, unique): if its direct or ultimate parent is the analysed entity, that is a tier-A relationship.
+**Predecessors and former names.** Organisations that merged into the entity or that it replaced (FDIC merger history, Wikidata "replaces"/"merged into"), and the entity's former names, are recognised. A domain operated by one of them is attributed to the entity, and no subsidiary claim is made for it: SunTrust Bank's domains belong to Truist, but SunTrust Bank is not a current subsidiary.
+
+**Domains as subsidiary leads.** Domains operated by an organisation X that isn't the entity, its known parent or a predecessor create one **tier-B** claim (listing all of X's domains) (`domain_ownership` family) that X is a subsidiary. Under the acceptance rules this needs a second independent source, e.g. Wikidata or a GLEIF entity-supplied relationship, before X is reported. X is also looked up in GLEIF (exact legal name, unique): if its direct or ultimate parent is the analysed entity, that is a tier-A relationship.
 
 Domains registered to a sister company (same parent) will normally stay unconfirmed, because nothing else ties the sister to the entity.
 

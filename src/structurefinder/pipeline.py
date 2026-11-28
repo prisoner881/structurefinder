@@ -84,7 +84,13 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
             log.info("resolved to %s %s", entity.org.name, entity.org.identifiers())
             collector = Collector(svc, entity, result.resolution.site)
             claims, parent_info = collector.run()
-            analyzer = RelatedAnalyzer(svc, entity, related) if related else None
+            analyzer = None
+            if related:
+                predecessors = [(h.name, h.origin.detail) for h in collector.brand_hints if h.name]
+                if entity.org.wikidata:
+                    predecessors += [(item.label, f"Wikidata: {item.label} ({item.qid})")
+                                     for item, _props in svc.wikidata.predecessors(entity.org.wikidata) if item.label]
+                analyzer = RelatedAnalyzer(svc, entity, related, predecessors)
             if analyzer:
                 for w in analyzer.warnings():
                     ctx.warn(w)
