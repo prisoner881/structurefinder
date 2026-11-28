@@ -501,7 +501,7 @@ class Resolver:
                     # "Instagram" (the service/brand item) and "Instagram, Inc." listing the same
                     # website are one company: same name apart from the legal form, no
                     # conflicting identifiers
-                    merged = self._merge_same_named(by_label)
+                    merged = None if self._linked(by_label) else self._merge_same_named(by_label)
                     if merged is not None:
                         by_label = [merged]
                 if len(by_label) == 1:
@@ -541,6 +541,11 @@ class Resolver:
             return named[:10], "ambiguous", None
         notes.append(f"No organisation matching '{name}' was found.")
         return [], "unresolved", None
+
+    def _linked(self, cands: list[Candidate]) -> bool:
+        """Is any candidate recorded as another's parent?  (Then they are not one company:
+        "Maersk" and its subsidiary "Maersk A/S".)"""
+        return any(self._parent_links(cands).values())
 
     @staticmethod
     def _merge_same_named(cands: list[Candidate]) -> Candidate | None:

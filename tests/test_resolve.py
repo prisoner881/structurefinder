@@ -197,3 +197,11 @@ def test_same_named_label_candidates_are_merged():
     # different identifiers of the same kind: not merged, stays ambiguous
     other = cand("Instagram LLC", {"gleif"}, D, lei="L-OTHER")
     assert select([legal, other, club], None, "instagram.com")[1] == "ambiguous"
+
+
+def test_parent_and_subsidiary_with_same_name_are_not_merged():
+    group = cand("Maersk", {"wikidata"}, D, wikidata="Q18224")
+    sub = cand("Maersk A/S", {"wikidata", "gleif"}, D, wikidata="Q2", lei="L-SUB")
+    links = FakeLinks(wikidata={"Q2": ["Q18224"]})
+    chosen, status, how, _ = select([group, sub], None, "maersk.com", links)
+    assert status == "resolved" and chosen == [group] and how == "domain:top-of-group"

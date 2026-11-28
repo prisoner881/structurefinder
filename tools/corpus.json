@@ -522,6 +522,336 @@
    "domain": "fanniemae.com",
    "sector": "92 Public administration",
    "loop": 1
+  },
+  {
+   "domain": "corteva.com",
+   "sector": "11 Agriculture, forestry, fishing",
+   "loop": 2
+  },
+  {
+   "domain": "bunge.com",
+   "sector": "11 Agriculture, forestry, fishing",
+   "loop": 2
+  },
+  {
+   "domain": "cargill.com",
+   "sector": "11 Agriculture, forestry, fishing",
+   "loop": 2
+  },
+  {
+   "domain": "bhp.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 2
+  },
+  {
+   "domain": "slb.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 2
+  },
+  {
+   "domain": "glencore.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 2
+  },
+  {
+   "domain": "nexteraenergy.com",
+   "sector": "22 Utilities",
+   "loop": 2
+  },
+  {
+   "domain": "nationalgrid.com",
+   "sector": "22 Utilities",
+   "loop": 2
+  },
+  {
+   "domain": "xcelenergy.com",
+   "sector": "22 Utilities",
+   "loop": 2
+  },
+  {
+   "domain": "drhorton.com",
+   "sector": "23 Construction",
+   "loop": 2
+  },
+  {
+   "domain": "quantaservices.com",
+   "sector": "23 Construction",
+   "loop": 2
+  },
+  {
+   "domain": "vinci.com",
+   "sector": "23 Construction",
+   "loop": 2
+  },
+  {
+   "domain": "honeywell.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 2
+  },
+  {
+   "domain": "siemens.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 2
+  },
+  {
+   "domain": "pfizer.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 2
+  },
+  {
+   "domain": "toyota-global.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 2
+  },
+  {
+   "domain": "cardinalhealth.com",
+   "sector": "42 Wholesale trade",
+   "loop": 2
+  },
+  {
+   "domain": "arrow.com",
+   "sector": "42 Wholesale trade",
+   "loop": 2
+  },
+  {
+   "domain": "cencora.com",
+   "sector": "42 Wholesale trade",
+   "loop": 2
+  },
+  {
+   "domain": "target.com",
+   "sector": "44-45 Retail",
+   "loop": 2
+  },
+  {
+   "domain": "costco.com",
+   "sector": "44-45 Retail",
+   "loop": 2
+  },
+  {
+   "domain": "cvshealth.com",
+   "sector": "44-45 Retail",
+   "loop": 2
+  },
+  {
+   "domain": "tesco.com",
+   "sector": "44-45 Retail",
+   "loop": 2
+  },
+  {
+   "domain": "up.com",
+   "sector": "48-49 Transportation",
+   "loop": 2
+  },
+  {
+   "domain": "dhl.com",
+   "sector": "48-49 Transportation",
+   "loop": 2
+  },
+  {
+   "domain": "southwest.com",
+   "sector": "48-49 Transportation",
+   "loop": 2
+  },
+  {
+   "domain": "abc.xyz",
+   "sector": "51 Information",
+   "loop": 2
+  },
+  {
+   "domain": "att.com",
+   "sector": "51 Information",
+   "loop": 2
+  },
+  {
+   "domain": "sap.com",
+   "sector": "51 Information",
+   "loop": 2
+  },
+  {
+   "domain": "salesforce.com",
+   "sector": "51 Information",
+   "loop": 2
+  },
+  {
+   "domain": "citigroup.com",
+   "sector": "52 Finance",
+   "loop": 2
+  },
+  {
+   "domain": "americanexpress.com",
+   "sector": "52 Finance",
+   "loop": 2
+  },
+  {
+   "domain": "hsbc.com",
+   "sector": "52 Finance",
+   "loop": 2
+  },
+  {
+   "domain": "progressive.com",
+   "sector": "52 Finance",
+   "loop": 2
+  },
+  {
+   "domain": "americantower.com",
+   "sector": "53 Real estate",
+   "loop": 2
+  },
+  {
+   "domain": "equinix.com",
+   "sector": "53 Real estate",
+   "loop": 2
+  },
+  {
+   "domain": "jll.com",
+   "sector": "53 Real estate",
+   "loop": 2
+  },
+  {
+   "domain": "pwc.com",
+   "sector": "54 Professional services",
+   "loop": 2
+  },
+  {
+   "domain": "ibm.com",
+   "sector": "54 Professional services",
+   "loop": 2
+  },
+  {
+   "domain": "boozallen.com",
+   "sector": "54 Professional services",
+   "loop": 2
+  },
+  {
+   "domain": "leidos.com",
+   "sector": "54 Professional services",
+   "loop": 2
+  },
+  {
+   "domain": "blackstone.com",
+   "sector": "55 Management of companies",
+   "loop": 2
+  },
+  {
+   "domain": "kkr.com",
+   "sector": "55 Management of companies",
+   "loop": 2
+  },
+  {
+   "domain": "apollo.com",
+   "sector": "55 Management of companies",
+   "loop": 2
+  },
+  {
+   "domain": "securitas.com",
+   "sector": "56 Administrative & waste",
+   "loop": 2
+  },
+  {
+   "domain": "aramark.com",
+   "sector": "56 Administrative & waste",
+   "loop": 2
+  },
+  {
+   "domain": "randstad.com",
+   "sector": "56 Administrative & waste",
+   "loop": 2
+  },
+  {
+   "domain": "mit.edu",
+   "sector": "61 Education",
+   "loop": 2
+  },
+  {
+   "domain": "pearson.com",
+   "sector": "61 Education",
+   "loop": 2
+  },
+  {
+   "domain": "gcu.edu",
+   "sector": "61 Education",
+   "loop": 2
+  },
+  {
+   "domain": "elevancehealth.com",
+   "sector": "62 Health care",
+   "loop": 2
+  },
+  {
+   "domain": "commonspirit.org",
+   "sector": "62 Health care",
+   "loop": 2
+  },
+  {
+   "domain": "labcorp.com",
+   "sector": "62 Health care",
+   "loop": 2
+  },
+  {
+   "domain": "davita.com",
+   "sector": "62 Health care",
+   "loop": 2
+  },
+  {
+   "domain": "wbd.com",
+   "sector": "71 Arts & entertainment",
+   "loop": 2
+  },
+  {
+   "domain": "nfl.com",
+   "sector": "71 Arts & entertainment",
+   "loop": 2
+  },
+  {
+   "domain": "caesars.com",
+   "sector": "71 Arts & entertainment",
+   "loop": 2
+  },
+  {
+   "domain": "hilton.com",
+   "sector": "72 Accommodation & food",
+   "loop": 2
+  },
+  {
+   "domain": "yum.com",
+   "sector": "72 Accommodation & food",
+   "loop": 2
+  },
+  {
+   "domain": "compass-group.com",
+   "sector": "72 Accommodation & food",
+   "loop": 2
+  },
+  {
+   "domain": "goodwill.org",
+   "sector": "81 Other services (non-profit)",
+   "loop": 2
+  },
+  {
+   "domain": "rotary.org",
+   "sector": "81 Other services (non-profit)",
+   "loop": 2
+  },
+  {
+   "domain": "aarp.org",
+   "sector": "81 Other services (non-profit)",
+   "loop": 2
+  },
+  {
+   "domain": "freddiemac.com",
+   "sector": "92 Public administration",
+   "loop": 2
+  },
+  {
+   "domain": "nasa.gov",
+   "sector": "92 Public administration",
+   "loop": 2
+  },
+  {
+   "domain": "panynj.gov",
+   "sector": "92 Public administration",
+   "loop": 2
   }
  ]
 }

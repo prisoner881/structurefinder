@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.15.2] - 2026-11-28
+
+### Fixed
+- **Same-named candidates linked by ownership are not merged.** In 0.15.0, maersk.com moved from the group ("Maersk") to its subsidiary Maersk A/S; the top-of-group rule decides such cases again.
+
+### Added
+- Evaluation corpus loop 2: 67 new companies, three or four per NAICS sector, weighted towards US and multinational organisations.
+
 ## [0.15.1] - 2026-11-28
 
 ### Fixed
