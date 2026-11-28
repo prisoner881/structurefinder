@@ -175,3 +175,10 @@ python -m pytest
 ```
 
 The unit tests run offline.
+
+## Development
+
+- Unit tests (offline): `python -m pytest`.
+- Regression runs (live sources) over the evaluation corpus in `tools/corpus.json`:
+  `python tools/regress.py run OUTDIR`, then `python tools/regress.py diff OLD_OUTDIR NEW_OUTDIR` (lists lost relationships, changed entities and new relationships to review) and `python tools/regress.py report OUTDIR` (summary by NAICS sector). Set `STRUCTUREFINDER_CONTACT`; optionally `SF_CACHE_DIR`, `SF_DF_DIR` (domainfinder JSON files named in the corpus) and `SF_FERC1_DB`.
+

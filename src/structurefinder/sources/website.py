@@ -15,6 +15,7 @@ Everything from a website is at most tier B.
 
 from __future__ import annotations
 
+import html as html_lib
 import json
 import re
 from dataclasses import dataclass, field
@@ -174,7 +175,8 @@ def extract(html: str, url: str, info: SiteInfo) -> tuple[str, list[str]]:
         if is_home or org.get("legalName"):
             for key in ("legalName", "name"):
                 if isinstance(org.get(key), str) and org[key].strip():
-                    info.legal_names.append((org[key].strip(), f"jsonld-{key}", url))
+                    # JSON-LD text is sometimes HTML-escaped ("The Fishin&#039; Co.")
+                    info.legal_names.append((html_lib.unescape(org[key]).strip(), f"jsonld-{key}", url))
                     break
         for p in _names_of(org.get("parentOrganization")):
             info.parent_statements.append((p.strip(), "jsonld-parentOrganization", "parentOrganization", url))

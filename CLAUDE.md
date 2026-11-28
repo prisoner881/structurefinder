@@ -26,3 +26,4 @@
   - `httpclient.py`: rate limiting, retries, disk cache
   - `report.py` / `cli.py`: output and CLI
 - `tests/`: offline unit tests (`python -m pytest`).
+- `tools/`: regression harness (`regress.py`) and evaluation corpus (`corpus.json`); run before and after changes and diff the snapshots.

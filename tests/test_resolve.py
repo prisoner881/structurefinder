@@ -172,3 +172,16 @@ def test_top_of_group_cycle_stays_ambiguous():
     b = cand("Alpha Inc.", {"wikidata"}, D, wikidata="QB")
     links = FakeLinks(wikidata={"QA": ["QB"], "QB": ["QA"]})
     assert select([a, b], None, "alphagroup.com", links)[1] == "ambiguous"
+
+
+def test_website_name_and_copyright_agree():
+    w = {"domain:website-legal-name:copyright", "domain:website-legal-name:jsonld-name"}
+    fishin = cand("THE FISHIN' COMPANY", {"gleif"}, w, lei="L1", jurisdiction="US-DE")
+    chosen, status, _how, _ = select([fishin], None, "fishinco.com")
+    assert status == "resolved" and chosen == [fishin]
+    # a copyright line alone still never resolves (subsidiaries carry the parent's copyright)
+    only_copyright = cand("THE FISHIN' COMPANY", {"gleif"}, {"domain:website-legal-name:copyright"}, lei="L1")
+    assert select([only_copyright], None, "fishinco.com")[1] == "unresolved"
+    # two registry records with that name stay ambiguous
+    other = cand("THE FISHIN' COMPANY", {"sec"}, w, cik="1")
+    assert select([fishin, other], None, "fishinco.com")[1] == "ambiguous"

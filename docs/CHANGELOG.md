@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-11-28
+
+### Added
+- **Small private companies identified from their own website.** If the site's schema.org `name` and its copyright line agree on a legal name, and exactly one GLEIF or SEC record has that exact name, the domain resolves to it. A copyright line alone still never does. Example: fishinco.com → THE FISHIN' COMPANY (LEI 549300KNWTFD13X3D218), previously unresolved.
+- **Regression harness** `tools/regress.py` with the evaluation corpus `tools/corpus.json` (34 companies across NAICS sectors). It runs the corpus, keeps a snapshot per company, and diffs snapshots, flagging lost relationships and changed entities.
+
+### Fixed
+- HTML escapes in schema.org text are decoded ("The Fishin&#039; Co.").
+- Every spelling of a website-stated legal name is searched in GLEIF/SEC, not only the first.
+- The top-of-group note no longer says a name extends the top's legal name when it extends another of its names.
+
+### Verified (0.12.0 tie-break, live)
+- broadcom.com → Broadcom Inc. (above Broadcom Corporation and its Canadian, Irish and UK companies).
+- aa.com → American Airlines Group.
+- verizon.com → Verizon Communications.
+- lung.org → American Lung Association.
+
 ## [0.12.0] - 2026-11-28
 
 ### Added

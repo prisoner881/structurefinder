@@ -66,3 +66,14 @@ def test_trademark_notices_and_places_are_ignored():
     assert "Truist Financial Corporation" in parents                  # a real statement still counts
     subs = [n for n, _ in info.sub_organizations]
     assert subs == ["Truist Securities, Inc."]                        # branch and office dropped
+
+
+def test_jsonld_names_are_unescaped():
+    page = ('<html><head><script type="application/ld+json">{"@type": "Organization", '
+            '"name": "The Fishin&#039; Co."}</script></head><body>'
+            '<footer>&copy; 2026 The Fishin\' Company. All rights reserved.</footer></body></html>')
+    info = SiteInfo(domain="fishinco.com", pages=["https://fishincompany.com/"])
+    extract(page, "https://fishincompany.com/", info)
+    got = {(n, how) for n, how, _ in info.legal_names}
+    assert ("The Fishin' Co.", "jsonld-name") in got
+    assert canonical("The Fishin' Co.") == canonical("The Fishin' Company")

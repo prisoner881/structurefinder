@@ -205,21 +205,36 @@ class Resolver:
         elif len(numbers) > 1:
             notes.append(f"Website states several UK company numbers ({', '.join(numbers)}); ignored.")
 
-        seen = set()
+        # one registry lookup per distinct legal name; every kind of statement that
+        # gave the name (JSON-LD, copyright line) becomes an anchor
+        stated: dict[str, tuple[list[str], list[str]]] = {}
         for lname, how, _url in site.legal_names:
-            key = names.canonical(lname)
-            if key in seen or not names.has_legal_suffix(lname):
+            if not names.has_legal_suffix(lname):
                 continue
-            seen.add(key)
-            anchor = f"domain:website-legal-name:{how}"
-            for rec in self.svc.gleif.search_by_name(lname):
-                if any(names.canonical(n) == key for n in gleif_mod.orgref_from_record(rec).all_names()):
-                    cands.append(self._from_gleif(rec, anchor))
-            for t in self.svc.sec.search_by_name(lname):
-                if names.canonical(sec_mod.clean_sec_name(t.get("title"))) == key:
-                    c = self._from_sec(str(t["cik_str"]), anchor)
-                    if c:
-                        cands.append(c)
+            spellings, hows = stated.setdefault(names.canonical(lname), ([], []))
+            if lname not in spellings:
+                spellings.append(lname)
+            if how not in hows:
+                hows.append(how)
+        for key, (spellings, hows) in stated.items():
+            anchors = {f"domain:website-legal-name:{h}" for h in hows}
+            found, seen_ids = [], set()
+            for lname in spellings[:3]:  # "The Fishin' Co." and "The Fishin' Company" search differently
+                for rec in self.svc.gleif.search_by_name(lname):
+                    if rec["id"] not in seen_ids and any(
+                            names.canonical(n) == key for n in gleif_mod.orgref_from_record(rec).all_names()):
+                        seen_ids.add(rec["id"])
+                        found.append(self._from_gleif(rec))
+                for t in self.svc.sec.search_by_name(lname):
+                    cik = str(t["cik_str"])
+                    if cik not in seen_ids and names.canonical(sec_mod.clean_sec_name(t.get("title"))) == key:
+                        seen_ids.add(cik)
+                        c = self._from_sec(cik)
+                        if c:
+                            found.append(c)
+            for c in found:
+                c.anchors |= anchors
+                cands.append(c)
         for c in cands:
             if domain not in c.domains:
                 c.domains.insert(0, domain)
@@ -407,8 +422,12 @@ class Resolver:
                 pool = strong
             else:
                 pool = [c for c in pool
-                        if c.name_anchors or (not name and c.anchors & {"domain:website-legal-name:jsonld-legalName",
-                                                                       "domain:domainfinder-gleif"})]
+                        if c.name_anchors or (not name and (
+                            c.anchors & {"domain:website-legal-name:jsonld-legalName", "domain:domainfinder-gleif"}
+                            # the site's schema.org name and its copyright line agree on a name
+                            # that a registry (GLEIF/SEC) holds exactly
+                            or {"domain:website-legal-name:copyright", "domain:website-legal-name:jsonld-name"}
+                            <= c.anchors))]
             if len(pool) > 1:
                 # Tie-break: exactly one candidate whose name *is* the domain label
                 # (instagram.com -> "Instagram").  Guards against Wikidata items that
@@ -487,7 +506,7 @@ class Resolver:
         return links
 
     @staticmethod
-    def _extends_name(top: Candidate, other: Candidate) -> bool:
+    def _extends_name(top: Candidate, other: Candidate) -> str | None:
         """``other``'s name is ``top``'s distinctive name with more words ("Verizon" /
         "Verizon South", "American Lung Association" / "... of the Midland States")."""
         for a in top.org.all_names():
@@ -497,8 +516,8 @@ class Resolver:
             for b in other.org.all_names():
                 tb = names.brand_core(b).split()
                 if len(tb) > len(ta) and tb[:len(ta)] == ta:
-                    return True
-        return False
+                    return a
+        return None
 
     def _group_top(self, pool: list[Candidate], notes: list[str]) -> Candidate | None:
         """The top of the group when several of its companies list the domain.
@@ -542,9 +561,10 @@ class Resolver:
         for o in below:
             src = links[id(o)].get(id(t)) or "via another candidate"
             how.append(f"{o.org.name} ({src})")
-        how += [f"{o.org.name} (name extends '{t.org.name}', no identifiers of its own)" for o in by_name]
+        how += [f"{o.org.name} (name extends '{self._extends_name(t, o)}', no identifiers of its own)"
+                for o in by_name]
         notes.append(f"Several companies of one group list this domain; chose the top of the group, "
-                     f"{t.org.name}. The others are below it: " + "; ".join(how) + ".")
+                     f"{t.org.name.rstrip('.')}. The others are below it: " + "; ".join(how) + ".")
         return t
 
     def _link_sec(self, c: Candidate) -> None:
