@@ -110,15 +110,26 @@ def records_consistent(a: OrgRef, b: OrgRef) -> bool:
     conflates a group with its national subsidiaries (e.g. the item "Siemens"
     carrying the LEI and UK company number of Siemens plc).
     """
+    canon_a = {names.canonical(n) for n in a.all_names()}
+    # the same full legal name, legal form included: consistent even if the recorded
+    # countries differ (Wikidata's country is often the head office, not the place of
+    # incorporation: "Bunge Limited", Switzerland / BUNGE LIMITED, Bermuda)
+    if any(names.has_legal_suffix(n) and names.canonical(n) in canon_a for n in b.all_names()):
+        return True
     if not jurisdictions.compatible(a.jurisdiction, b.jurisdiction):
         return False
-    canon_a = {names.canonical(n) for n in a.all_names()}
     if any(names.canonical(n) in canon_a for n in b.all_names()):
         return True
     # identical apart from spacing, legal form included ("ExxonMobil Corporation" /
     # "Exxon Mobil Corporation")
     compact_a = {c.replace(" ", "") for c in canon_a if names.has_legal_suffix(c)}
     if any(names.has_legal_suffix(n) and names.canonical(n).replace(" ", "") in compact_a for n in b.all_names()):
+        return True
+    # the same words in another order, legal form included (SEC's "HORTON D R INC" for
+    # "D.R. Horton, Inc.")
+    sorted_a = {" ".join(sorted(c.split())) for c in canon_a if names.has_legal_suffix(c)}
+    if any(names.has_legal_suffix(n) and " ".join(sorted(names.canonical(n).split())) in sorted_a
+           for n in b.all_names()):
         return True
     # equal apart from legal form: only if both jurisdictions are known
     return bool(a.jurisdiction and b.jurisdiction) and names.any_names_match(a.all_names(), b.all_names())
@@ -268,7 +279,7 @@ class Resolver:
         label = domain.split(".")[0].replace("-", "")
         for item in wd.details(wd.qids_by_name(label)).values():
             if domain in item.domains and (not out or any(
-                    names.core(n).replace(" ", "") == label for n in item.orgref().all_names())):
+                    label in names.label_forms(n) for n in item.orgref().all_names())):
                 add(item)
         for item in exact.values():
             if not item.is_org:
@@ -304,7 +315,7 @@ class Resolver:
             return False
         if domain:
             label = dom.registrable_domain(domain).split(".")[0].replace("-", "") if dom.registrable_domain(domain) else ""
-            if len(label) >= 3 and any(names.core(n).replace(" ", "") == label for n in target.all_names()):
+            if len(label) >= 3 and any(label in names.label_forms(n, holding=True) for n in target.all_names()):
                 return True
         if org.wikidata not in aliases:
             firsts = {names.core(n).split()[:1][0] for n in org.all_names() if names.core(n).split()}
@@ -496,7 +507,7 @@ class Resolver:
                 # list a social-media URL as their "official website".
                 label = domain.split(".")[0].replace("-", "")
                 by_label = [c for c in pool
-                            if any(names.core(n).replace(" ", "") == label for n in c.org.all_names())]
+                            if any(label in names.label_forms(n) for n in c.org.all_names())]
                 if len(by_label) > 1:
                     # "Instagram" (the service/brand item) and "Instagram, Inc." listing the same
                     # website are one company: same name apart from the legal form, no
@@ -601,16 +612,17 @@ class Resolver:
         return links
 
     @staticmethod
-    def _extends_name(top: Candidate, other: Candidate) -> str | None:
+    def _extends_name(top: Candidate, other: Candidate, *, or_equal: bool = False) -> str | None:
         """``other``'s name is ``top``'s distinctive name with more words ("Verizon" /
-        "Verizon South", "American Lung Association" / "... of the Midland States")."""
+        "Verizon South", "American Lung Association" / "... of the Midland States");
+        ``or_equal`` also accepts the same distinctive name ("Cargill" / "Cargill SLU")."""
         for a in top.org.all_names():
             ta = names.brand_core(a).split()
             if not ta or not names.is_distinctive(" ".join(ta)):
                 continue
             for b in other.org.all_names():
                 tb = names.brand_core(b).split()
-                if len(tb) > len(ta) and tb[:len(ta)] == ta:
+                if (len(tb) > len(ta) or (or_equal and len(tb) == len(ta))) and tb[:len(ta)] == ta:
                     return a
         return None
 
@@ -620,7 +632,12 @@ class Resolver:
         A candidate is the top if no other candidate is its parent and every other
         candidate is either below it (GLEIF parent, Wikidata parent/owner statement or
         its Exhibit 21; transitively), or a record without an LEI or SEC CIK whose name
-        is the top's distinctive name with more words.  Exactly one candidate may qualify."""
+        is the top's distinctive name with more words.  Exactly one candidate may qualify.
+
+        Records with identifiers but no recorded parent (foreign subsidiaries that report
+        no parent to GLEIF, e.g. Cargill SLU) may also carry the top's distinctive name,
+        but only if the top has an LEI or CIK, at least one candidate is recorded below
+        it, and no more of them rest on the name alone than are recorded below it."""
         links = self._parent_links(pool)
 
         def ancestors(c: Candidate) -> set[int]:
@@ -637,7 +654,7 @@ class Resolver:
         for t in pool:
             if anc[id(t)] or id(t) in anc[id(t)]:
                 continue  # it has a parent among the candidates (or a cycle)
-            below, by_name = [], []
+            below, by_name, named_with_ids = [], [], []
             for o in pool:
                 if o is t:
                     continue
@@ -645,10 +662,15 @@ class Resolver:
                     below.append(o)
                 elif not o.org.lei and not o.org.cik and self._extends_name(t, o):
                     by_name.append(o)
+                elif anc[id(o)] or not self._extends_name(t, o, or_equal=True):
+                    break  # it has another parent among the candidates, or another name
                 else:
-                    break
+                    named_with_ids.append(o)
             else:
-                tops.append((t, below, by_name))
+                if named_with_ids and not (
+                        (t.org.lei or t.org.cik) and below and len(named_with_ids) + len(by_name) <= len(below)):
+                    continue
+                tops.append((t, below, by_name + named_with_ids))
         if len(tops) != 1:
             return None
         t, below, by_name = tops[0]
@@ -657,6 +679,8 @@ class Resolver:
             src = links[id(o)].get(id(t)) or "via another candidate"
             how.append(f"{o.org.name} ({src})")
         how += [f"{o.org.name} (name extends '{self._extends_name(t, o)}', no identifiers of its own)"
+                if not o.org.lei and not o.org.cik else
+                f"{o.org.name} (same name '{self._extends_name(t, o, or_equal=True)}', no parent recorded)"
                 for o in by_name]
         notes.append(f"Several companies of one group list this domain; chose the top of the group, "
                      f"{t.org.name.rstrip('.')}. The others are below it: " + "; ".join(how) + ".")
@@ -684,6 +708,29 @@ class Resolver:
             c.org.absorb(ref)
             c.sources.add("sec")
 
+    def _link_gleif(self, c: Candidate, sec_names: list[str]) -> None:
+        """If the entity has no LEI, look its exact legal names up in GLEIF ("Siemens AG"
+        for the item "Siemens"); keep the LEI only if exactly one live record matches and
+        its jurisdiction is compatible.  An entity with an SEC CIK is looked up by its SEC
+        name only, so that the LEI and the CIK belong to the same company."""
+        if c.org.lei:
+            return
+        legal = [n for n in (sec_names if c.org.cik else c.org.all_names()) if names.has_legal_suffix(n)]
+        found = {}
+        for n in dict.fromkeys(legal):
+            key = names.canonical(n)
+            for rec in self.svc.gleif.search_by_name(n, quick=True):
+                ref = gleif_mod.orgref_from_record(rec)
+                if not any(names.canonical(x) == key for x in ref.all_names()):
+                    continue
+                if jurisdictions.compatible(ref.jurisdiction, c.org.jurisdiction) and not c.org.conflicts_with(ref):
+                    found[ref.lei] = ref
+        if len(found) == 1:
+            ref = next(iter(found.values()))
+            c.org.absorb(ref)
+            c.sources.add("gleif")
+            c.names_by_source.setdefault("gleif", ref.name)
+
     def _to_entity(self, c: Candidate, domain: str | None) -> Entity:
         self._link_sec(c)
         if c.org.wikidata:
@@ -693,6 +740,11 @@ class Resolver:
                 if alias not in c.org.all_names() and any(
                         names.core(alias).split()[:1] == names.core(n).split()[:1] for n in c.org.all_names()):
                     c.org.other_names.append(alias)
+        sec_names = []
+        if c.org.cik and self.svc.sec.enabled:
+            ref = self.svc.sec.orgref(c.org.cik)
+            sec_names = [ref.name] if ref else []
+        self._link_gleif(c, sec_names)
         nbs = c.names_by_source
         c.org.name = names.display_name(nbs.get("sec"), nbs.get("companies_house"), nbs.get("gleif"),
                                         nbs.get("wikidata"), c.org.name)

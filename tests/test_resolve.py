@@ -205,3 +205,33 @@ def test_parent_and_subsidiary_with_same_name_are_not_merged():
     links = FakeLinks(wikidata={"Q2": ["Q18224"]})
     chosen, status, how, _ = select([group, sub], None, "maersk.com", links)
     assert status == "resolved" and chosen == [group] and how == "domain:top-of-group"
+
+
+def test_ampersand_name_matches_domain_label():
+    att = cand("AT&T", {"wikidata", "sec"}, D, wikidata="Q35476", cik="732717")
+    bell = cand("Illinois Bell", {"wikidata"}, D, wikidata="Q5999344")
+    chosen, status, how, _ = select([bell, att], None, "att.com")
+    assert status == "resolved" and chosen == [att] and how == "domain:name-matches-domain-label"
+
+
+def test_top_of_group_with_same_named_records_lacking_parent_links():
+    # Cargill: most national companies report Cargill, Incorporated as their GLEIF
+    # parent; a few (Cargill SLU) report none but carry the group's name
+    top = cand("Cargill", {"gleif", "wikidata"}, D, lei="L-US", wikidata="Q1", other_names=["Cargill, Incorporated"])
+    de = cand("Cargill", {"gleif", "wikidata"}, D, lei="L-DE", wikidata="Q2")
+    nl = cand("Cargill", {"gleif", "wikidata"}, D, lei="L-NL", wikidata="Q3")
+    es = cand("Cargill SLU", {"gleif", "wikidata"}, D, lei="L-ES", wikidata="Q4")
+    links = FakeLinks(gleif={"L-DE": "L-US", "L-NL": "L-US"})
+    chosen, status, how, notes = select([es, de, top, nl], None, "cargill.com", links)
+    assert status == "resolved" and chosen == [top] and how == "domain:top-of-group"
+    assert "no parent recorded" in notes[-1]
+    # without any recorded link the name alone is not enough
+    assert select([es, top], None, "cargill.com", FakeLinks())[1] == "ambiguous"
+    # nor when the name-only records outnumber the linked ones
+    fr = cand("Cargill France SAS", {"gleif"}, D, lei="L-FR")
+    links = FakeLinks(gleif={"L-DE": "L-US"})
+    assert select([es, de, top, fr], None, "cargill.com", links)[1] == "ambiguous"
+    # a record with another name still blocks
+    other = cand("Globex Corporation", {"gleif"}, D, lei="L-X")
+    links = FakeLinks(gleif={"L-DE": "L-US", "L-NL": "L-US"})
+    assert select([de, top, nl, other], None, "cargill.com", links)[1] == "ambiguous"

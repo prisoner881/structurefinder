@@ -852,6 +852,331 @@
    "domain": "panynj.gov",
    "sector": "92 Public administration",
    "loop": 2
+  },
+  {
+   "domain": "adm.com",
+   "sector": "11 Agriculture, forestry, fishing",
+   "loop": 3
+  },
+  {
+   "domain": "nutrien.com",
+   "sector": "11 Agriculture, forestry, fishing",
+   "loop": 3
+  },
+  {
+   "domain": "dole.com",
+   "sector": "11 Agriculture, forestry, fishing",
+   "loop": 3
+  },
+  {
+   "domain": "oxy.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 3
+  },
+  {
+   "domain": "halliburton.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 3
+  },
+  {
+   "domain": "bp.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 3
+  },
+  {
+   "domain": "dominionenergy.com",
+   "sector": "22 Utilities",
+   "loop": 3
+  },
+  {
+   "domain": "exeloncorp.com",
+   "sector": "22 Utilities",
+   "loop": 3
+  },
+  {
+   "domain": "iberdrola.com",
+   "sector": "22 Utilities",
+   "loop": 3
+  },
+  {
+   "domain": "aecom.com",
+   "sector": "23 Construction",
+   "loop": 3
+  },
+  {
+   "domain": "pultegroup.com",
+   "sector": "23 Construction",
+   "loop": 3
+  },
+  {
+   "domain": "skanska.com",
+   "sector": "23 Construction",
+   "loop": 3
+  },
+  {
+   "domain": "ge.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 3
+  },
+  {
+   "domain": "jnj.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 3
+  },
+  {
+   "domain": "nestle.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 3
+  },
+  {
+   "domain": "ford.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 3
+  },
+  {
+   "domain": "genuineparts.com",
+   "sector": "42 Wholesale trade",
+   "loop": 3
+  },
+  {
+   "domain": "wesco.com",
+   "sector": "42 Wholesale trade",
+   "loop": 3
+  },
+  {
+   "domain": "henryschein.com",
+   "sector": "42 Wholesale trade",
+   "loop": 3
+  },
+  {
+   "domain": "lowes.com",
+   "sector": "44-45 Retail",
+   "loop": 3
+  },
+  {
+   "domain": "walgreensbootsalliance.com",
+   "sector": "44-45 Retail",
+   "loop": 3
+  },
+  {
+   "domain": "aholddelhaize.com",
+   "sector": "44-45 Retail",
+   "loop": 3
+  },
+  {
+   "domain": "csx.com",
+   "sector": "48-49 Transportation",
+   "loop": 3
+  },
+  {
+   "domain": "xpo.com",
+   "sector": "48-49 Transportation",
+   "loop": 3
+  },
+  {
+   "domain": "lufthansagroup.com",
+   "sector": "48-49 Transportation",
+   "loop": 3
+  },
+  {
+   "domain": "meta.com",
+   "sector": "51 Information",
+   "loop": 3
+  },
+  {
+   "domain": "cisco.com",
+   "sector": "51 Information",
+   "loop": 3
+  },
+  {
+   "domain": "t-mobile.com",
+   "sector": "51 Information",
+   "loop": 3
+  },
+  {
+   "domain": "adobe.com",
+   "sector": "51 Information",
+   "loop": 3
+  },
+  {
+   "domain": "morganstanley.com",
+   "sector": "52 Finance",
+   "loop": 3
+  },
+  {
+   "domain": "allstate.com",
+   "sector": "52 Finance",
+   "loop": 3
+  },
+  {
+   "domain": "axa.com",
+   "sector": "52 Finance",
+   "loop": 3
+  },
+  {
+   "domain": "visa.com",
+   "sector": "52 Finance",
+   "loop": 3
+  },
+  {
+   "domain": "digitalrealty.com",
+   "sector": "53 Real estate",
+   "loop": 3
+  },
+  {
+   "domain": "publicstorage.com",
+   "sector": "53 Real estate",
+   "loop": 3
+  },
+  {
+   "domain": "cushmanwakefield.com",
+   "sector": "53 Real estate",
+   "loop": 3
+  },
+  {
+   "domain": "kpmg.com",
+   "sector": "54 Professional services",
+   "loop": 3
+  },
+  {
+   "domain": "ey.com",
+   "sector": "54 Professional services",
+   "loop": 3
+  },
+  {
+   "domain": "cognizant.com",
+   "sector": "54 Professional services",
+   "loop": 3
+  },
+  {
+   "domain": "bakermckenzie.com",
+   "sector": "54 Professional services",
+   "loop": 3
+  },
+  {
+   "domain": "carlyle.com",
+   "sector": "55 Management of companies",
+   "loop": 3
+  },
+  {
+   "domain": "brookfield.com",
+   "sector": "55 Management of companies",
+   "loop": 3
+  },
+  {
+   "domain": "tpg.com",
+   "sector": "55 Management of companies",
+   "loop": 3
+  },
+  {
+   "domain": "manpowergroup.com",
+   "sector": "56 Administrative & waste",
+   "loop": 3
+  },
+  {
+   "domain": "abm.com",
+   "sector": "56 Administrative & waste",
+   "loop": 3
+  },
+  {
+   "domain": "rollins.com",
+   "sector": "56 Administrative & waste",
+   "loop": 3
+  },
+  {
+   "domain": "stanford.edu",
+   "sector": "61 Education",
+   "loop": 3
+  },
+  {
+   "domain": "nyu.edu",
+   "sector": "61 Education",
+   "loop": 3
+  },
+  {
+   "domain": "coursera.org",
+   "sector": "61 Education",
+   "loop": 3
+  },
+  {
+   "domain": "thecignagroup.com",
+   "sector": "62 Health care",
+   "loop": 3
+  },
+  {
+   "domain": "questdiagnostics.com",
+   "sector": "62 Health care",
+   "loop": 3
+  },
+  {
+   "domain": "tenethealth.com",
+   "sector": "62 Health care",
+   "loop": 3
+  },
+  {
+   "domain": "ascension.org",
+   "sector": "62 Health care",
+   "loop": 3
+  },
+  {
+   "domain": "mgmresorts.com",
+   "sector": "71 Arts & entertainment",
+   "loop": 3
+  },
+  {
+   "domain": "nba.com",
+   "sector": "71 Arts & entertainment",
+   "loop": 3
+  },
+  {
+   "domain": "sixflags.com",
+   "sector": "71 Arts & entertainment",
+   "loop": 3
+  },
+  {
+   "domain": "chipotle.com",
+   "sector": "72 Accommodation & food",
+   "loop": 3
+  },
+  {
+   "domain": "hyatt.com",
+   "sector": "72 Accommodation & food",
+   "loop": 3
+  },
+  {
+   "domain": "darden.com",
+   "sector": "72 Accommodation & food",
+   "loop": 3
+  },
+  {
+   "domain": "habitat.org",
+   "sector": "81 Other services (non-profit)",
+   "loop": 3
+  },
+  {
+   "domain": "worldvision.org",
+   "sector": "81 Other services (non-profit)",
+   "loop": 3
+  },
+  {
+   "domain": "bgca.org",
+   "sector": "81 Other services (non-profit)",
+   "loop": 3
+  },
+  {
+   "domain": "fdic.gov",
+   "sector": "92 Public administration",
+   "loop": 3
+  },
+  {
+   "domain": "worldbank.org",
+   "sector": "92 Public administration",
+   "loop": 3
+  },
+  {
+   "domain": "nyc.gov",
+   "sector": "92 Public administration",
+   "loop": 3
   }
  ]
 }

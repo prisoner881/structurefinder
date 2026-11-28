@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - 2026-11-28
+
+### Added
+- **GLEIF linking by exact legal name.** An entity resolved without an LEI gets one if exactly one live GLEIF record carries one of its exact legal names and has a compatible jurisdiction. The names searched include the Wikidata item's legal-name aliases that share its first word ("Siemens AG" for the item "Siemens"). An entity with an SEC CIK is looked up by its SEC name only.
+- **SEC filers incorporated outside the US** get the jurisdiction SEC records ("Ireland", "Bermuda") instead of none.
+- Evaluation corpus loop 3: 65 new companies, three or four per NAICS sector (231 in total).
+
+### Changed
+- **Identifier vetting** accepts:
+  - an identical full legal name, legal form included, even when the recorded countries differ (Wikidata's head-office country vs the place of incorporation: Bunge Limited);
+  - the same words in another order, with the legal form on both sides (SEC's "HORTON D R INC");
+  - a record named like the domain apart from trailing holding words ("Leidos Holdings, Inc." for leidos.com, "KKR & Co. Inc." for kkr.com).
+- **The domain-label tie-break ignores punctuation** and reads "&" as "and" or drops it, so "AT&T" matches att.com.
+- **The top-of-group rule tolerates same-named records that lack a parent link.** Examples are foreign subsidiaries that report no parent to GLEIF, such as Cargill SLU. This applies only when the top has an LEI or CIK, at least one candidate is recorded below it, and such records do not outnumber the linked ones.
+- Display names prefer Latin script (Toyota instead of its Japanese legal name).
+
 ## [0.15.2] - 2026-11-28
 
 ### Fixed

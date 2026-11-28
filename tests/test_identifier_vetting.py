@@ -131,3 +131,84 @@ def test_wikidata_ein_single_value_only():
     d = wd.details(["Q1", "Q2"])
     assert d["Q1"].ein == "042103580" and d["Q1"].orgref().ein == "042103580"
     assert d["Q2"].ein is None
+
+
+def test_records_consistent_word_order_and_label_forms():
+    # SEC lists some filers surname-first
+    assert records_consistent(OrgRef("D.R. Horton, Inc.", jurisdiction="US"),
+                              OrgRef("HORTON D R INC", jurisdiction="US-DE"))
+    assert not records_consistent(OrgRef("D.R. Horton"), OrgRef("HORTON D R INC", jurisdiction="US-DE"))
+    from structurefinder.names import label_forms
+    assert "att" in label_forms("AT&T Inc.")
+    assert "leidos" in label_forms("Leidos Holdings, Inc.", holding=True)
+    assert "leidos" not in label_forms("Leidos Holdings, Inc.")
+    assert "kkr" in label_forms("KKR & Co. Inc.")
+
+
+def test_vetting_accepts_holding_company_named_like_the_domain():
+    r = _resolver({})
+    r.svc.sec = type("S", (), {"enabled": True, "orgref": staticmethod(
+        lambda cik: OrgRef("Leidos Holdings, Inc.", cik="0001336920", jurisdiction="US-DE"))})()
+    c = Candidate(OrgRef("Leidos", wikidata="Q502132", cik="0001336920", jurisdiction="US"), {"wikidata"},
+                  {"domain:wikidata-website"})
+    r._vet_wikidata_ids([c], [], "leidos.com")
+    assert c.org.cik == "0001336920"
+    # a subsidiary-style name ("Leidos Financial Services") is not a holding name
+    r.svc.sec = type("S", (), {"enabled": True, "orgref": staticmethod(
+        lambda cik: OrgRef("Leidos Financial Services Inc.", cik="1", jurisdiction="US-DE"))})()
+    c = Candidate(OrgRef("Leidos", wikidata="Q502132", cik="1", jurisdiction="US"), {"wikidata"},
+                  {"domain:wikidata-website"})
+    r._vet_wikidata_ids([c], [], "leidos.com")
+    assert c.org.cik is None
+
+
+class _GleifSearch:
+    def __init__(self, records):
+        self.records = records
+
+    def search_by_name(self, name, limit=30, quick=False):
+        from structurefinder.names import canonical
+        return [r for r in self.records if canonical(r["attributes"]["entity"]["legalName"]["name"]) == canonical(name)]
+
+
+def test_link_gleif_by_exact_legal_name():
+    r = Resolver.__new__(Resolver)
+    r.svc = type("Svc", (), {})()
+    r.svc.gleif = _GleifSearch([_gleif_record("L-SIE", "Siemens Aktiengesellschaft", "DE"),
+                                _gleif_record("L-PLC", "Siemens plc", "GB")])
+    c = Candidate(OrgRef("Siemens", wikidata="Q81230", jurisdiction="DE",
+                         other_names=["Siemens AG", "Siemens Aktiengesellschaft"]), {"wikidata"})
+    r._link_gleif(c, [])
+    assert c.org.lei == "L-SIE" and "gleif" in c.sources
+    # an incompatible jurisdiction is not linked
+    c = Candidate(OrgRef("Siemens", wikidata="Q81230", jurisdiction="US", other_names=["Siemens plc"]), {"wikidata"})
+    r._link_gleif(c, [])
+    assert c.org.lei is None
+    # two matching records: not linked
+    r.svc.gleif = _GleifSearch([_gleif_record("L1", "Acme AG", "DE"), _gleif_record("L2", "Acme AG", "DE-BY")])
+    c = Candidate(OrgRef("Acme", jurisdiction="DE", other_names=["Acme AG"]), {"wikidata"})
+    r._link_gleif(c, [])
+    assert c.org.lei is None
+    # with an SEC CIK only the SEC legal name is used (not the alias of a subsidiary)
+    r.svc.gleif = _GleifSearch([_gleif_record("L-INC", "Leidos, Inc.", "US-DE")])
+    c = Candidate(OrgRef("Leidos", cik="0001336920", jurisdiction="US", other_names=["Leidos, Inc."]), {"wikidata"})
+    r._link_gleif(c, ["Leidos Holdings, Inc."])
+    assert c.org.lei is None
+
+
+def test_identical_legal_name_is_consistent_across_countries():
+    # Wikidata's country is the head office (Switzerland); the LEI record is Bermudan
+    assert records_consistent(OrgRef("Bunge Limited", jurisdiction="CH"), OrgRef("BUNGE LIMITED", jurisdiction="BM"))
+    # a bare name still needs compatible jurisdictions
+    assert not records_consistent(OrgRef("Bunge", jurisdiction="CH"), OrgRef("BUNGE LIMITED", jurisdiction="BM"))
+
+
+def test_sec_foreign_incorporation_jurisdiction():
+    from structurefinder.sources.sec import Sec
+    s = Sec.__new__(Sec)
+    s.submissions = lambda cik: {"name": "Accenture plc", "stateOfIncorporation": "L2",
+                                 "stateOfIncorporationDescription": "Ireland"}
+    assert s.orgref(1467373).jurisdiction == "IE"
+    s.submissions = lambda cik: {"name": "Acme Inc", "stateOfIncorporation": "DE",
+                                 "stateOfIncorporationDescription": "DE"}
+    assert s.orgref(1).jurisdiction == "US-DE"

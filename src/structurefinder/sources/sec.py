@@ -14,7 +14,7 @@ from datetime import date, timedelta
 
 from bs4 import BeautifulSoup
 
-from .. import names
+from .. import jurisdictions, names
 from ..context import Context
 from ..models import OrgRef
 from .exhibit21 import Ex21Entry, parse_exhibit
@@ -107,6 +107,10 @@ class Sec:
             return None
         state = (sub.get("stateOfIncorporation") or "").strip().upper()
         juris = f"US-{state}" if len(state) == 2 and state.isalpha() else None
+        if juris is None and state:
+            # EDGAR codes for places outside the US ("D0" Bermuda, "L2" Ireland) come with
+            # the place's name
+            juris = jurisdictions.normalize_jurisdiction(sub.get("stateOfIncorporationDescription"))
         return OrgRef(
             name=clean_sec_name(sub.get("name")),
             cik=f"{int(cik):010d}",

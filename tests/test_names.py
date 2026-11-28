@@ -52,3 +52,10 @@ def test_brand_core():
     assert names.brand_core("SunTrust Bank") == "suntrust"
     assert names.brand_core("Example Bank, National Association") == "example"
     assert names.brand_core("Networks Inc.") == "networks"  # keeps at least one word
+
+
+def test_display_name_prefers_latin_script():
+    from structurefinder.names import display_name
+    assert display_name("TOYOTA MOTOR CORP/", None, "トヨタ自動車株式会社", "Toyota") == "Toyota"
+    assert display_name("トヨタ自動車株式会社") == "トヨタ自動車株式会社"
+    assert display_name("ACME INC", "Acme Inc.") == "Acme Inc."

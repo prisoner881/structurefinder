@@ -111,6 +111,27 @@ def brand_core(name: str | None) -> str:
     return " ".join(tokens)
 
 
+# trailing words that mark a holding or group company ("Leidos Holdings", "KKR & Co.")
+HOLDING_TAIL = frozenset({"holdings", "holding", "group", "and", "co"})
+
+
+def label_forms(name: str | None, *, holding: bool = False) -> set[str]:
+    """Spellings of a name as a domain label: the core name without spaces or
+    punctuation, with "&" read as "and" or dropped ("AT&T" -> "atandt", "att").
+    ``holding`` also drops trailing holding/group words ("Leidos Holdings" -> "leidos")."""
+    out: set[str] = set()
+    for variant in (name or "", re.sub(r"\s*[&+]\s*", " ", name or "")):
+        tokens = core(variant).split()
+        while len(tokens) > 1 and tokens[-1] == "and":
+            tokens.pop()
+        out.add("".join(tokens))
+        if holding:
+            while len(tokens) > 1 and tokens[-1] in HOLDING_TAIL:
+                tokens.pop()
+            out.add("".join(tokens))
+    return out - {""}
+
+
 def looks_like_organisation(name: str | None) -> bool:
     """True if ``name`` carries a legal form or an organisation word (vs. a
     private individual's name such as "Jose Viera Zarate")."""
@@ -223,11 +244,13 @@ def text_contains_name(normalized_text: str, name: str, *, require_suffix: bool 
 
 
 def display_name(*candidates: str | None) -> str:
-    """Pick a human-friendly name: prefer mixed case over ALL CAPS."""
+    """Pick a human-friendly name: prefer Latin script (a Japanese legal name is shown
+    only if no other spelling exists), and mixed case over ALL CAPS."""
     names = [c for c in candidates if c]
     if not names:
         return ""
-    for n in names:
+    latin = [n for n in names if re.search(r"[A-Za-z]", _ascii(n))] or names
+    for n in latin:
         if not n.isupper():
             return n
-    return names[0]
+    return latin[0]
