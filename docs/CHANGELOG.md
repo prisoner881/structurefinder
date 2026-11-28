@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-11-28
+
+### Added
+- **Norway** (new source family `no_register`).
+  - The Brønnøysund **Enhetsregisteret API** (no key) identifies Norwegian entities by organisation number (unique exact legal name). It also supplies the name, former names and stated website of their Norwegian subsidiaries.
+  - The **shareholder register** (Aksjonærregisteret) is read from a local file (`--norway-shareholders`). Holdings above 50% of all shares give tier-A parents and direct subsidiaries.
+  - Equinor ASA now resolves with its organisation number 923609016.
+- **Denmark: CVR legal-owner register** (`--cvr-user` / `--cvr-password`, dormant without credentials; new source family `dk_cvr`). Stakes in a band starting above 50% are tier A; the 50–66.67% band is tier B.
+- **New identifiers** `no_orgnr` and `dk_cvr` in JSON and CSV output.
+
+### Fixed
+- SEC's placeholder EIN `000000000` (foreign filers) is no longer recorded as an identifier.
+
 ## [0.8.0] - 2026-11-28
 
 ### Added

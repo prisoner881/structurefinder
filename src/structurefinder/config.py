@@ -21,6 +21,9 @@ class Config:
     contact: str | None = None
     companies_house_key: str | None = None
     permid_key: str | None = None
+    cvr_user: str | None = None      # Danish CVR system-to-system credentials
+    cvr_password: str | None = None
+    no_shareholders: Path | None = None  # Norwegian shareholder register file (.csv/.zip)
     sam_key: str | None = None  # SAM.gov public API key (10 requests/day without a role)
     max_identifier_lookups: int = 60  # GLEIF exact-name lookups for name-only records
     cache_dir: Path | None = None  # None disables the cache
@@ -51,6 +54,10 @@ class Config:
             companies_house_key=os.environ.get("COMPANIES_HOUSE_API_KEY") or None,
             permid_key=os.environ.get("STRUCTUREFINDER_PERMID_KEY") or None,
             sam_key=os.environ.get("STRUCTUREFINDER_SAM_KEY") or None,
+            cvr_user=os.environ.get("STRUCTUREFINDER_CVR_USER") or None,
+            cvr_password=os.environ.get("STRUCTUREFINDER_CVR_PASSWORD") or None,
+            no_shareholders=(Path(os.environ["STRUCTUREFINDER_NO_SHAREHOLDERS"])
+                             if os.environ.get("STRUCTUREFINDER_NO_SHAREHOLDERS") else None),
             nic_dir=Path(os.environ["STRUCTUREFINDER_NIC_DIR"]) if os.environ.get("STRUCTUREFINDER_NIC_DIR") else None,
             cache_dir=default_cache_dir(),
         )

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from .context import Context
 from .sources.cms import Cms
+from .sources.cvr import Cvr
 from .sources.companies_house import CompaniesHouse
 from .sources.entra import Entra
 from .sources.fdic import Fdic
 from .sources.gleif import Gleif
 from .sources.irs990 import Irs990
 from .sources.nic import Nic
+from .sources.norway import Norway
 from .sources.permid import PermId
 from .sources.rdap import Rdap
 from .sources.sam import Sam
@@ -32,3 +34,5 @@ class Services:
         self.cms = Cms(ctx)
         self.irs990 = Irs990(ctx)
         self.sam = Sam(ctx)
+        self.norway = Norway(ctx)
+        self.cvr = Cvr(ctx)

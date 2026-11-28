@@ -124,6 +124,20 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Limits:** a non-federal personal key without a SAM.gov role allows **10 requests per day** (1,000 with a role). A run makes one request (two if the integrity section is refused), and answers are cached in `sam_entities.json` in the cache directory for 30 days. The key is never written to the cache, and it is masked in log output.
 - **Caveat:** the response layout follows GSA's published documentation; it has not been tested here against a live key.
 
+## Norway: Brønnøysund registers and the shareholder register
+
+- **Enhetsregisteret API** (no key): `https://data.brreg.no/enhetsregisteret/api/enheter?navn=…` and `…/enheter/{orgnr}`. Gives the organisation number, legal name, former names (`historiskeNavn`), stated website (`hjemmeside`) and bankruptcy/winding-up flags. It holds **no ownership data**. It is used to identify a Norwegian entity exactly (the unique active entity with its exact legal name), and to add the current name, former names and stated website of its Norwegian subsidiaries (up to 50 lookups per run).
+- **Aksjonærregisteret** (Norwegian Tax Administration): all shareholders of every Norwegian AS/ASA at year end, with share counts per share class. It has no open API, so it is read from a **local file** (`--norway-shareholders` / `STRUCTUREFINDER_NO_SHAREHOLDERS`, .csv or .zip). Columns are recognised by their Norwegian headers (`Orgnr`, `Selskap`, `Aksjeklasse`, `Navn aksjonær`, `Fødselsår/orgnr`, `Landkode`, `Antall aksjer`, `Antall aksjer selskap`); `;` or `,` delimiters.
+- **Used for (tier A):** shareholders holding more than 50% of all shares (classes added together) become parents. Companies in which the entity holds more than 50% become direct subsidiaries. Only Norwegian entities (jurisdiction `NO`) are looked up; one level only.
+- **Caveat:** the register is a year-end snapshot, so it can be up to about 18 months old.
+
+## Denmark: CVR legal-owner register (optional)
+
+- **Access:** `POST http://distribution.virk.dk/cvr-permanent/virksomhed/_search` (Elasticsearch) with HTTP basic authentication. Credentials are free on request from the Danish Business Authority ("CVR system-til-system adgang"): `--cvr-user` / `--cvr-password` or `STRUCTUREFINDER_CVR_USER` / `STRUCTUREFINDER_CVR_PASSWORD`. **Dormant without them.** The service offers **plain HTTP only**, so the credentials are sent unencrypted.
+- **Content:** legal owners with at least 5% of capital or votes (`EJERREGISTER`), the stake given as the lower bound of a band (5, 10, 15, 20, 25, 33.33, 50, 66.67, 90, 100%), with validity periods.
+- **Used for:** current owners of a Danish entity (identified by CVR number or a unique exact name), and companies in which it is a current legal owner. A band starting above 50% (66.67% or more) is tier A. The 50–66.67% band is tier B, because it may be exactly 50%. Personal owners are ignored.
+- **Caveat:** the document layout follows the CVR data model as published. It has not been tested here against live credentials.
+
 ## LSEG Open PermID (optional)
 
 - **API:** record matching, `POST https://api-eit.refinitiv.com/permid/match`. Needs a free API token: `--permid-key` / `STRUCTUREFINDER_PERMID_KEY`. **Dormant without one.**

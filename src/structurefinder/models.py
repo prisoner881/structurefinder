@@ -49,6 +49,8 @@ class OrgRef:
     rssd: str | None = None       # Federal Reserve RSSD ID (US banking organisations)
     fdic_cert: str | None = None  # FDIC certificate number (US insured banks)
     ein: str | None = None        # US employer identification number (9 digits)
+    no_orgnr: str | None = None   # Norwegian organisation number (Brønnøysund, 9 digits)
+    dk_cvr: str | None = None     # Danish CVR number (8 digits)
     website_sources: dict[str, str] = field(default_factory=dict)  # url -> source that stated it
 
     def all_names(self) -> list[str]:
@@ -62,7 +64,7 @@ class OrgRef:
     def identifiers(self) -> dict:
         ids = {"lei": self.lei, "cik": self.cik, "wikidata": self.wikidata,
                "uk_company_number": self.ch_number, "rssd": self.rssd, "fdic_cert": self.fdic_cert,
-               "ein": self.ein}
+               "ein": self.ein, "no_orgnr": self.no_orgnr, "dk_cvr": self.dk_cvr}
         return {k: v for k, v in ids.items() if v}
 
     def id_pairs(self) -> set[tuple[str, str]]:
@@ -70,7 +72,7 @@ class OrgRef:
 
     def conflicts_with(self, other: "OrgRef") -> bool:
         """True if both carry the same kind of identifier with different values."""
-        for key in ("lei", "cik", "wikidata", "ch_number", "rssd", "fdic_cert", "ein"):
+        for key in ("lei", "cik", "wikidata", "ch_number", "rssd", "fdic_cert", "ein", "no_orgnr", "dk_cvr"):
             a, b = getattr(self, key), getattr(other, key)
             if a and b and a != b:
                 return True
@@ -78,7 +80,7 @@ class OrgRef:
 
     def absorb(self, other: "OrgRef") -> None:
         """Merge another reference to the same organisation into this one."""
-        for key in ("lei", "cik", "wikidata", "ch_number", "rssd", "fdic_cert", "ein", "jurisdiction"):
+        for key in ("lei", "cik", "wikidata", "ch_number", "rssd", "fdic_cert", "ein", "no_orgnr", "dk_cvr", "jurisdiction"):
             if not getattr(self, key) and getattr(other, key):
                 setattr(self, key, getattr(other, key))
         # prefer a sub-national jurisdiction ("US-DE") over its country ("US")

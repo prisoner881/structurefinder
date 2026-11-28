@@ -113,8 +113,7 @@ class Sec:
             jurisdiction=juris,
             other_names=[clean_sec_name(f.get("name")) for f in sub.get("formerNames", []) if f.get("name")],
             websites=[w for w in (sub.get("website"),) if w],
-            ein=(sub.get("ein") or None) if str(sub.get("ein") or "").isdigit() and len(str(sub.get("ein"))) == 9
-            else None,
+            ein=valid_ein(sub.get("ein")),
         )
 
     # -- subsidiary exhibits -----------------------------------------------
@@ -211,3 +210,10 @@ class Sec:
                 if cik not in ciks:
                     ciks.append(cik)
         return ciks[:max_filers]
+
+
+def valid_ein(value) -> str | None:
+    """A 9-digit EIN, or None (SEC reports 000000000 for filers without one)."""
+    v = str(value or "").strip()
+    return v if len(v) == 9 and v.isdigit() and v.strip("0") else None
+

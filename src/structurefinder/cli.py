@@ -39,6 +39,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip the search for brand/product domains operated by the entity itself")
     p.add_argument("--max-brand-lookups", type=int, default=None,
                    help="maximum number of candidate brand domains to verify (default: 100)")
+    p.add_argument("--cvr-user", help="Danish CVR system-to-system user name (dormant without; also STRUCTUREFINDER_CVR_USER)")
+    p.add_argument("--cvr-password", help="Danish CVR password (also STRUCTUREFINDER_CVR_PASSWORD)")
+    p.add_argument("--norway-shareholders", metavar="FILE",
+                   help="Norwegian shareholder register file (Aksjonærregisteret, .csv or .zip; also "
+                        "STRUCTUREFINDER_NO_SHAREHOLDERS)")
     p.add_argument("--sam-key", help="SAM.gov public API key: owners reported by US federal contractors "
                    "(dormant without a key; also STRUCTUREFINDER_SAM_KEY)")
     p.add_argument("--permid-key", help="LSEG Open PermID API token, used only to corroborate name matches "
@@ -94,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
         companies_house_key=args.companies_house_key,
         permid_key=args.permid_key,
         sam_key=args.sam_key,
+        cvr_user=args.cvr_user,
+        cvr_password=args.cvr_password,
+        no_shareholders=Path(args.norway_shareholders) if args.norway_shareholders else None,
         max_identifier_lookups=args.max_identifier_lookups,
         max_domain_lookups=args.max_domain_lookups,
         max_brand_lookups=args.max_brand_lookups,

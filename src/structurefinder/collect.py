@@ -47,7 +47,8 @@ class Collector:
         steps = [self.gleif_parents, self.companies_house_parents, self.wikidata_relations,
                  self.website_statements, self.sec_reverse_parents, self.gleif_children,
                  self.sec_children, self.fdic_relations, self.nic_relations, self.cms_relations,
-                 self.irs990_relations, self.sam_parents]
+                 self.irs990_relations, self.sam_parents,
+                 self.norway_relations, self.denmark_relations]
         for step in steps:
             try:
                 step()
@@ -425,4 +426,87 @@ class Collector:
                            f"{o.name}{f' (CAGE {o.cage})' if o.cage else ''} as its {level} owner."),
                 url="https://sam.gov/search/?keywords=" + (r.uei or ""),
                 details={"uei": r.uei, "owner_cage": o.cage, "owner_uei": o.uei}))
+
+    # -- Norway: Brønnøysund + shareholder register -------------------------------------
+    def norway_relations(self) -> None:
+        """Owners above 50% and companies held above 50% in the Norwegian shareholder
+        register (local file), for a Norwegian entity identified exactly in Brreg."""
+        e = self.entity.org
+        if not (e.jurisdiction or "").startswith("NO"):
+            return
+        nor = self.svc.norway
+        if not e.no_orgnr:
+            unit = nor.find(e.all_names())
+            if not unit:
+                return
+            e.no_orgnr = unit.orgnr
+        owners, holdings = nor.scan(e.no_orgnr)
+        url = f"https://w2.brreg.no/enhet/sok/detalj.jsp?orgnr={e.no_orgnr}"
+        for h in owners:
+            if h.percent <= 50:
+                continue
+            org = OrgRef(name=h.holder, no_orgnr=h.holder_id if h.holder_is_org else None,
+                         jurisdiction=h.holder_jurisdiction)
+            self.add(PARENT, DIRECT, org, Evidence(
+                source="no_register", method="no:shareholder-register", tier=TIER_A,
+                statement=f"Norwegian shareholder register: {h.holder} holds {h.percent:.1f}% of the shares of {h.company or e.name}.",
+                url=url, details={"percent_owned": round(h.percent, 2), "holder_id": h.holder_id or None}))
+        lookups = 0
+        for h in sorted(holdings, key=lambda x: -x.percent):
+            if h.percent <= 50:
+                continue
+            org = OrgRef(name=h.company, no_orgnr=h.company_orgnr, jurisdiction="NO")
+            if lookups < 50:  # stated website and current legal name from Brreg
+                lookups += 1
+                unit = nor.unit(h.company_orgnr)
+                if unit:
+                    org.name = unit.name or org.name
+                    org.other_names.extend(n for n in unit.former_names if n)
+                    if unit.website:
+                        site = unit.website if "://" in unit.website else f"https://{unit.website}"
+                        org.websites.append(site)
+                        org.website_sources[site] = "Brønnøysund Register Centre"
+            self.add(SUBSIDIARY, DIRECT, org, Evidence(
+                source="no_register", method="no:shareholder-register", tier=TIER_A,
+                statement=f"Norwegian shareholder register: {e.name} holds {h.percent:.1f}% of the shares of {h.company}.",
+                url=f"https://w2.brreg.no/enhet/sok/detalj.jsp?orgnr={h.company_orgnr}",
+                details={"percent_owned": round(h.percent, 2), "no_orgnr": h.company_orgnr}))
+
+    # -- Denmark: CVR legal-owner register ----------------------------------------------
+    def denmark_relations(self) -> None:
+        """Legal owners of a Danish entity and companies it owns, from the CVR
+        legal-owner register (needs CVR credentials)."""
+        e = self.entity.org
+        cvr = self.svc.cvr
+        if not cvr.enabled or not (e.jurisdiction or "").startswith("DK"):
+            return
+        me = cvr.by_cvr(e.dk_cvr) if e.dk_cvr else cvr.find(e.all_names())
+        if not me:
+            return
+        e.dk_cvr = me.cvr
+        url = f"https://datacvr.virk.dk/enhed/virksomhed/{me.cvr}"
+
+        def tier(share: float) -> str:
+            return TIER_A if share > 0.5 + 1e-9 else TIER_B
+
+        for o in me.owners:
+            if o.kind == "PERSON" or o.share < 0.5 - 1e-9:
+                continue
+            self.add(PARENT, DIRECT, OrgRef(name=o.name, dk_cvr=o.cvr, jurisdiction="DK" if o.cvr else None), Evidence(
+                source="dk_cvr", method="dk:cvr-legal-owners", tier=tier(o.share),
+                statement=f"Danish CVR legal-owner register: {o.name} owns at least {o.share * 100:.4g}% of {me.name}.",
+                url=url, details={"ownership_band_lower_bound": o.share, "owner_cvr": o.cvr}))
+        for c, o in cvr.owned_by(me.cvr, self.ctx.config.max_children_per_source):
+            if o.share < 0.5 - 1e-9 or c.cvr == me.cvr:
+                continue
+            org = OrgRef(name=c.name, dk_cvr=c.cvr, jurisdiction="DK")
+            if c.website:
+                site = c.website if "://" in c.website else f"https://{c.website}"
+                org.websites.append(site)
+                org.website_sources[site] = "Danish CVR"
+            self.add(SUBSIDIARY, DIRECT, org, Evidence(
+                source="dk_cvr", method="dk:cvr-legal-owners", tier=tier(o.share),
+                statement=f"Danish CVR legal-owner register: {me.name} owns at least {o.share * 100:.4g}% of {c.name}.",
+                url=f"https://datacvr.virk.dk/enhed/virksomhed/{c.cvr}",
+                details={"ownership_band_lower_bound": o.share, "dk_cvr": c.cvr}))
 

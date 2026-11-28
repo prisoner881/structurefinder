@@ -18,8 +18,10 @@
   "entity": {                        // null unless resolved
     "name": "Meta Platforms, Inc.",
     "identifiers": {"lei": "...", "cik": "0001326801", "wikidata": "Q380", "uk_company_number": "...",
-                    "rssd": "...", "fdic_cert": "...", "ein": "..."},
-                    // rssd/fdic_cert: US banking organisations; ein: US employer identification number (SEC, IRS Form 990)
+                    "rssd": "...", "fdic_cert": "...", "ein": "...",
+                    "no_orgnr": "...", "dk_cvr": "..."},
+                    // rssd/fdic_cert: US banking organisations; ein: US employer identification number (SEC, IRS Form 990);
+                    // no_orgnr: Norwegian organisation number; dk_cvr: Danish CVR number
     "jurisdiction": "US-DE",         // ISO 3166 code; US/CA use the state/province
     "other_names": ["META PLATFORMS, INC.", "Meta Platforms"],
     "domains": ["meta.com"],
@@ -121,7 +123,7 @@ A human-readable summary: the entity, then "1. Is it a subsidiary?", "2. Is it a
 
 One row per accepted parent/subsidiary (`relation` = `parent` / `subsidiary`), then one per related domain (`relation` = `related-domain:<attribution>`, `name` = operating organisation, `domain_notice` = basis), then one per confirmed brand domain (`relation` = `brand-domain`; `name` lists the brands). With `--show-unconfirmed`, `unconfirmed-*` rows are added. Columns:
 
-`relation, name, jurisdiction, relationship, confidence, domain, all_domains, domain_status, domain_notice, lei, cik, wikidata, uk_company_number, rssd, fdic_cert, ein, evidence_sources, evidence_urls`
+`relation, name, jurisdiction, relationship, confidence, domain, all_domains, domain_status, domain_notice, lei, cik, wikidata, uk_company_number, rssd, fdic_cert, ein, no_orgnr, dk_cvr, evidence_sources, evidence_urls`
 
 ## Exit codes
 

@@ -7,7 +7,7 @@
 
 It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example facebook.com and threads.net for Meta Platforms, Inc. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP) or the site itself.
 
-It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the FDIC BankFind API and (optionally, from downloaded files) the Federal Reserve's National Information Center for US banks, CMS ownership data for US healthcare providers, IRS Form 990 Schedule R for US non-profits, SAM.gov owner data for US federal contractors (optional, free key), the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
+It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the FDIC BankFind API and (optionally, from downloaded files) the Federal Reserve's National Information Center for US banks, CMS ownership data for US healthcare providers, IRS Form 990 Schedule R for US non-profits, SAM.gov owner data for US federal contractors (optional, free key), the Norwegian Brønnøysund registers and shareholder register (the latter from a downloaded file), the Danish CVR legal-owner register (optional, free credentials), the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
@@ -37,6 +37,8 @@ pip install -e ".[dev]"
 |---|---|---|---|
 | Contact e-mail | `--contact` | `STRUCTUREFINDER_CONTACT` | **SEC EDGAR** (its fair-access policy requires a User-Agent with contact details). Also sent to Wikidata. Without it, SEC sources are skipped. |
 | Companies House API key | `--companies-house-key` | `COMPANIES_HOUSE_API_KEY` | UK parent detection via the PSC register. Free key: <https://developer.company-information.service.gov.uk/> |
+| Norwegian shareholder register | `--norway-shareholders` | `STRUCTUREFINDER_NO_SHAREHOLDERS` | Optional, for Norwegian companies: the Tax Administration's shareholder register (Aksjonærregisteret) as a downloaded .csv/.zip with its Norwegian column headers. Without it, Norwegian entities are still identified by organisation number through the Brønnøysund API (no key). |
+| Danish CVR credentials | `--cvr-user`, `--cvr-password` | `STRUCTUREFINDER_CVR_USER`, `STRUCTUREFINDER_CVR_PASSWORD` | Optional, for Danish companies: free system-to-system access to the CVR register, requested from the Danish Business Authority (Erhvervsstyrelsen). **The CVR service only accepts plain HTTP, so these credentials travel unencrypted.** |
 | SAM.gov API key | `--sam-key` | `STRUCTUREFINDER_SAM_KEY` | Optional: owners reported by US federal contractors. Free public key from a SAM.gov account (Account Details → Public API Key). Without a role it allows 10 requests/day; answers are cached 30 days. |
 | Open PermID token | `--permid-key` | `STRUCTUREFINDER_PERMID_KEY` | Optional: corroborates fuzzy name matches only. |
 | Federal Reserve NIC data | `--nic-dir` | `STRUCTUREFINDER_NIC_DIR` | Optional, for US banking organisations: a directory holding NIC's bulk files `CSV_ATTRIBUTES_ACTIVE` and `CSV_RELATIONSHIPS` (.csv or .zip), downloaded in a browser from the NIC *Data Download* page (<https://www.ffiec.gov/npw/FinancialReport/DataDownload>). The NIC site blocks automated downloads, so the tool cannot fetch these itself. Refresh them occasionally. |
@@ -121,6 +123,8 @@ Only domainfinder's **owned** domains with a score of at least 70 are used (`--d
 | `--domainfinder-min-score N` | Only use domainfinder owned domains scoring at least N (default 70) |
 | `--related-domains FILE` / `--related-domain LIST` | Plain lists of the group's domains; repeatable |
 | `--max-related-lookups N` / `--max-related-orgs N` | Limits for RDAP lookups on plain-list domains (300) and GLEIF checks of organisations named on them (40) |
+| `--norway-shareholders FILE` | Norwegian shareholder register file (Aksjonærregisteret, .csv or .zip) for Norwegian entities (env `STRUCTUREFINDER_NO_SHAREHOLDERS`) |
+| `--cvr-user USER` / `--cvr-password PW` | Danish CVR system-to-system credentials; dormant without them (env `STRUCTUREFINDER_CVR_USER` / `STRUCTUREFINDER_CVR_PASSWORD`) |
 | `--sam-key KEY` | SAM.gov public API key: immediate/highest owners reported by US federal contractors; dormant without a key (env `STRUCTUREFINDER_SAM_KEY`) |
 | `--permid-key KEY` | Open PermID token; only used to corroborate fuzzy name matches (env `STRUCTUREFINDER_PERMID_KEY`) |
 | `--max-identifier-lookups N` | GLEIF lookups giving name-only organisations an LEI (default 60) |
