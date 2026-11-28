@@ -15,7 +15,7 @@ Brands and products the company operates itself are not subsidiaries, but their 
 Exhibit 21 entries with a stated ownership of 50% or less are dropped. Wikidata ownership statements ("owned by", P127, and "owner of", P1830) also record investments; Wikidata lists Berkshire Hathaway as "owner of" Coca-Cola, for example. So they count as control only:
 
 - with a stated stake (P1107) above 50%; or
-- without a stated stake, if the owner is the **sole** recorded owner **and** the owned company is not stock-exchange listed (P414).
+- without a stated stake, if the owner is the **sole** recorded owner **and** the owned company is not *currently* stock-exchange listed (a P414 statement without an end time; acquired companies keep their old, ended listings).
 
 ## 2. Entity resolution
 
@@ -44,7 +44,7 @@ Each candidate collects *anchors*:
 
 Selection rules:
 
-- **With a domain**, only candidates with a domain anchor are considered. Strong anchors win. A weak anchor alone is enough only if it agrees with the supplied name, or (with no name supplied) if it comes from the site's own schema.org `legalName`. A copyright line alone never resolves an entity, because subsidiaries' sites often carry the parent's copyright.
+- **With a domain**, only candidates with a domain anchor are considered. If a name is supplied, candidates matching it are preferred, and an exact legal-name match beats a match that ignores the legal form ("Broadcom Inc." vs Broadcom Corporation's Wikidata label "Broadcom"). Strong anchors win. A weak anchor alone is enough only if it agrees with the supplied name, or (with no name supplied) if it comes from the site's own schema.org `legalName`. A copyright line alone never resolves an entity, because subsidiaries' sites often carry the parent's copyright.
 - When several organisations list the same website (for example, crowd-sourced data listing `https://instagram.com` as a football club's site), the tie is broken only if **exactly one** candidate's name equals the domain label.
 - After selection, other candidates are folded in when their names agree, their jurisdictions are compatible and their identifiers don't conflict, **and** either:
   - they are also tied to the domain (e.g. Wikidata's "LinkedIn" and GLEIF's "LINKEDIN CORPORATION" named on linkedin.com), or

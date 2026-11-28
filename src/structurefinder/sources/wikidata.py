@@ -88,7 +88,9 @@ def p127_controls(prop: str | None, *, sole: bool, listed: bool) -> bool:
     * with a proportion qualifier (P1107): control only if above 50%;
     * with an "unknown value" proportion: no;
     * without a proportion: only if the owner is the item's *sole* recorded
-      owner *and* the item is not a stock-exchange-listed company (P414) -
+      owner *and* the item is not *currently* stock-exchange listed (a P414
+      statement without an end time; acquired companies keep their old,
+      ended listings) -
       listed companies are rarely wholly owned, so a bare P127 on one almost
       always records a shareholding.
     """
@@ -257,7 +259,8 @@ SELECT DISTINCT ?other ?how WHERE {{
 SELECT ?other ?prop ?listed WHERE {{
   wd:{qid} p:P127 ?st . ?st ps:P127 ?other . {live}
   OPTIONAL {{ ?st pq:P1107 ?prop }}
-  BIND(EXISTS {{ wd:{qid} wdt:P414 ?exchange }} AS ?listed)
+  BIND(EXISTS {{ wd:{qid} p:P414 ?ls . ?ls wikibase:rank ?lr . FILTER(?lr != wikibase:DeprecatedRank)
+                FILTER NOT EXISTS {{ ?ls pq:P582 ?lend }} }} AS ?listed)
 }} LIMIT 500""")
             owners = {r["other"] for r in rows}
             return [(_qid(r["other"]), "P127") for r in rows
@@ -267,7 +270,8 @@ SELECT ?other ?prop ?coOwner ?listed WHERE {{
   ?other p:P127 ?st . ?st ps:P127 wd:{qid} . {live}
   OPTIONAL {{ ?st pq:P1107 ?prop }}
   OPTIONAL {{ ?other wdt:P127 ?coOwner . FILTER(?coOwner != wd:{qid}) }}
-  BIND(EXISTS {{ ?other wdt:P414 ?exchange }} AS ?listed)
+  BIND(EXISTS {{ ?other p:P414 ?ls . ?ls wikibase:rank ?lr . FILTER(?lr != wikibase:DeprecatedRank)
+                FILTER NOT EXISTS {{ ?ls pq:P582 ?lend }} }} AS ?listed)
 }} LIMIT 5000""")
         return [(q, "P127") for q in _controlled_children(rows)]
 
@@ -308,7 +312,8 @@ SELECT DISTINCT ?other ?how ?prop ?coOwner WHERE {{
   FILTER EXISTS {{ ?other wdt:P856 ?anySite }}
   OPTIONAL {{ ?st pq:P1107 ?prop }}
   OPTIONAL {{ ?other wdt:P127 ?coOwner . FILTER(?coOwner != wd:{qid}) }}
-  BIND(EXISTS {{ ?other wdt:P414 ?exchange }} AS ?listed)
+  BIND(EXISTS {{ ?other p:P414 ?ls . ?ls wikibase:rank ?lr . FILTER(?lr != wikibase:DeprecatedRank)
+                FILTER NOT EXISTS {{ ?ls pq:P582 ?lend }} }} AS ?listed)
 }} LIMIT 5000""")
         rows = [r for r in rows if r.get("other", "").startswith(ENTITY_PREFIX)
                 and _qid(r["other"]) != qid and _qid(r["other"]).startswith("Q")]

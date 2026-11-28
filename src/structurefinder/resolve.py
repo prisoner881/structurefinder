@@ -386,6 +386,11 @@ class Resolver:
             pool = [c for c in cands if c.domain_anchors]
             if name and pool:
                 named = [c for c in pool if c.name_anchors]
+                # an exact legal-name match beats a match that ignores the legal form
+                # ("Broadcom Inc." vs the Wikidata label "Broadcom" of Broadcom Corporation)
+                exact = [c for c in named if "name:exact" in c.anchors]
+                if exact:
+                    named = exact
                 if named:
                     pool = named
                 else:

@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] - 2026-11-28
+
+Found by a test run on broadcom.com.
+
+### Fixed
+- **Exact legal-name match preferred when a domain is shared.** With `--domain broadcom.com --name "Broadcom Inc."`, two domain-linked candidates matched the name: Broadcom Inc. (exactly) and Broadcom Corporation, whose Wikidata label is just "Broadcom". The run ended as ambiguous. Exact legal-name matches now win over matches that ignore the legal form, as they already did for name-only lookups.
+- **Ended stock listings no longer count as "listed".** The Wikidata ownership rule (P127/P1830 without a stated stake counts only for companies that are not stock-exchange listed) only considers listings (P414) without an end time. Acquired companies keep their old, ended listings, and these had disqualified them.
+
 ## [0.4.1] - 2026-11-28
 
 Found by an end-to-end run on domainfinder's real output for truist.com.

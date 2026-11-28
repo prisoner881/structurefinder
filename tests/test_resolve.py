@@ -81,3 +81,10 @@ def test_absorb_unique_exact_named_record_into_domain_winner():
     winner2 = cand("Siemens", {"wikidata"}, {"domain:wikidata-website"}, wikidata="Q1", jurisdiction="DE")
     ag2 = cand("Siemens Aktiengesellschaft", {"gleif"}, {"name:exact"}, lei="L-AG", jurisdiction="DE")
     assert resolver._absorb_consistent(winner2, [winner2, ag2], "Siemens", []).org.lei is None
+
+
+def test_domain_with_name_prefers_exact_legal_name():
+    inc = cand("Broadcom Inc.", {"gleif", "sec"}, {"domain:wikidata-website", "name:exact"}, lei="L1")
+    corp = cand("Broadcom", {"wikidata"}, {"domain:wikidata-website", "name:core"}, wikidata="Q2")
+    chosen, status, _, _ = select([inc, corp], "Broadcom Inc.", "broadcom.com")
+    assert status == "resolved" and chosen == [inc]
