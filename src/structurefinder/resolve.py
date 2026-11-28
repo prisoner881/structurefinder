@@ -109,6 +109,11 @@ def records_consistent(a: OrgRef, b: OrgRef) -> bool:
     canon_a = {names.canonical(n) for n in a.all_names()}
     if any(names.canonical(n) in canon_a for n in b.all_names()):
         return True
+    # identical apart from spacing, legal form included ("ExxonMobil Corporation" /
+    # "Exxon Mobil Corporation")
+    compact_a = {c.replace(" ", "") for c in canon_a if names.has_legal_suffix(c)}
+    if any(names.has_legal_suffix(n) and names.canonical(n).replace(" ", "") in compact_a for n in b.all_names()):
+        return True
     # equal apart from legal form: only if both jurisdictions are known
     return bool(a.jurisdiction and b.jurisdiction) and names.any_names_match(a.all_names(), b.all_names())
 

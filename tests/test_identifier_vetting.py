@@ -19,6 +19,11 @@ def test_records_consistent():
     # core-only match is not enough when a jurisdiction is unknown
     assert not records_consistent(OrgRef("Siemens"), OrgRef("SIEMENS PUBLIC LIMITED COMPANY", jurisdiction="GB"))
     assert records_consistent(OrgRef("Tesco", jurisdiction="GB"), OrgRef("TESCO PLC", jurisdiction="GB"))
+    # identical apart from spacing, legal form included
+    assert records_consistent(OrgRef("ExxonMobil Corporation", jurisdiction="US"),
+                              OrgRef("EXXON MOBIL CORPORATION", jurisdiction="US-NJ"))
+    # ... but not without a legal form on both sides
+    assert not records_consistent(OrgRef("ExxonMobil"), OrgRef("EXXON MOBIL CORPORATION", jurisdiction="US-NJ"))
 
 
 def test_multi_valued_wikidata_identifiers_are_dropped():

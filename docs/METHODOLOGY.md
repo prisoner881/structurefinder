@@ -26,7 +26,7 @@ Candidates are collected from Wikidata, GLEIF, SEC and Companies House.
 **Identifiers taken from Wikidata are vetted before use.** A Wikidata item sometimes conflates a group with its national subsidiaries. For example, the item "Siemens" has carried the LEI and UK company number of Siemens plc, and trusting those would make siemens.com look like a subsidiary of Siemens AG. Therefore:
 
 - an item with **more than one** value for an identifier (LEI, CIK, company number) or for its country gets no value at all;
-- an LEI or CIK is kept only if the GLEIF/SEC record it points to has the same name (exactly, or apart from legal form when both jurisdictions are known) and a compatible jurisdiction;
+- an LEI or CIK is kept only if the GLEIF/SEC record it points to has the same name (exactly; or identical apart from spacing, with the legal form on both sides, such as "ExxonMobil Corporation" / "Exxon Mobil Corporation"; or apart from legal form when both jurisdictions are known) and a compatible jurisdiction;
 - a UK company number is dropped if the item's country is not the UK;
 - a subsidiary's stated website is used only if the Wikidata item's identifiers and name agree with that subsidiary.
 

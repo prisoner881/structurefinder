@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.10.3] - 2026-11-28
+
+### Fixed
+- **Wikidata identifier vetting** accepts names that are identical apart from spacing, legal form included. Wikidata's "ExxonMobil Corporation" against SEC/GLEIF's "Exxon Mobil Corporation" had caused ExxonMobil's CIK and LEI to be discarded, leaving it with no subsidiaries. Without a legal form on both sides, such names still don't count.
+
 ## [0.10.2] - 2026-11-28
 
 ### Fixed
