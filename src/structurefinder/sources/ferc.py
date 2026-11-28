@@ -77,8 +77,20 @@ def strip_html(text: str | None) -> str:
     return re.sub(r"\s+", " ", html.unescape(t)).strip()
 
 
+ABBREV = re.compile(r"\b(inc|corp|co|ltd|llc|l\.l\.c|n\.a|u\.s|no|st|jr|sr|mr|ms|dr|bros|assn|natl)\.$", re.I)
+
+
 def sentences(text: str) -> list[str]:
-    return [s for s in re.split(r"(?<=[.;])\s+", text) if s]
+    """Split on sentence ends, but not after abbreviations such as "Inc." or "Co."."""
+    out, cur = [], ""
+    for part in re.split(r"(?<=[.;])\s+", text):
+        cur = f"{cur} {part}" if cur else part
+        if not ABBREV.search(cur):
+            out.append(cur)
+            cur = ""
+    if cur:
+        out.append(cur)
+    return [s for s in out if s]
 
 
 class Ferc1:

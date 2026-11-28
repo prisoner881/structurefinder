@@ -154,7 +154,8 @@ def test_find_ein_requires_unique_exact_match():
         {"ein": 1, "name": "Example Foundation", "state": "PA"},
         {"ein": 2, "name": "Example Foundation", "state": "OH"}]})
     assert Irs990(ctx).find_ein(["Example Foundation"], None) is None
-    assert Irs990(ctx).find_ein(["Example Foundation"], "US-OH") == ("000000002", "Example Foundation")
+    # ProPublica's state is the mailing address, not the domicile: it never breaks a tie
+    assert Irs990(ctx).find_ein(["Example Foundation"], "US-OH") is None
 
 
 def test_schedule_r_needs_cache():

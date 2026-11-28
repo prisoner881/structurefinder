@@ -206,8 +206,10 @@ class Irs990:
 
     # -- name -> EIN --------------------------------------------------------------
     def find_ein(self, entity_names: list[str], jurisdiction: str | None) -> tuple[str, str] | None:
-        """(EIN, name) of the unique non-profit with exactly one of these legal names."""
-        state = jurisdiction[3:] if jurisdiction and jurisdiction.startswith("US-") else None
+        """(EIN, name) of the unique non-profit with exactly one of these legal names.
+
+        ProPublica's ``state`` is the mailing address, not the state of incorporation,
+        so it is not used to choose between same-named organisations."""
         found: dict[str, str] = {}
         for n in entity_names:
             resp = self.ctx.http.get(PROPUBLICA_SEARCH, params={"q": n}, retries=2)
@@ -221,8 +223,6 @@ class Irs990:
             self.ctx.mark(self.family, "ok")
             for o in orgs:
                 if not names.names_match(o.get("name"), n, allow_missing_suffix=True):
-                    continue
-                if state and o.get("state") and o["state"] != state:
                     continue
                 found[str(o["ein"]).zfill(9)] = o.get("name") or n
         if len(found) == 1:

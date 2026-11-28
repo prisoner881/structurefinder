@@ -163,3 +163,50 @@ def test_brokercheck_collector():
         col = Collector(Svc(Context(cfg), brokercheck=FakeBc()), entity("Example Securities LLC", jur), None)
         col.brokercheck_parents()
         assert col.claims == []
+
+
+def test_ferc_sentences_keep_abbreviations():
+    from structurefinder.sources.ferc import sentences
+    text = ("On January 1, 1998 Consolidated Edison, Inc. (CEI) was established as the holding company for "
+            "Consolidated Edison Company of New York, Inc. (CECONY). CECONY is a wholly-owned subsidiary of CEI.")
+    got = sentences(text)
+    assert len(got) == 2 and got[0].endswith("(CECONY).")
+    assert Ferc1.mentions_control(text, "Consolidated Edison, Inc.",
+                                  "Consolidated Edison Company of New York, Inc.") == got[0]
+
+
+class OwnFilingSec:
+    """The entity co-files a combined 10-K with its subsidiary (same accession number)."""
+    enabled = True
+    own = ["0001047862-25-000011"]
+    def submissions(self, cik):
+        return {"filings": {"recent": {"accessionNumber": self.own}}}
+
+    def filers_listing(self, name, max_filers=5):
+        return ["23632"]
+
+    def subsidiary_list(self, cik):
+        from structurefinder.sources.sec import SubsidiaryList
+        from structurefinder.sources.exhibit21 import Ex21Entry
+        return SubsidiaryList(cik="23632", filer_name="CONSOLIDATED EDISON CO OF NEW YORK INC", form="10-K",
+                              accession="0001047862-25-000011", filing_date="2025-02-20", report_date=None,
+                              exhibit_type="EX-21.1", url="u",
+                              entries=[Ex21Entry("Consolidated Edison, Inc.", "US-NY", "New York")])
+
+    def orgref(self, cik):
+        return None
+
+
+def test_sec_reverse_skips_combined_filing():
+    ctx = Context(Config(cache_dir=None, contact="a@example.com"))
+    ent = Entity(org=OrgRef(name="Consolidated Edison, Inc.", cik="0001047862", jurisdiction="US-NY"),
+                 domains=[], anchors=[], sources=[])
+    col = Collector(Svc(ctx, sec=OwnFilingSec()), ent, None)
+    col.sec_reverse_parents()
+    assert col.claims == []
+    # the same exhibit filed by another registrant alone would be read
+    other = OwnFilingSec()
+    other.own = []
+    col = Collector(Svc(ctx, sec=other), ent, None)
+    col.sec_reverse_parents()
+    assert [c.org.name for c in col.claims] == ["CONSOLIDATED EDISON CO OF NEW YORK INC"]

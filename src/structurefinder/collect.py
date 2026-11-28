@@ -152,13 +152,17 @@ class Collector:
                 seen_core.add(c)
                 searches.append((n, False))
         done_ciks: set[str] = set()
+        own_filings = self._own_accessions()
         for search_name, exact in sorted(searches, key=lambda s: not s[1])[:4]:
             key = names.canonical(search_name)
             for cik in sec.filers_listing(search_name):
                 if cik in done_ciks or (e.cik and int(cik) == int(e.cik)):
                     continue
                 sl = sec.subsidiary_list(cik)
-                if not sl:
+                if not sl or sl.accession in own_filings:
+                    # a combined report filed by the entity together with another registrant
+                    # (e.g. a holding company and its utility) lists the holding company's
+                    # subsidiaries, not the co-registrant's
                     continue
                 for entry in sl.entries:
                     if exact:
@@ -186,6 +190,13 @@ class Collector:
                     break
 
     # -- subsidiaries ------------------------------------------------------------
+    def _own_accessions(self) -> set[str]:
+        e = self.entity.org
+        if not e.cik:
+            return set()
+        sub = self.svc.sec.submissions(e.cik) or {}
+        return set((sub.get("filings") or {}).get("recent", {}).get("accessionNumber") or [])
+
     def gleif_children(self) -> None:
         lei = self.entity.org.lei
         if not lei:

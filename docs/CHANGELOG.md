@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.10.1] - 2026-11-28
+
+### Fixed
+- **Reverse Exhibit 21 search and combined reports.** A combined annual report, filed jointly by a holding company and its subsidiary (e.g. Consolidated Edison, Inc. and Consolidated Edison Company of New York), lists the holding company's subsidiaries. It was read as the subsidiary listing its own parent as a subsidiary. Exhibits from filings the entity itself co-filed are now skipped.
+- **FERC control statements** were split into sentences after abbreviations such as "Inc." and "Co.", which cut "Consolidated Edison, Inc. (CEI) was established as the holding company for …" in two and lost the match.
+- **IRS Form 990 EIN lookup** no longer uses ProPublica's state to choose between organisations with the same name. That state is the mailing address, not the state of incorporation: for example, it excluded the American Cancer Society (incorporated in New York, based in Georgia).
+
 ## [0.10.0] - 2026-11-28
 
 ### Added
