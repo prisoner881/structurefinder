@@ -72,6 +72,7 @@ class SiteInfo:
     sub_organizations: list[tuple[str, str]] = field(default_factory=list)       # (name, url)
     uk_company_numbers: list[tuple[str, str]] = field(default_factory=list)      # (number, url)
     wikidata_qids: list[tuple[str, str]] = field(default_factory=list)           # (qid, url)
+    site_names: list[str] = field(default_factory=list)  # names the home page gives itself (og:site_name, ...)
     normalized_text: str = " "
 
     @property
@@ -171,6 +172,14 @@ def extract(html: str, url: str, info: SiteInfo) -> tuple[str, list[str]]:
         except (ValueError, TypeError):
             continue
     is_home = len(info.pages) == 1
+    if is_home:
+        found = [m.get("content") for m in soup.find_all("meta", attrs={"property": "og:site_name"})]
+        found += [m.get("content") for m in soup.find_all("meta", attrs={"name": "application-name"})]
+        found += [o.get("name") for o in orgs if isinstance(o.get("name"), str)]
+        for n in found:
+            n = html_lib.unescape(n or "").strip()
+            if n and len(n) <= 80 and n not in info.site_names:
+                info.site_names.append(n)
     for org in orgs:
         if is_home or org.get("legalName"):
             for key in ("legalName", "name"):

@@ -153,6 +153,14 @@ SELECT DISTINCT ?item WHERE {{
 }} LIMIT 50""")
         return [_qid(r["item"]) for r in rows]
 
+    def operators(self, qid: str) -> list[str]:
+        """The single operator / owner / developer of a product or service item
+        (P137, P127, P178), e.g. Netflix, Inc. for the streaming service Netflix."""
+        rows = self.sparql(f"""
+SELECT DISTINCT ?o WHERE {{ VALUES ?p {{ wdt:P137 wdt:P127 wdt:P178 }} wd:{qid} ?p ?o . }} LIMIT 10""")
+        owners = list(dict.fromkeys(_qid(r["o"]) for r in rows if r.get("o", "").startswith(ENTITY_PREFIX)))
+        return owners if len(owners) == 1 else []
+
     def qids_by_name(self, name: str, limit: int = 10) -> list[str]:
         rows = self.sparql(f"""
 SELECT ?item WHERE {{

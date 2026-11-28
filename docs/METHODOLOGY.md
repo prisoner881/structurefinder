@@ -21,7 +21,14 @@ Exhibit 21 entries with a stated ownership of 50% or less are dropped. Wikidata 
 
 Everything downstream depends on identifying the right legal entity, so resolution is strict.
 
-Candidates are collected from Wikidata, GLEIF, SEC and Companies House. Wikidata items are found by their official website on the input domain: by exact URL, and by searching the domain label for items whose website is on the domain (a website recorded on a subdomain, such as about.netflix.com). If no item lists the domain and the whole site redirects to another domain (kp.org → kaiserpermanente.org), items listing the redirect target are used.
+Candidates are collected from Wikidata, GLEIF, SEC and Companies House. Wikidata items are found by their official website on the input domain:
+
+- by exact URL;
+- by searching the domain label for items whose website is on the domain (a website recorded on a subdomain). If the exact query already found organisations, only items *named* like the label are added, so harvard.edu does not pull in Harvard College or Harvard Law School;
+- through the single operator/owner/developer (P137/P127/P178) of a product or service item that lists the domain: the streaming service Netflix → Netflix, Inc.;
+- if nothing was found, by the name the website gives itself (og:site_name, application-name, schema.org name), keeping only items whose website is on the domain.
+
+If no item lists the domain and the whole site redirects to another domain (kp.org → kaiserpermanente.org), the same searches are made for the redirect target.
 
 **Identifiers taken from Wikidata are vetted before use.** A Wikidata item sometimes conflates a group with its national subsidiaries. For example, the item "Siemens" has carried the LEI and UK company number of Siemens plc, and trusting those would make siemens.com look like a subsidiary of Siemens AG. Therefore:
 
@@ -47,7 +54,7 @@ Each candidate collects *anchors*:
 Selection rules:
 
 - **With a domain**, only candidates with a domain anchor are considered. If a name is supplied, candidates matching it are preferred, and an exact legal-name match beats a match that ignores the legal form ("Broadcom Inc." vs Broadcom Corporation's Wikidata label "Broadcom"). Strong anchors win. A weak anchor alone is enough only if it agrees with the supplied name, or (with no name supplied) if it comes from the site's own schema.org `legalName`, or if the site's schema.org `name` **and** its copyright line give the same legal name and a registry (GLEIF or SEC) holds exactly that name (The Fishin' Company: schema.org "The Fishin' Co.", copyright "The Fishin' Company", one GLEIF record). A copyright line alone never resolves an entity, because subsidiaries' sites often carry the parent's copyright. Each distinct spelling of a stated name is searched, and HTML escapes in schema.org text are decoded.
-- When several organisations list the same website (for example, crowd-sourced data listing `https://instagram.com` as a football club's site), the tie is broken if **exactly one** candidate's name equals the domain label.
+- When several organisations list the same website (for example, crowd-sourced data listing `https://instagram.com` as a football club's site), the tie is broken if **exactly one** candidate's name equals the domain label. Several label-named candidates that are the same company (names equal apart from the legal form, no conflicting registry identifiers: the brand item "Instagram" and "Instagram, Inc.") are merged first.
 - Otherwise, when the candidates are **companies of one group**, the **top of the group** is chosen (anchor `domain:top-of-group`; the resolution notes say why). A candidate is the top if no other candidate is its parent, and every other candidate is either:
   - **below it**, transitively: through a GLEIF direct/ultimate parent relationship, a Wikidata parent/subsidiary statement or a controlling "owned by" statement, or its SEC Exhibit 21. An Exhibit 21 shared by two candidates (one combined annual report) is ignored, because it says nothing about who owns whom. Or:
   - **a record without an LEI or SEC CIK whose name is the top's distinctive name with more words** ("Verizon" / "Verizon South", "American Lung Association" / "… of the Midland States").

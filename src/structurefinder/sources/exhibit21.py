@@ -31,6 +31,10 @@ class Ex21Entry:
     percent: float | None = None
 
 
+_INLINE = re.compile(r"display\s*:\s*inline", re.I)
+_ABSOLUTE = re.compile(r"position\s*:\s*absolute", re.I)
+_TOP = re.compile(r"(?:^|;)\s*top\s*:\s*(-?[\d.]+)px", re.I)
+_LEFT = re.compile(r"(?:^|;)\s*left\s*:\s*(-?[\d.]+)px", re.I)
 _PCT = re.compile(r"^(\d{1,3}(?:\.\d+)?)\s*%?$")
 _HEADER = re.compile(
     r"^(?:(?:company|legal|entity|subsidiary|corporate)\s+)?names?\b|^subsidiar(?:y|ies)\b|"
@@ -184,7 +188,30 @@ def parse_exhibit(content: str, filer_names: list[str] | None = None) -> list[Ex
     for tag in soup(["script", "style", "head"]):
         tag.decompose()
 
+    # Inline elements styled as blocks of text runs (spacers between the words of
+    # PDF-converted pages) belong to the surrounding text: keep them as spaces.
+    for d in soup.find_all(style=_INLINE):
+        d.replace_with(" " + d.get_text() + " ")
+
     entries: list[Ex21Entry] = []
+    # PDF-converted pages place every cell as an absolutely positioned block;
+    # blocks on the same line (same page and 'top') form one row.
+    positioned = [d for d in soup.find_all(["div", "span", "p"]) if _TOP.search(d.get("style") or "")
+                  and _ABSOLUTE.search(d.get("style") or "") and not d.find(["div", "span", "p"])]
+    if len(positioned) >= 6:
+        rows: dict[tuple, list] = {}
+        for d in positioned:
+            style = d.get("style") or ""
+            top = round(float(_TOP.search(style).group(1)))
+            left_m = _LEFT.search(style)
+            left = float(left_m.group(1)) if left_m else 0.0
+            rows.setdefault((id(d.parent), top), []).append((left, d.get_text(" ", strip=True)))
+        for cells in rows.values():
+            e = _parse_row([t for _, t in sorted(cells)], excluded)
+            if e:
+                entries.append(e)
+        for d in positioned:
+            d.decompose()
     for tr in soup.find_all("tr"):
         for cells in _row_variants(tr):
             e = _parse_row(cells, excluded)

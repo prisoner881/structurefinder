@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] - 2026-11-28
+
+### Added
+- **Product/service operators.** A product or service item listing the domain leads to its single operator/owner/developer. netflix.com now resolves to Netflix, Inc., not Netflix International B.V.
+- **The website's own name as a Wikidata search term** (og:site_name, application-name, schema.org name), used when nothing else was found, with the item's website required to be on the domain. kp.org → Kaiser Permanente, chosen as the top of the group over its medical centres.
+- **Same-named label candidates are merged** ("Instagram" and "Instagram, Inc."), so the domain-label tie-break still applies.
+
+### Fixed
+- **Exhibit 21 documents converted from PDF** (absolutely positioned blocks with spacer elements between words) are read row by row. Names were cut apart before ("Foods, Inc." instead of "Cal-Maine Foods, Inc."); Cal-Maine now gets 14 complete entries with jurisdictions and percentages.
+- **The 0.14.0 label search no longer makes harvard.edu ambiguous.** When exact-URL candidates exist, only items named like the domain label are added.
+
 ## [0.14.0] - 2026-11-28
 
 Fixes for general failure patterns found in loop 1 of the corpus evaluation (66 new companies, 20 NAICS sectors).

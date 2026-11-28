@@ -185,3 +185,15 @@ def test_website_name_and_copyright_agree():
     # two registry records with that name stay ambiguous
     other = cand("THE FISHIN' COMPANY", {"sec"}, w, cik="1")
     assert select([fishin, other], None, "fishinco.com")[1] == "ambiguous"
+
+
+def test_same_named_label_candidates_are_merged():
+    brand = cand("Instagram", {"wikidata"}, D, wikidata="Q209330")
+    legal = cand("Instagram, Inc.", {"wikidata", "gleif"}, D, wikidata="Q2", lei="L-IG")
+    club = cand("JKL Dolphins Kampala", {"wikidata"}, D, wikidata="Q3")
+    chosen, status, how, _ = select([brand, club, legal], None, "instagram.com")
+    assert status == "resolved" and how == "domain:name-matches-domain-label"
+    assert chosen[0].org.lei == "L-IG" and chosen[0].org.wikidata in ("Q2", "Q209330")
+    # different identifiers of the same kind: not merged, stays ambiguous
+    other = cand("Instagram LLC", {"gleif"}, D, lei="L-OTHER")
+    assert select([legal, other, club], None, "instagram.com")[1] == "ambiguous"

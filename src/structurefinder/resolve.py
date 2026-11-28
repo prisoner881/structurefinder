@@ -27,8 +27,14 @@ from .sources import gleif as gleif_mod
 from .sources import sec as sec_mod
 from .sources.website import SiteInfo, fetch_site
 
-STRONG_DOMAIN_ANCHORS = {"domain:wikidata-website", "domain:website-jsonld-sameas",
-                         "domain:website-uk-company-number", "domain:wikidata-website-of-redirect-target"}
+STRONG_DOMAIN_ANCHORS = {
+    "domain:wikidata-website", "domain:website-jsonld-sameas", "domain:website-uk-company-number",
+    "domain:wikidata-website-of-redirect-target",
+    # the operator of a product/service item whose website is the domain
+    "domain:wikidata-website-operator", "domain:wikidata-website-of-redirect-target-operator",
+    # an item found by the name the website gives itself, whose website is the domain
+    "domain:wikidata-website-site-name", "domain:wikidata-website-of-redirect-target-site-name",
+}
 ID_SOURCES = {"gleif", "wikidata", "sec", "companies_house"}
 
 
@@ -179,7 +185,10 @@ class Resolver:
                          f"the operator of {site.final_domain}.")
             if not cands and site.final_domain:
                 # the whole site moved (kp.org -> kaiserpermanente.org): the target's operator
-                cands += self._wikidata_by_domain(site.final_domain, "domain:wikidata-website-of-redirect-target")
+                cands += self._wikidata_by_domain(site.final_domain, "domain:wikidata-website-of-redirect-target",
+                                                  site.site_names)
+        if not cands and site.reachable and site.site_names and not site.redirected_offsite:
+            cands += self._wikidata_by_domain(domain, "domain:wikidata-website", site.site_names)
 
         qids = list(dict.fromkeys(q for q, _ in site.wikidata_qids))
         for item in wd.details(qids).values():
@@ -232,20 +241,44 @@ class Resolver:
                 c.domains.insert(0, domain)
         return cands, site
 
-    def _wikidata_by_domain(self, domain: str, anchor: str) -> list[Candidate]:
-        """Items whose official website is on ``domain``: by exact URL, and by the
-        domain label for websites recorded on a subdomain (https://about.netflix.com/)."""
+    def _wikidata_by_domain(self, domain: str, anchor: str, names_to_search: list[str] | None = None
+                            ) -> list[Candidate]:
+        """Organisation items whose official website is on ``domain``:
+
+        * by exact URL;
+        * by the domain label, for websites recorded on a subdomain (about.netflix.com).
+          If the exact query already found organisations, only items *named* like the
+          label are added (harvard.edu must not pull in Harvard College);
+        * the single operator/owner of a product or service item listing the domain
+          (the streaming service Netflix -> Netflix, Inc.);
+        * by ``names_to_search`` (names the website gives itself), keeping items whose
+          website is on the domain."""
         wd = self.svc.wikidata
         out: list[Candidate] = []
         seen: set[str] = set()
-        for item in wd.details(wd.qids_by_website(domain)).values():
-            if item.is_org and not item.dissolved:
-                out.append(self._from_wd(item, anchor))
+
+        def add(item, how: str = anchor) -> None:
+            if item.qid not in seen and item.is_org and not item.dissolved:
                 seen.add(item.qid)
-        label = domain.split(".")[0]
+                out.append(self._from_wd(item, how))
+
+        exact = wd.details(wd.qids_by_website(domain))
+        for item in exact.values():
+            add(item)
+        label = domain.split(".")[0].replace("-", "")
         for item in wd.details(wd.qids_by_name(label)).values():
-            if item.qid not in seen and item.is_org and not item.dissolved and domain in item.domains:
-                out.append(self._from_wd(item, anchor))
+            if domain in item.domains and (not out or any(
+                    names.core(n).replace(" ", "") == label for n in item.orgref().all_names())):
+                add(item)
+        for item in exact.values():
+            if not item.is_org:
+                for owner in wd.details(wd.operators(item.qid)).values():
+                    add(owner, anchor + "-operator")
+        if not out:
+            for n in names_to_search or []:
+                for item in wd.details(wd.qids_by_name(n)).values():
+                    if domain in item.domains:
+                        add(item, anchor + "-site-name")
         return out
 
     def _name_candidates(self, name: str) -> list[Candidate]:
@@ -464,6 +497,13 @@ class Resolver:
                 label = domain.split(".")[0].replace("-", "")
                 by_label = [c for c in pool
                             if any(names.core(n).replace(" ", "") == label for n in c.org.all_names())]
+                if len(by_label) > 1:
+                    # "Instagram" (the service/brand item) and "Instagram, Inc." listing the same
+                    # website are one company: same name apart from the legal form, no
+                    # conflicting identifiers
+                    merged = self._merge_same_named(by_label)
+                    if merged is not None:
+                        by_label = [merged]
                 if len(by_label) == 1:
                     others = ", ".join(c.org.name for c in pool if c is not by_label[0])
                     notes.append(f"Other organisations also list {domain} as their website ({others}); "
@@ -501,6 +541,27 @@ class Resolver:
             return named[:10], "ambiguous", None
         notes.append(f"No organisation matching '{name}' was found.")
         return [], "unresolved", None
+
+    @staticmethod
+    def _merge_same_named(cands: list[Candidate]) -> Candidate | None:
+        """Fold candidates that are the same company under one record (the one with the
+        most identifiers), or return None if any two differ in name or identifiers."""
+        def conflict(a: OrgRef, b: OrgRef) -> bool:
+            # a brand/service item and the company item are different Wikidata items by
+            # nature, so only registry identifiers count here
+            ia = {k: v for k, v in a.identifiers().items() if k != "wikidata"}
+            ib = {k: v for k, v in b.identifiers().items() if k != "wikidata"}
+            return any(k in ib and ib[k] != v for k, v in ia.items())
+
+        for i, a in enumerate(cands):
+            for b in cands[i + 1:]:
+                if conflict(a.org, b.org) or not names.any_names_match(a.org.all_names(), b.org.all_names()):
+                    return None
+        best = max(cands, key=lambda c: (len(c.org.identifiers()), names.has_legal_suffix(c.org.name)))
+        for c in cands:
+            if c is not best:
+                best.absorb(c)
+        return best
 
     # -- several companies of one group list the same website ----------------------
     def _parent_links(self, pool: list[Candidate]) -> dict[int, dict[int, str]]:

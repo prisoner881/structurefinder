@@ -90,3 +90,21 @@ def test_stacked_rows_and_federal_charter():
     assert entries["ADP Benefit Services KY, Inc."].jurisdiction == "US-KY"
     assert entries["ADP Brasil Ltda"].jurisdiction == "BR"
     assert entries["ADP Trust Company, N.A."].jurisdiction == "US"
+
+
+def test_absolutely_positioned_pdf_layout():
+    from structurefinder.sources.exhibit21 import parse_exhibit
+    sp = '<div style="display:inline-block;width:4.8px;white-space:pre"> </div>'
+    def cell(left, top, text):
+        return f'<div style="position:absolute;left:{left}px;top:{top}px;">{text}</div>'
+    page = "<html><body><div>" + "".join([
+        cell(300, 80, f"Subsidiaries{sp}of Cal-Maine{sp}Foods, Inc."),
+        cell(138, 156, "Name of Subsidiary"), cell(389, 156, "Organization"),
+        cell(70, 202, f"American{sp}Egg Products,{sp}LLC"), cell(405, 202, "Georgia"), cell(626, 202, "100%"),
+        cell(70, 224, f"Crepini{sp}Foods, LLC"), cell(405, 224, "Delaware"), cell(626, 224, "51%"),
+        cell(70, 246, f"Echo Lake{sp}Foods, LLC"), cell(405, 246, "Delaware"), cell(626, 246, "100%"),
+    ]) + "</div></body></html>"
+    got = {(e.name, e.jurisdiction, e.percent) for e in parse_exhibit(page, ["CAL-MAINE FOODS INC"])}
+    assert ("American Egg Products, LLC", "US-GA", 100.0) in got
+    assert ("Crepini Foods, LLC", "US-DE", 51.0) in got
+    assert not any(n.startswith("Foods") or n == "Products, LLC" for n, _, _ in got)
