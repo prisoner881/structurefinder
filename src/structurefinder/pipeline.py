@@ -15,6 +15,7 @@ from .collect import Collector
 from .config import Config
 from .context import Context
 from .domainfind import DomainFinder
+from .group import Group, GroupBuilder
 from .matching import IdentifierAssigner
 from .models import PARENT, SUBSIDIARY, BrandDomain, Relationship
 from .related import RelatedInput, load_inputs
@@ -36,6 +37,7 @@ class Result:
     related: RelatedInput | None = None
     domainfinder_min_score: int | None = None
     attributions: list[Attribution] = field(default_factory=list)
+    group: Group | None = None
     parent_status: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     sources: dict = field(default_factory=dict)
@@ -106,18 +108,34 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
             result.parents = aggregate(claims, PARENT, svc.permid)
             result.subsidiaries = aggregate(claims, SUBSIDIARY, svc.permid)
             result.parent_status = parent_status(result.parents, parent_info)
+            if config.group:
+                try:
+                    result.group = GroupBuilder(svc, entity).build(result.parents, result.subsidiaries)
+                except Exception as exc:  # the group context is extra; never sink the run
+                    log.exception("group context failed")
+                    ctx.warn(f"Group context could not be built: {exc}")
+            group_members = [m for m in result.group.members if m.accepted] if result.group else []
+            if result.group:
+                log.info("group: top %s, %d further group members", result.group.top.org.name, len(group_members))
             log.info("finding domains for %d accepted relationships",
                      len(result.accepted_parents) + len(result.accepted_subsidiaries))
             verifier = DomainVerifier(svc, entity)
+            if result.group:
+                verifier.add_group_names(result.group.top.org.all_names())
+                verifier.add_group_domains(result.group.top.domains)
             if analyzer:
                 verifier.add_group_domains(analyzer.entity_domains())
             accepted = result.accepted_parents + result.accepted_subsidiaries
-            DomainFinder(svc, entity, verifier).run(accepted)
+            finder = DomainFinder(svc, entity, verifier)
+            finder.run(accepted)
+            if group_members:
+                finder.run(group_members, max_lookups=config.max_group_domain_lookups, skip_branches=True)
             if analyzer:
-                result.attributions = analyzer.attribute(result.parents, result.subsidiaries)
+                result.attributions = analyzer.attribute(result.parents, result.subsidiaries, group_members)
             if config.brand_domains:
                 log.info("looking for brand/product domains")
-                exclude = {f.domain for r in accepted for f in r.domains} | set(related.domains)
+                exclude = ({f.domain for r in accepted + group_members for f in r.domains} | set(related.domains)
+                           | set(result.group.top.domains if result.group else []))
                 rejected = [r for r in result.subsidiaries if not r.accepted]
                 result.brand_domains, result.brand_domains_unconfirmed = BrandDomainFinder(
                     svc, entity, verifier, exclude).run(rejected, collector.brand_hints)

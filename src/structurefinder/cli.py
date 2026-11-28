@@ -52,6 +52,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="maximum GLEIF lookups giving name-only organisations an LEI (default: 60)")
     p.add_argument("--no-irs990", action="store_true",
                    help="skip IRS Form 990 Schedule R (US non-profits; downloads the yearly IRS index, ~90 MB, cached a week)")
+    p.add_argument("--no-group", action="store_true",
+                   help="do not climb to the top of the entity's group to collect group members")
+    p.add_argument("--max-group-depth", type=int, default=None,
+                   help="at most this many parent levels are climbed (default 3)")
     p.add_argument("--no-fcc", action="store_true", help="skip FCC ULS ownership disclosures")
     p.add_argument("--no-brokercheck", action="store_true",
                    help="skip FINRA BrokerCheck (its terms allow investor-protection, academic, compliance and "
@@ -128,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
     config.related_inline = list(args.related_domain)
     if args.nic_dir:
         config.nic_dir = Path(args.nic_dir)
+    if args.no_group:
+        config.group = False
+    if args.max_group_depth is not None:
+        config.max_group_depth = args.max_group_depth
     if args.no_fcc:
         config.fcc = False
     if args.no_brokercheck:

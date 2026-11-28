@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 ENTITY = "entity"
 SUBSIDIARY_T = "subsidiary"
 PARENT_T = "parent"
+GROUP_T = "group"
 UNCONFIRMED_ORG = "unconfirmed-organisation"
 UNDETERMINED = "undetermined"
 
@@ -25,7 +26,7 @@ UNDETERMINED = "undetermined"
 @dataclass
 class Attribution:
     domain: str
-    attributed_to: str            # entity | subsidiary | parent | unconfirmed-organisation | undetermined
+    attributed_to: str            # entity | subsidiary | parent | group | unconfirmed-organisation | undetermined
     organisation: str | None
     basis: str
     related: RelatedDomain
@@ -183,7 +184,8 @@ class RelatedAnalyzer:
         return out
 
     # -- attribution --------------------------------------------------------------------
-    def attribute(self, parents: list[Relationship], subsidiaries: list[Relationship]) -> list[Attribution]:
+    def attribute(self, parents: list[Relationship], subsidiaries: list[Relationship],
+                  group: list[Relationship] | None = None) -> list[Attribution]:
         """Decide which legal entity operates each related domain.  May attach a
         domain to an accepted subsidiary (ownership is already verified).
 
@@ -192,7 +194,9 @@ class RelatedAnalyzer:
         Corporation, not to Broadcom Inc. whose Wikidata label is "Broadcom");
         then predecessors; then, for domains with no usable organisation name,
         where the website redirects to, and finally the domain name itself."""
-        accepted = [r for r in parents + subsidiaries if r.accepted]
+        group = [r for r in (group or []) if r.accepted]
+        group_ids = {id(r) for r in group}
+        accepted = [r for r in parents + subsidiaries if r.accepted] + group
         by_domain = {f.domain: r for r in accepted for f in r.domains}
         entity_canon = {names.canonical(n) for n in self.entity_names}
         out: list[Attribution] = []
@@ -211,6 +215,8 @@ class RelatedAnalyzer:
             return unique([r for r in accepted if any(names.core(n) == core_name for n in r.org.all_names())])
 
         def rel_kind(r: Relationship) -> str:
+            if id(r) in group_ids:
+                return GROUP_T
             return PARENT_T if r.relation == PARENT else SUBSIDIARY_T
 
         def to_rel(d: str, rd: RelatedDomain, r: Relationship, basis: str) -> None:
@@ -273,7 +279,8 @@ class RelatedAnalyzer:
             if label_matches(self.entity_names):
                 to_entity(d, rd, "domain name matches the entity's name")
                 continue
-            subs = [r for r in accepted if r.relation == SUBSIDIARY and label_matches(r.org.all_names())]
+            subs = [r for r in accepted if r.relation == SUBSIDIARY and id(r) not in group_ids
+                    and label_matches(r.org.all_names())]
             if len({id(r) for r in subs}) == 1:
                 to_rel(d, rd, subs[0], "domain name matches the subsidiary's name")
             elif subs:

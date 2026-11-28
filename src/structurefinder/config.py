@@ -34,6 +34,9 @@ class Config:
     max_domain_lookups: int = 250
     brand_domains: bool = True
     irs990: bool = True  # IRS Form 990 Schedule R for US non-profits
+    group: bool = True   # climb to the top of the entity's group (same business only)
+    max_group_depth: int = 3
+    max_group_domain_lookups: int = 100  # domain guesses for group members
     fcc: bool = True     # FCC ULS ownership disclosures (weekly bulk file)
     brokercheck: bool = True  # FINRA BrokerCheck owners of broker-dealers
     ferc1_db: Path | None = None  # PUDL ferc1_xbrl.sqlite (FERC Form 1)

@@ -130,6 +130,8 @@ Only domainfinder's **owned** domains with a score of at least 70 are used (`--d
 | `--permid-key KEY` | Open PermID token; only used to corroborate fuzzy name matches (env `STRUCTUREFINDER_PERMID_KEY`) |
 | `--max-identifier-lookups N` | GLEIF lookups giving name-only organisations an LEI (default 60) |
 | `--no-irs990` | Skip IRS Form 990 Schedule R (US non-profits). The first non-profit run downloads the IRS yearly index (~60–90 MB), cached for a week |
+| `--no-group` | Don't climb to the top of the entity's group (same business only) to collect group members |
+| `--max-group-depth N` | Climb at most N parent levels (default 3) |
 | `--no-fcc` | Skip FCC ULS ownership disclosures (weekly ~7 MB bulk file) |
 | `--no-brokercheck` | Skip FINRA BrokerCheck. FINRA allows BrokerCheck only for investor protection, academic, compliance and regulatory use: disable it if your use is not one of these |
 | `--ferc1-db FILE` | PUDL `ferc1_xbrl.sqlite` (FERC Form 1) for US electric utilities (env `STRUCTUREFINDER_FERC1_DB`) |

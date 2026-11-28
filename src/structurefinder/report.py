@@ -37,6 +37,12 @@ def to_dict(result: Result, show_unconfirmed: bool = False) -> dict:
             "unconfirmed_claims_rejected": sum(1 for r in result.parents + result.subsidiaries if not r.accepted),
             "unconfirmed_brand_domains": len(result.brand_domains_unconfirmed),
         }
+        if result.group:
+            out["group"] = result.group.to_dict()
+            members = [m for m in result.group.members if m.accepted]
+            out["summary"]["group_top"] = result.group.top.org.name
+            out["summary"]["group_members"] = len(members)
+            out["summary"]["group_members_with_domain"] = sum(1 for m in members if m.domains)
         if result.related is not None:
             counts: dict[str, int] = {}
             for a in result.attributions:
@@ -117,6 +123,17 @@ def to_text(result: Result, show_unconfirmed: bool = False) -> str:
         for s in subs:
             _rel_text(w, s)
         w("")
+        if result.group:
+            g = result.group
+            members = [m for m in g.members if m.accepted]
+            w(f"2b. Group: the entity belongs to the {g.top.org.name} group  ({len(members)} further group members)")
+            for s in g.path:
+                w(f"   climbed to {s.name}: {s.basis}")
+            w("   Group members are subsidiaries of the group top; the sources do not say whether each one")
+            w("   sits under the analysed entity or beside it.")
+            for m in members:
+                _rel_text(w, m)
+            w("")
         brands = result.brand_domains
         w(f"3. Brand/product domains operated by the entity itself: {len(brands)}")
         for b in brands:
@@ -151,7 +168,7 @@ def _related_text(w, result: Result) -> None:
     w("")
     w(f"4. Related domains supplied: {len(result.related.domains)}")
     labels = [("entity", "operated by the entity itself"), ("subsidiary", "operated by a subsidiary"),
-              ("parent", "operated by a parent"),
+              ("parent", "operated by a parent"), ("group", "operated by another member of the group"),
               ("unconfirmed-organisation", "operated by an organisation not confirmed as part of the group"),
               ("undetermined", "operating entity not determined")]
     for key, text in labels:
@@ -181,12 +198,18 @@ def to_csv(result: Result, show_unconfirmed: bool = False) -> str:
     writer = csv.DictWriter(buf, fieldnames=CSV_FIELDS)
     writer.writeheader()
     rels = result.accepted_parents + result.accepted_subsidiaries
+    group_ids = set()
+    if result.group:
+        members = [m for m in result.group.members if m.accepted]
+        group_ids = {id(m) for m in members}
+        rels += members
     if show_unconfirmed:
         rels += [r for r in result.parents + result.subsidiaries if not r.accepted]
     for r in rels:
         ids = r.org.identifiers()
+        relation = "group_member" if id(r) in group_ids else r.relation
         writer.writerow({
-            "relation": r.relation if r.accepted else f"unconfirmed-{r.relation}",
+            "relation": relation if r.accepted else f"unconfirmed-{r.relation}",
             "name": r.org.name,
             "jurisdiction": r.org.jurisdiction or "",
             "relationship": "/".join(r.levels),

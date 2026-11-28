@@ -19,6 +19,7 @@ If no domain is found the relationship is still reported, with the notice
 from __future__ import annotations
 
 import logging
+import re
 from concurrent.futures import ThreadPoolExecutor
 
 from . import domains as dom
@@ -29,6 +30,7 @@ from .services import Services
 from .verify import MEDIUM, STRONG, DomainVerifier
 
 log = logging.getLogger(__name__)
+BRANCH = re.compile(r"\b(branch|branch office|succursale|sucursal|zweigniederlassung|niederlassung|分公司)\b", re.I)
 
 
 def guess_candidates(org: OrgRef) -> list[str]:
@@ -115,7 +117,7 @@ class DomainFinder:
                 r.domains.append(DomainFinding(domain=cand, method="guessed-and-verified", signals=signals))
                 return
 
-    def run(self, rels: list[Relationship]) -> None:
+    def run(self, rels: list[Relationship], max_lookups: int | None = None, skip_branches: bool = False) -> None:
         rels = [r for r in rels if r.accepted]
         if not rels:
             return
@@ -130,9 +132,12 @@ class DomainFinder:
             list(pool.map(corroborate, rels))
 
         todo = [r for r in rels if not r.domains]
+        if skip_branches:  # branch offices share their company's domain; guessing one is wasted effort
+            todo = [r for r in todo if not BRANCH.search(r.org.name)]
         cfg = self.ctx.config
-        attempt = todo[: cfg.max_domain_lookups] if cfg.domain_guessing else []
-        skipped = {id(r) for r in (todo[cfg.max_domain_lookups:] if cfg.domain_guessing else [])}
+        cap = cfg.max_domain_lookups if max_lookups is None else max_lookups
+        attempt = todo[:cap] if cfg.domain_guessing else []
+        skipped = {id(r) for r in (todo[cap:] if cfg.domain_guessing else [])}
         if attempt:
             with ThreadPoolExecutor(max_workers=max(1, cfg.workers)) as pool:
                 list(pool.map(self._guess_one, attempt))

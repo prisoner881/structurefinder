@@ -19,6 +19,7 @@
   - `domainfind.py`: subsidiary/parent domains
   - `brands.py`: brand/product domains operated by the entity itself
   - `verify.py`: shared domain-ownership verification signals
+  - `group.py`: group context (climbing to the top of the entity's group, group members)
   - `related.py` / `attribution.py`: user-supplied related domains (domainfinder JSON, lists) and their attribution to legal entities
   - `sources/`: adapters (GLEIF, SEC + Exhibit 21 parser, Wikidata, Companies House, FDIC, Fed NIC, CMS, IRS Form 990, SAM.gov, Brreg + Norwegian shareholder register, Danish CVR, FCC ULS ownership, FERC Form 1 (PUDL), FINRA BrokerCheck, PermID, website, Entra, RDAP)
   - `names.py` / `jurisdictions.py` / `domains.py`: matching helpers

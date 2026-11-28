@@ -190,9 +190,25 @@ Matching order: an exact name match (legal form included) with the entity or an 
 
 **Domains as subsidiary leads.** Domains operated by an organisation X (an organisation name, not a private individual's) that isn't the entity, its known parent or a predecessor create one **tier-B** claim (listing all of X's domains) (`domain_ownership` family) that X is a subsidiary. Under the acceptance rules this needs a second independent source, e.g. Wikidata or a GLEIF entity-supplied relationship, before X is reported. X is also looked up in GLEIF (exact legal name, unique): if its direct or ultimate parent is the analysed entity, that is a tier-A relationship.
 
-Domains registered to a sister company (same parent) will normally stay unconfirmed, because nothing else ties the sister to the entity.
+Domains registered to a sister company (same parent) stay unconfirmed, unless the sister is a confirmed member of the entity's group (section 7a). Then they are attributed `group`.
 
 **Reference points.** Related domains operated by the entity are added to domain verification (redirects to them, their Entra tenants).
+
+## 7a. Group context (climbing to the top of the group)
+
+The analysed entity is often not the top of its own group. For example, dell.com resolves to Dell Inc., an operating company of Dell Technologies Inc., and the group's subsidiaries are listed under the holding company. structurefinder therefore climbs from the entity to the top of its group, **without changing which entity is analysed**, and collects the top's subsidiaries as **group members**.
+
+**When it climbs.** A parent is climbed to only if all three hold:
+
+1. **Strong link.** The parent relationship is accepted with a tier-A source, or accepted with GLEIF evidence that it is the *ultimate* parent.
+2. **Same business.** The parent shares the entity's distinctive name, or its website domain. Sharing the name means one brand core (name without legal form and trailing generic words such as holdings, group, technologies) is a word-prefix of the other: Dell / Dell Technologies, Jamf / Jamf Holding, Consolidated Edison Company of New York / Consolidated Edison. A single common leading word (American, National, United, First, Southern…) is not enough.
+3. **Not a financial owner.** The parent is not a government, a fund or another financial investor (sovereign, pension, private-equity, "capital partners", "… Fund"). Their other holdings are not the entity's business.
+
+Ultimate parents are preferred over direct ones. Climbing repeats from the parent reached, up to `--max-group-depth` levels (default 3). Google LLC is not climbed to Alphabet (different name and website), GEICO not to Berkshire Hathaway, and a company owned by a private-equity fund not to the fund.
+
+**Group members.** The accepted subsidiaries of each company climbed to, under the normal acceptance rules, minus the entity itself, the companies on the climbing path and the entity's own subsidiaries and parents. They are reported in a separate `group` section, **never** as the entity's subsidiaries: most sources (Exhibit 21, GLEIF) do not say which of them sit under the entity and which beside it.
+
+**Uses.** Group members get domains like subsidiaries do, with their own lookup budget of 100 domain guesses (none for branch offices). The top's names and domains become verification reference points (a domain registered to, or redirecting to, the group top is the group's). Related domains operated by a group member are attributed `group`. An unconfirmed subsidiary claim that turns out to be a confirmed group member is annotated as such. `--no-group` turns all of this off.
 
 ## 8. Known failure modes
 

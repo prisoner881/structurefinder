@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-11-28
+
+### Added
+- **Group context.** structurefinder climbs from the analysed entity to the top of its group and reports the top's subsidiaries as **group members**, in a separate `group` section; the entity selection is unchanged (METHODOLOGY section 7a).
+  - It climbs only along a strong link (tier A, or GLEIF ultimate parent) to a parent of the same business (shared distinctive name or website domain), never to a government, fund or financial investor, and at most 3 levels (`--max-group-depth`).
+  - Group members get domains (separate budget of 100 lookups, no guessing for branch offices). The group top's names and domains count as the group's for domain verification.
+  - Related domains operated by a group member are attributed `group`. Unconfirmed subsidiary claims that are confirmed group members are annotated.
+  - `--no-group` turns it off.
+  - Dell: dell.com still resolves to Dell Inc. (0 own subsidiaries), and now also reports the Dell Technologies group with 244 members.
+
 ## [0.10.3] - 2026-11-28
 
 ### Fixed

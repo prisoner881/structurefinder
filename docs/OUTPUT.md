@@ -64,6 +64,22 @@
 }
 ```
 
+### Group section
+
+Present when the entity was climbed to the top of its group (METHODOLOGY section 7a):
+
+```jsonc
+"group": {
+  "top": { /* entity object of the group top */ },
+  "path": [{"name": "Dell Technologies Inc.", "identifiers": {...},
+            "basis": "ultimate parent of Dell Inc. (medium confidence; shares the name 'dell')"}],
+  "members": [ /* relationship objects: accepted subsidiaries of the group top that are not
+                  the entity's own subsidiaries */ ]
+}
+```
+
+`summary` then also carries `group_top`, `group_members` and `group_members_with_domain`. Related domains can be attributed to `group` (operated by a group member).
+
 ### Relationship object
 
 ```jsonc
@@ -117,11 +133,11 @@ Domain `method` values:
 
 ## Text
 
-A human-readable summary: the entity, then "1. Is it a subsidiary?", "2. Is it a parent?" (each relationship with its domain or the notice, and evidence tiers), "3. Brand/product domains" (each domain with its brands, confidence and verification) and, when related domains were supplied, "4. Related domains" (grouped by attribution), followed by warnings and source status.
+A human-readable summary: the entity, then "1. Is it a subsidiary?", "2. Is it a parent?" (each relationship with its domain or the notice, and evidence tiers), "2b. Group" (the group top, how it was reached, and the group members), "3. Brand/product domains" (each domain with its brands, confidence and verification) and, when related domains were supplied, "4. Related domains" (grouped by attribution), followed by warnings and source status.
 
 ## CSV
 
-One row per accepted parent/subsidiary (`relation` = `parent` / `subsidiary`), then one per related domain (`relation` = `related-domain:<attribution>`, `name` = operating organisation, `domain_notice` = basis), then one per confirmed brand domain (`relation` = `brand-domain`; `name` lists the brands). With `--show-unconfirmed`, `unconfirmed-*` rows are added. Columns:
+One row per accepted parent/subsidiary (`relation` = `parent` / `subsidiary`) and group member (`relation` = `group_member`), then one per related domain (`relation` = `related-domain:<attribution>`, `name` = operating organisation, `domain_notice` = basis), then one per confirmed brand domain (`relation` = `brand-domain`; `name` lists the brands). With `--show-unconfirmed`, `unconfirmed-*` rows are added. Columns:
 
 `relation, name, jurisdiction, relationship, confidence, domain, all_domains, domain_status, domain_notice, lei, cik, wikidata, uk_company_number, rssd, fdic_cert, ein, no_orgnr, dk_cvr, evidence_sources, evidence_urls`
 
