@@ -71,7 +71,7 @@ Claims from all sources are clustered by counterparty. Clustering uses shared id
 - **accepted, confidence `medium`**: a **current self-reported GLEIF relationship** (corroboration `ENTITY_SUPPLIED_ONLY`, active, published, not lapsed, updated within the last 18 months), even on its own; *or* at least two **independent source families** at tier B or better. The families are `gleif`, `sec`, `wikidata`, `companies_house`, `fdic`, `fed_nic`, `cms`, `irs990`, `sam`, `no_register`, `dk_cvr`, `fcc`, `ferc`, `brokercheck`, `website` and `domain_ownership`, and two claims from the same family count once;
 - **rejected** otherwise. Rejected claims are visible only with `--show-unconfirmed`, together with the reason.
 
-A claim that refers to the entity itself is ignored.
+A claim that refers to the entity itself is ignored. An organisation accepted as the entity's parent is never also reported as its subsidiary. That claim is rejected: it arises from combined annual reports, whose subsidiary list starts with the holding company (United Airlines, Inc. files one 10-K with United Airlines Holdings, Inc.).
 
 ### Identifiers first, fuzzy matching only with corroboration
 

@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 
 from . import domains as dom
 from . import names
-from .aggregate import aggregate, same_counterparty
+from .aggregate import aggregate, drop_contradictions, same_counterparty
 from .collect import Collector
 from .matching import IdentifierAssigner
 from .models import PARENT, SUBSIDIARY, TIER_A, ULTIMATE, Entity, OrgRef, Relationship
@@ -171,8 +171,11 @@ class GroupBuilder:
                                    f"{current.org.name} ({rel.confidence} confidence; {basis})"))
             claims, _info = Collector(self.svc, top, None).run()
             IdentifierAssigner(self.svc, self.ctx.config.max_identifier_lookups).assign(claims)
-            levels.append(aggregate(claims, SUBSIDIARY, self.svc.permid))
-            current, current_parents = top, aggregate(claims, PARENT, self.svc.permid)
+            top_subs = aggregate(claims, SUBSIDIARY, self.svc.permid)
+            top_parents = aggregate(claims, PARENT, self.svc.permid)
+            drop_contradictions(top_parents, top_subs)
+            levels.append(top_subs)
+            current, current_parents = top, top_parents
         if not top:
             return None
         own = [r for r in parents + subsidiaries if r.accepted]

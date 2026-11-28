@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from . import __version__
 from . import domains as dom
-from .aggregate import aggregate, parent_status
+from .aggregate import aggregate, drop_contradictions, parent_status
 from .attribution import Attribution, RelatedAnalyzer
 from .brands import BrandDomainFinder
 from .collect import Collector
@@ -107,6 +107,8 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
                 log.info("assigned LEIs to %d name-only organisations", n)
             result.parents = aggregate(claims, PARENT, svc.permid)
             result.subsidiaries = aggregate(claims, SUBSIDIARY, svc.permid)
+            if drop_contradictions(result.parents, result.subsidiaries):
+                log.info("rejected subsidiary claims that are also accepted parents")
             result.parent_status = parent_status(result.parents, parent_info)
             if config.group:
                 try:

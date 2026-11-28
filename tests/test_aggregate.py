@@ -84,3 +84,18 @@ def test_current_self_reported_gleif_alone_is_medium():
     assert r.accepted and r.confidence == "medium"
     stale = claim("Old Sub LLC", "gleif", TIER_B)
     assert not aggregate([stale], SUBSIDIARY)[0].accepted
+
+
+def test_parent_is_never_also_a_subsidiary():
+    from structurefinder.aggregate import drop_contradictions
+    from structurefinder.models import Relationship
+    ev = Evidence(source="sec", method="sec:exhibit21", tier="A", statement="s")
+    parent = Relationship(relation="parent", org=OrgRef(name="United Airlines Holdings, Inc.", lei="L1"),
+                          levels=["direct"], confidence="high", evidence=[ev], accepted=True)
+    subs = [Relationship(relation="subsidiary", org=OrgRef(name="UNITED AIRLINES HOLDINGS, INC."), levels=["direct"],
+                         confidence="high", evidence=[ev], accepted=True),
+            Relationship(relation="subsidiary", org=OrgRef(name="Mileage Plus Holdings, LLC"), levels=["direct"],
+                         confidence="high", evidence=[ev], accepted=True)]
+    assert drop_contradictions([parent], subs) == 1
+    assert [s.accepted for s in subs] == [False, True]
+    assert "also an accepted parent" in subs[0].reason

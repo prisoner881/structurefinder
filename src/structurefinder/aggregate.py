@@ -149,6 +149,23 @@ def aggregate(claims: list[Claim], relation: str, permid=None) -> list[Relations
     return rels
 
 
+def drop_contradictions(parents: list[Relationship], subsidiaries: list[Relationship]) -> int:
+    """An organisation accepted as the entity's parent cannot also be its subsidiary.
+
+    This happens with combined annual reports: United Airlines, Inc. files one 10-K
+    with its holding company, whose Exhibit 21 starts with "United Airlines Holdings,
+    Inc." itself.  Such subsidiary claims are rejected."""
+    accepted_parents = [p for p in parents if p.accepted]
+    n = 0
+    for s in subsidiaries:
+        if s.accepted and any(same_counterparty(s.org, p.org) for p in accepted_parents):
+            s.accepted, s.confidence = False, None
+            s.reason = ("also an accepted parent of the entity (e.g. the holding company heading a combined "
+                        "annual report's subsidiary list), so not reported as a subsidiary")
+            n += 1
+    return n
+
+
 def parent_status(parents: list[Relationship], parent_info: dict) -> dict:
     accepted = [p for p in parents if p.accepted]
     if accepted:

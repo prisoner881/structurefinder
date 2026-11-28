@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.11.1] - 2026-11-28
+
+### Fixed
+- **A parent reported as a subsidiary.** United Airlines, Inc. files a combined 10-K with United Airlines Holdings, Inc., whose Exhibit 21 starts with the holding company itself, so the holding company was reported as a high-confidence *subsidiary* of United Airlines, Inc. An organisation accepted as the entity's parent is now never also accepted as its subsidiary.
+
 ## [0.11.0] - 2026-11-28
 
 ### Added
