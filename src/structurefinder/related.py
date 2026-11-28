@@ -40,6 +40,8 @@ log = logging.getLogger(__name__)
 _NOT_OPERATORS = re.compile(
     r"\b(?:markmonitor|csc corporate domains|corporation service company|safenames|com laude|"
     r"brandsight|clarivate|domain(?:s)? by proxy|whoisguard|contact privacy|perfect privacy|"
+    r"dnstination|domain(?:s)? under protection|domain protection services|privacy ?guardian|"
+    r"whois privacy|proxy protection|super privacy|identity shield|registration private|"
     r"privacy service|redacted|withheld|data protected|identity protection|registrar|"
     r"cloudflare|akamai|fastly|amazon(?:\.com)?(?: web services)?|google (?:llc|trust services)|"
     r"microsoft corporation|digicert|sectigo|let'?s encrypt|globalsign|entrust|godaddy|"
@@ -62,6 +64,17 @@ def is_operator_name(name: str | None, entity_names: list[str] | None = None) ->
     return names.is_distinctive(core) or (names.has_legal_suffix(name) and len(core.replace(" ", "")) >= 2)
 
 
+def trim_org_name(name: str) -> str:
+    """Drop a trailing description after a complete legal name
+    ("ADP Brasil LTDA - Sede ADP Labs" -> "ADP Brasil LTDA")."""
+    name = " ".join(name.split())
+    for sep in (" - ", " | ", " / ", " (", ", c/o "):
+        head = name.split(sep, 1)[0].strip(" ,")
+        if head != name and names.has_legal_suffix(head) and names.is_distinctive(names.core(head)):
+            return head
+    return name
+
+
 @dataclass
 class RelatedDomain:
     domain: str
@@ -76,9 +89,9 @@ class RelatedDomain:
         The registrant comes first; a certificate's organisation is used only
         when the registration names none (certificates may be a vendor's)."""
         if is_operator_name(self.registrant_org, entity_names):
-            return self.registrant_org.strip(), "registrant"
+            return trim_org_name(self.registrant_org), "registrant"
         if is_operator_name(self.cert_org, entity_names):
-            return self.cert_org.strip(), "certificate"
+            return trim_org_name(self.cert_org), "certificate"
         return None
 
     def merge(self, other: "RelatedDomain") -> None:

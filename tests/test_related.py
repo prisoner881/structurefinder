@@ -233,3 +233,29 @@ def test_broadcom_style_attribution():
     assert attrs["symantec.com"].attributed_to == "entity" and "redirects" in attrs["symantec.com"].basis
     assert attrs["personal.com"].attributed_to == "undetermined"
     assert attrs["ca.com"].organisation == "CA, Inc."                 # two-letter domain name = subsidiary name
+
+
+def test_unique_matches_legal_form_changes_and_brand_cores():
+    ent = Entity(org=OrgRef("Automatic Data Processing, Inc.", lei="L-ADP"), domains=["adp.com"], anchors=[], sources=[])
+    ri = RelatedInput()
+    ri.add(RelatedDomain("adp.bio"))                                                # label 'adp' -> two subsidiaries
+    ri.add(RelatedDomain("fiserv-tools.com", registrant_org="Fiserv Solutions Inc."))  # Inc. -> LLC
+    ri.add(RelatedDomain("aerohive.com"))                                           # brand core of Aerohive Networks
+    ev = Evidence("sec", "sec:exhibit21", TIER_A, "x")
+    subs = [Relationship(SUBSIDIARY, OrgRef(n), ["unspecified"], "high", [ev], True)
+            for n in ("ADP, Inc.", "ADP Private Limited", "Fiserv Solutions, LLC", "Aerohive Networks, Inc.")]
+    analyzer = RelatedAnalyzer(_FakeSvc(), ent, ri)
+    existing = [Claim(SUBSIDIARY, UNSPECIFIED, OrgRef("Fiserv Solutions, LLC"), ev)]
+    assert not any(c.org.name == "Fiserv Solutions Inc." for c in analyzer.claims(existing))
+    attrs = {a.domain: a for a in analyzer.attribute([], subs)}
+    assert attrs["adp.bio"].attributed_to == "entity" and "several group companies" in attrs["adp.bio"].basis
+    assert attrs["fiserv-tools.com"].organisation == "Fiserv Solutions, LLC"
+    assert "legal form" in attrs["fiserv-tools.com"].basis
+    assert attrs["aerohive.com"].organisation == "Aerohive Networks, Inc."
+
+
+def test_trim_org_name():
+    from structurefinder.related import trim_org_name
+    assert trim_org_name("ADP Brasil LTDA - Sede ADP Labs") == "ADP Brasil LTDA"
+    assert trim_org_name("Acme Widgets, Inc. (Legal Department)") == "Acme Widgets, Inc."
+    assert trim_org_name("Smith - Jones Partners") == "Smith - Jones Partners"   # no legal name before the dash

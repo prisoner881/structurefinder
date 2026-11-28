@@ -47,8 +47,7 @@ WD_PROP_TEXT = {"P1716": "brand of the entity (P1716)", "P1830": "owned by the e
                 "P156": "predecessor of the entity (P156)", "P7888": "merged into the entity (P7888)"}
 
 # trailing words dropped for an extra, shorter candidate ("SunTrust Bank" -> suntrust.com)
-_GENERIC_TAIL = {"bank", "banks", "bancorp", "bancorporation", "bancshares", "bankshares", "financial",
-                 "holdings", "holding", "group", "fsb", "ssb", "na"}
+_GENERIC_TAIL = names.GENERIC_TAIL
 
 
 @dataclass

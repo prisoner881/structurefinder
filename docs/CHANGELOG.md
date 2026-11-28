@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.5] - 2026-11-28
+
+Tuning from a 10-organisation batch (ADP, DocuSign, Jamf, Robert Morris University, Global Payments, Fiserv, Dell, Informa D&B, Extreme Networks, Truist), each run through domainfinder and then structurefinder.
+
+### Fixed
+- **Exhibit 21 rows that stack several entries** (each cell holding one line per company, e.g. ADP's "ADP Benefit Services KY, Inc. / ADP Brasil Ltda") are split into one entry per line. Jurisdictions given as a federal charter or regulator ("Office of the Comptroller of the Currency", "Federal") map to `US`.
+- **Domain-name matches must be unique.** A related domain whose name matches several subsidiaries (adp.bio → "ADP, Inc." and "ADP Private Limited") is attributed to the entity as a group domain, instead of to the first match.
+- **Changes of legal form.** A registrant whose distinctive core name equals exactly one accepted subsidiary's, but with another legal form ("Fiserv Solutions Inc." vs "Fiserv Solutions, LLC"), is attributed to that subsidiary, and no separate subsidiary claim is made for it. For Fiserv, domains on unconfirmed organisations fell from 39 to 5.
+- **Brand cores.** Trailing generic words (networks, systems, software, technologies, solutions, communications, labs, services, international, plus the existing bank/financial/holdings words) are dropped:
+  - for subsidiary domain guesses ("Aerohive Networks, Inc." → aerohive.com);
+  - for brand candidates;
+  - for domain-name attribution (enterasys.com → Enterasys Networks, Inc.).
+
+  For Extreme Networks, subsidiaries with a domain went from 0 to 4.
+- More privacy/registrar names are ignored as operators (DNStination, Domain Under Protection, …).
+- Registrant names with a trailing description ("ADP Brasil LTDA - Sede ADP Labs") are trimmed to the legal name.
+- Wikidata aliases that are legal names sharing the entity's first core word ("BB&T Corporation" for Truist) are added as entity names.
+
 ## [0.4.4] - 2026-11-28
 
 Found by running domainfinder's output for broadcom.com (555 owned domains) through structurefinder. Undetermined domains fell from 446 to 137.

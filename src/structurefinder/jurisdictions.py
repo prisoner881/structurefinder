@@ -120,6 +120,10 @@ _LOOKUP["georgia"] = "US-GA"
 _LOOKUP["georgia usa"] = "US-GA"
 _LOOKUP["republic of georgia"] = "GE"
 _LOOKUP["u s a"] = "US"
+# federally chartered institutions name their charter or regulator instead of a state
+for _fed in ("federal", "united states federal", "federal united states", "office of the comptroller of the currency",
+             "comptroller of the currency", "occ", "federally chartered", "national bank", "u s federal"):
+    _LOOKUP[_fed] = "US"
 _LOOKUP["washington d c"] = "US-DC"
 _LOOKUP["washington dc"] = "US-DC"
 _LOOKUP["d c"] = "US-DC"

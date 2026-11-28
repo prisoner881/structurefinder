@@ -72,3 +72,21 @@ def test_parse_line_rejects_noise():
     assert parse_line("Delaware", []) is None
     assert parse_line("Acme", []) is None  # no legal form and no jurisdiction
     assert parse_line("Acme Widgets LLC (1)", []).name == "Acme Widgets LLC"
+
+
+STACKED = """
+<table><tr>
+ <td><div><font>ADP Benefit Services KY, Inc.</font></div><div><font>ADP Brasil Ltda</font></div></td>
+ <td></td>
+ <td><div>Kentucky</div><div>Brazil</div></td>
+</tr>
+<tr><td>ADP Trust Company, N.A.</td><td>Office of the Comptroller of the Currency</td></tr>
+</table>
+"""
+
+
+def test_stacked_rows_and_federal_charter():
+    entries = _by_name(parse_exhibit(STACKED))
+    assert entries["ADP Benefit Services KY, Inc."].jurisdiction == "US-KY"
+    assert entries["ADP Brasil Ltda"].jurisdiction == "BR"
+    assert entries["ADP Trust Company, N.A."].jurisdiction == "US"

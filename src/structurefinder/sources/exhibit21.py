@@ -134,6 +134,43 @@ def _parse_row(cells: list[str], excluded: list[str]) -> Ex21Entry | None:
     return _entry(name, jur_text, pct, excluded)
 
 
+def _cell_lines(td) -> list[str]:
+    """Text lines of a table cell, split at block elements (div, p, br)."""
+    blocks = td.find_all(["div", "p"], recursive=True)
+    if len(blocks) < 2 and not td.find("br"):
+        text = td.get_text(" ", strip=True)
+        return [text] if text else []
+    parts: list[str] = []
+    for node in td.find_all(["div", "p", "br"]):
+        if node.name == "br":
+            node.replace_with("\n")
+        else:
+            node.insert_after("\n")
+    for line in td.get_text("").split("\n"):
+        line = " ".join(line.split())
+        if line:
+            parts.append(line)
+    return parts
+
+
+def _row_variants(tr) -> list[list[str]]:
+    """Cells of a table row; rows whose cells stack several entries line by line
+    (name cell and jurisdiction cell each holding N lines) become N rows."""
+    tds = tr.find_all(["td", "th"])
+    plain = [td.get_text(" ", strip=True) for td in tds]
+    lines = [_cell_lines(td) for td in tds]
+    n = max((len(x) for x in lines), default=0)
+    if n < 2:
+        return [plain]
+    multi = [x for x in lines if len(x) > 1]
+    if not all(len(x) == n for x in multi) or len(multi) < 2:
+        return [plain]
+    rows = []
+    for i in range(n):
+        rows.append([x[i] if len(x) == n else (x[0] if x else "") for x in lines])
+    return rows
+
+
 def parse_exhibit(content: str, filer_names: list[str] | None = None) -> list[Ex21Entry]:
     """Parse an Exhibit 21 document (HTML or plain text) into subsidiary entries.
 
@@ -149,10 +186,10 @@ def parse_exhibit(content: str, filer_names: list[str] | None = None) -> list[Ex
 
     entries: list[Ex21Entry] = []
     for tr in soup.find_all("tr"):
-        cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
-        e = _parse_row(cells, excluded)
-        if e:
-            entries.append(e)
+        for cells in _row_variants(tr):
+            e = _parse_row(cells, excluded)
+            if e:
+                entries.append(e)
     for table in soup.find_all("table"):
         table.decompose()
 

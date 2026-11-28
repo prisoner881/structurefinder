@@ -118,6 +118,12 @@ class RelatedAnalyzer:
                 continue
             if not names.looks_like_organisation(name):
                 continue  # e.g. a private individual's name: not evidence of a subsidiary
+            core_name = names.core(name)
+            if (names.is_distinctive(core_name) and (len(core_name.split()) >= 2 or len(core_name) >= 6)
+                    and len({names.canonical(c.org.name) for c in existing
+                             if c.evidence.tier == TIER_A and c.relation == SUBSIDIARY
+                             and any(names.core(n) == core_name for n in c.org.all_names())}) == 1):
+                continue  # a known subsidiary under an earlier legal form; attributed later
             g = groups.setdefault(names.canonical(name), {"name": name, "basis": basis, "domains": [], "sources": []})
             g["domains"].append(d)
             for s in rd.sources:
@@ -189,6 +195,19 @@ class RelatedAnalyzer:
         entity_canon = {names.canonical(n) for n in self.entity_names}
         out: list[Attribution] = []
 
+        def unique(matches: list[Relationship]) -> Relationship | None:
+            ids = {id(r) for r in matches}
+            return matches[0] if len(ids) == 1 else None
+
+        def renamed(name: str) -> Relationship | None:
+            """An accepted relationship that is evidently the same company after a
+            change of legal form ("Fiserv Solutions Inc." -> "Fiserv Solutions,
+            LLC"): identical, distinctive core name, and the only one with it."""
+            core_name = names.core(name)
+            if not (names.is_distinctive(core_name) and (len(core_name.split()) >= 2 or len(core_name) >= 6)):
+                return None
+            return unique([r for r in accepted if any(names.core(n) == core_name for n in r.org.all_names())])
+
         def rel_kind(r: Relationship) -> str:
             return PARENT_T if r.relation == PARENT else SUBSIDIARY_T
 
@@ -220,9 +239,11 @@ class RelatedAnalyzer:
                     to_entity(d, rd, f"{basis} names the entity ({name})")
                 elif d in by_domain:
                     to_rel(d, rd, by_domain[d], said)
-                elif (core_rel := next((r for r in accepted
-                                        if names.any_names_match([name], r.org.all_names())), None)):
+                elif (core_rel := unique([r for r in accepted if names.any_names_match([name], r.org.all_names())])):
                     to_rel(d, rd, core_rel, said)
+                elif (renamed_rel := renamed(name)):
+                    to_rel(d, rd, renamed_rel, f"{said} (same name, different legal form: presumably a change of "
+                                               "legal form)")
                 elif not names.looks_like_organisation(name):
                     out.append(Attribution(d, UNDETERMINED, None,
                                            f"{basis} '{name}' does not identify an organisation", rd))
@@ -242,13 +263,20 @@ class RelatedAnalyzer:
                 to_rel(d, rd, by_domain[final], f"website redirects to {final}")
                 continue
             label = _label(d)
-            if len(label) >= 2 and any(names.core(n).replace(" ", "") == label for n in self.entity_names):
+
+            def label_matches(org_names: list[str]) -> bool:
+                return len(label) >= 2 and any(label in (names.core(n).replace(" ", ""),
+                                                         names.brand_core(n).replace(" ", "")) for n in org_names)
+
+            if label_matches(self.entity_names):
                 to_entity(d, rd, "domain name matches the entity's name")
                 continue
-            match = next((r for r in accepted if r.relation == SUBSIDIARY and len(label) >= 2
-                          and any(names.core(n).replace(" ", "") == label for n in r.org.all_names())), None)
-            if match:
-                to_rel(d, rd, match, "domain name matches the subsidiary's name")
+            subs = [r for r in accepted if r.relation == SUBSIDIARY and label_matches(r.org.all_names())]
+            if len({id(r) for r in subs}) == 1:
+                to_rel(d, rd, subs[0], "domain name matches the subsidiary's name")
+            elif subs:
+                to_entity(d, rd, "domain name matches several group companies ("
+                          + ", ".join(dict.fromkeys(r.org.name for r in subs[:4])) + "); treated as a group domain")
             else:
                 out.append(Attribution(d, UNDETERMINED, None,
                                        "no operating organisation could be identified (registrant hidden or "

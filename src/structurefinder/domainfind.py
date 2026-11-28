@@ -45,9 +45,13 @@ def guess_candidates(org: OrgRef) -> list[str]:
     cc = jurisdictions.cctld(org.jurisdiction)
     if cc and cc != "com":
         out.append(f"{joined}.{cc}")
+    # the brand behind the name: "Aerohive Networks, Inc." -> aerohive.com
+    brand = names.brand_core(org.name).replace(" ", "")
+    if brand != joined and len(brand) >= 4 and brand.isalnum() and names.is_distinctive(brand):
+        out.append(f"{brand}.com")
     if len(tokens) > 1:
         out.append(f"{'-'.join(tokens)}.com")
-    return out[:3]
+    return out[:4]
 
 
 class DomainFinder:

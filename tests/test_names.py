@@ -45,3 +45,10 @@ def test_text_contains_name_requires_legal_form_and_whole_phrase():
 def test_display_name_prefers_mixed_case():
     assert names.display_name("META PLATFORMS, INC.", "Meta Platforms, Inc.") == "Meta Platforms, Inc."
     assert names.display_name(None, "ACME LTD") == "ACME LTD"
+
+
+def test_brand_core():
+    assert names.brand_core("Aerohive Networks, Inc.") == "aerohive"
+    assert names.brand_core("SunTrust Bank") == "suntrust"
+    assert names.brand_core("Example Bank, National Association") == "example"
+    assert names.brand_core("Networks Inc.") == "networks"  # keeps at least one word

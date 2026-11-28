@@ -100,7 +100,7 @@ The entity is linked to FDIC only by an exact, unique legal-name match (FDIC abb
 Domains are looked up for every **accepted** parent and subsidiary.
 
 1. **Stated website.** The organisation's official website in Wikidata, found directly or by looking up its LEI/CIK in Wikidata. URLs that are profiles on shared platforms (e.g. `facebook.com/acme`) are ignored.
-2. **Guess and verify** (unless `--no-domain-guessing`). From the name without its legal form, up to three domains are tried: `acmewidgets.com`, `acmewidgets.<ccTLD of jurisdiction>` and `acme-widgets.com`. Names longer than three words are skipped. A guess is kept only if at least one strong or medium verification signal holds (see below).
+2. **Guess and verify** (unless `--no-domain-guessing`). From the name without its legal form, up to four domains are tried: `acmewidgets.com`, `acmewidgets.<ccTLD of jurisdiction>`, the brand core without generic trailing words (`Aerohive Networks` → `aerohive.com`) and `acme-widgets.com`. Names longer than three words are skipped. A guess is kept only if at least one strong or medium verification signal holds (see below).
 
    A website that shows only the legal name is not enough, because another company with the same name in another state could own that domain.
 3. If nothing is found, the relationship is still reported with `domain_status: "not_found"` and the notice **"Domain could not be obtained."** Organisations beyond `--max-domain-lookups` get `domain_status: "not_attempted"` and an explanatory notice.
@@ -164,6 +164,13 @@ Domains supplied with `--domainfinder` (only the **owned** section, and only sco
 | subsidiary / parent | the domain belongs to an accepted relationship, its operator matches one, its website redirects to one's domain, or the domain name equals an accepted subsidiary's name (attached to it) |
 | unconfirmed-organisation | the operator is an organisation that no other source confirms as part of the group |
 | undetermined | no operator could be identified, or the registrant is not an organisation (a private individual's name) |
+
+Matching rules:
+
+- Domain-name and legal-form-insensitive matches count only if exactly **one** accepted relationship fits. A domain name matching several group companies is attributed to the entity as a group domain.
+- A registrant whose distinctive core name equals exactly one accepted subsidiary's, but with another legal form, is taken as that subsidiary after a change of legal form ("Fiserv Solutions Inc." → "Fiserv Solutions, LLC").
+- Domain names are also compared with the *brand core*: the name without trailing generic words such as networks, systems, software, technologies, bank or financial (enterasys.com → Enterasys Networks, Inc.).
+- Registrant names with a trailing description after a complete legal name are trimmed.
 
 Matching order: an exact name match (legal form included) with the entity or an accepted relationship comes first; then predecessors; then matches that ignore the legal form. So "Broadcom Corporation" goes to the subsidiary Broadcom Corporation even though Broadcom Inc.'s Wikidata label is "Broadcom". Short names are accepted when they carry a legal form ("CA, Inc."). A name counts as an organisation if it has a legal form or an organisation word (bank, trust, group, technologies, foundation, …).
 

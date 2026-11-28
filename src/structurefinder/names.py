@@ -93,6 +93,24 @@ consulting corporation incorporated limited store stores markets motors airlines
 """.split())
 
 
+# trailing words that can be dropped to get the brand behind a company name
+# ("SunTrust Bank" -> "suntrust", "Aerohive Networks" -> "aerohive")
+GENERIC_TAIL = frozenset("""
+bank banks bancorp bancorporation bancshares bankshares financial holdings holding group fsb ssb na
+networks network systems software technologies technology solutions communications labs services international
+""".split())
+
+
+def brand_core(name: str | None) -> str:
+    """Core name without trailing generic words (keeps at least one word)."""
+    tokens = core(name).split()
+    if tokens[-2:] == ["national", "association"]:
+        tokens = tokens[:-2]
+    while len(tokens) > 1 and tokens[-1] in GENERIC_TAIL:
+        tokens = tokens[:-1]
+    return " ".join(tokens)
+
+
 def looks_like_organisation(name: str | None) -> bool:
     """True if ``name`` carries a legal form or an organisation word (vs. a
     private individual's name such as "Jose Viera Zarate")."""

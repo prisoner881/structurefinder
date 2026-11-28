@@ -446,6 +446,13 @@ class Resolver:
         return [], "unresolved", None
 
     def _to_entity(self, c: Candidate, domain: str | None) -> Entity:
+        if c.org.wikidata:
+            for alias in self.svc.wikidata.organisation_aliases(c.org.wikidata):
+                # only aliases that share the entity's core name ("Dell Computer
+                # Corporation" for Dell Inc.), never unrelated brands
+                if alias not in c.org.all_names() and any(
+                        names.core(alias).split()[:1] == names.core(n).split()[:1] for n in c.org.all_names()):
+                    c.org.other_names.append(alias)
         nbs = c.names_by_source
         c.org.name = names.display_name(nbs.get("sec"), nbs.get("companies_house"), nbs.get("gleif"),
                                         nbs.get("wikidata"), c.org.name)

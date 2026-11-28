@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .. import domains as dom
+from .. import names
 from ..context import Context
 from ..models import OrgRef
 
@@ -355,4 +356,17 @@ SELECT DISTINCT ?other ?how WHERE {{
                     props[q].append(r["how"])
         det = self.details(list(props))
         return [(det[q], how) for q, how in props.items() if q in det]
+
+    def organisation_aliases(self, qid: str) -> list[str]:
+        """English aliases of an item that look like legal names (they carry a
+        legal form), e.g. "Dell Computer Corporation" for Dell Inc.  Used as
+        additional (often former) names of the analysed entity."""
+        rows = self.sparql(f"""
+SELECT ?alias WHERE {{ wd:{qid} skos:altLabel ?alias . FILTER(LANG(?alias) IN ("en", "mul")) }} LIMIT 200""")
+        out = []
+        for r in rows:
+            a = (r.get("alias") or "").strip()
+            if a and names.has_legal_suffix(a) and a not in out:
+                out.append(a)
+        return out
 
