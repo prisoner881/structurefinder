@@ -36,3 +36,33 @@ def test_extract_facts():
     assert ("acme widgets inc", "jsonld-legalName") in legal
     assert ("acme widgets inc", "copyright") in legal
     assert links == ["https://acme.com/legal/imprint"]  # off-site links ignored
+
+
+TRUIST_LIKE = """
+<html><head>
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": ["BankOrCreditUnion", "Corporation"], "name": "Truist",
+ "subOrganization": [
+   {"@type": ["BankOrCreditUnion", "Corporation"], "name": "Truist Bank Headquarters",
+    "@id": "https://www.truist.com/branch/nc/charlotte/28202/214-n-tryon-st-ste-3/#Branch",
+    "address": {"@type": "PostalAddress", "streetAddress": "214 N Tryon St"},
+    "geo": {"@type": "GeoCoordinates", "latitude": 35.2, "longitude": -80.8}},
+   {"@type": "Organization", "name": "Downtown Office", "url": "https://www.truist.com/about"},
+   {"@type": "Corporation", "name": "Truist Securities, Inc.", "legalName": "Truist Securities, Inc."}
+ ]}
+</script></head>
+<body>
+<p>Zelle and the Zelle related marks are wholly owned by Early Warning Services, LLC and are used herein under license.</p>
+<p>Truist Leasing Corp. is a wholly-owned subsidiary of Truist Financial Corporation.</p>
+</body></html>
+"""
+
+
+def test_trademark_notices_and_places_are_ignored():
+    info = SiteInfo(domain="truist.com", final_domain="truist.com", pages=["https://www.truist.com/"])
+    extract(TRUIST_LIKE, "https://www.truist.com/", info)
+    parents = {n for n, _m, _s, _u in info.parent_statements}
+    assert not any(n.startswith("Early Warning") for n in parents)   # trademark notice
+    assert "Truist Financial Corporation" in parents                  # a real statement still counts
+    subs = [n for n, _ in info.sub_organizations]
+    assert subs == ["Truist Securities, Inc."]                        # branch and office dropped

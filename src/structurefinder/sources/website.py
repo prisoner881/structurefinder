@@ -36,6 +36,11 @@ CONTROL_PATTERNS = [
     ("tochtergesellschaft", re.compile(
         r"\b(?:eine?\s+)?(?:hundertprozentige\s+)?Tochter(?:gesellschaft|unternehmen|firma)\s+(?:der|des|von)\s+(?P<p>" + _NAME + ")")),
 ]
+# Ownership phrases in trademark notices describe the marks, not the site
+# operator ("Zelle and the Zelle related marks are wholly owned by Early
+# Warning Services, LLC and are used herein under license").
+_TRADEMARK_CONTEXT = re.compile(r"\b(?:marks?|trademarks?|trade\s+names?|service\s+marks?|logos?|copyrights?|patents?|"
+                                r"under\s+licen[cs]e)\b|[\u00ae\u2122\u2120]", re.I)
 _NEGATION = re.compile(r"\b(?:not|no longer|formerly|previously|nicht|kein)\b[^.]{0,40}$", re.I)
 _UK_CONTEXT = re.compile(r"england|wales|scotland|northern ireland|companies house|united kingdom|registered office", re.I)
 _UK_NUMBER = re.compile(
@@ -82,7 +87,8 @@ def _clean_name(raw: str) -> str:
     while tokens and tokens[-1].lower().strip(",.") in STOP_TRAILING:
         tokens.pop()
     name = " ".join(tokens).strip(" ,;:-")
-    if name.endswith(".") and not names.has_legal_suffix(name):
+    # keep the period of abbreviations ("Inc.", "S.A."), drop a sentence-final one
+    if name.endswith(".") and not (names.has_legal_suffix(name) and len(name.split()[-1]) <= 5):
         name = name[:-1]
     return name
 
@@ -93,9 +99,29 @@ def _as_list(value) -> list:
     return value if isinstance(value, list) else [value]
 
 
+_PLACE_NAME = re.compile(r"\b(?:headquarters|hq|branch|branches|office|offices|location|locations|store|stores|"
+                         r"campus|atm|showroom|warehouse|plant|factory)\b", re.I)
+_PLACE_URL = re.compile(r"/(?:branch|branches|location|locations|store|stores|office|offices|atm|find-us)(?:/|#|$)", re.I)
+
+
+def _is_place(node: dict) -> bool:
+    """True for schema.org nodes describing a physical location (a branch, an
+    office, a store) rather than an organisation - sites often list their
+    branches as "subOrganization"."""
+    if any(k in node for k in ("geo", "openingHours", "openingHoursSpecification", "hasMap")):
+        return True
+    for key in ("@id", "url"):
+        if isinstance(node.get(key), str) and _PLACE_URL.search(node[key]):
+            return True
+    name = node.get("legalName") or node.get("name")
+    return isinstance(name, str) and bool(_PLACE_NAME.search(name)) and not node.get("legalName")
+
+
 def _names_of(value) -> list[str]:
     out = []
     for v in _as_list(value):
+        if isinstance(v, dict) and _is_place(v):
+            continue
         if isinstance(v, str):
             out.append(v)
         elif isinstance(v, dict):
@@ -117,6 +143,21 @@ def _walk_jsonld(node, out: list[dict]) -> None:
         for key in ("@graph", "publisher", "author", "provider", "brand", "creator"):
             if key in node:
                 _walk_jsonld(node[key], out)
+
+
+def _sentence_around(text: str, start: int, end: int) -> str:
+    """The sentence containing text[start:end] (bounded to 300 characters each way)."""
+    lo = max(0, start - 300)
+    before = text[lo:start]
+    cut = max(before.rfind(". "), before.rfind("! "), before.rfind("? "))
+    if cut >= 0:
+        lo += cut + 2
+    hi = min(len(text), end + 300)
+    after = text[end:hi]
+    stop = re.search(r"[.!?](?:\s|$)", after)
+    if stop:
+        hi = end + stop.end()
+    return text[lo:hi]
 
 
 def extract(html: str, url: str, info: SiteInfo) -> tuple[str, list[str]]:
@@ -164,6 +205,8 @@ def extract(html: str, url: str, info: SiteInfo) -> tuple[str, list[str]]:
     for method, pattern in CONTROL_PATTERNS:
         for m in pattern.finditer(text):
             if _NEGATION.search(text[max(0, m.start() - 60): m.start() + 1]):
+                continue
+            if _TRADEMARK_CONTEXT.search(_sentence_around(text, m.start(), m.end())):
                 continue
             name = _clean_name(m.group("p"))
             if name and names.is_distinctive(names.core(name)):

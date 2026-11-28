@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-11-28
+
+### Fixed
+- Website statements: ownership phrases in trademark notices are no longer read as statements about the site's operator. For example, truist.com says "Zelle and the Zelle related marks are wholly owned by Early Warning Services, LLC", which had produced an (unconfirmed) parent claim. Any control phrase in a sentence that mentions marks, trademarks, logos, licences or ®/™ is ignored.
+- Website schema.org data: `subOrganization` / `parentOrganization` entries that describe a physical location rather than an organisation are ignored. Such entries have geo coordinates, opening hours, a branch/location/store URL, or a name like "Headquarters", "Branch" or "Office" with no legal name. truist.com listed "Truist Bank Headquarters" (a branch) as a sub-organisation.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

@@ -50,8 +50,8 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 
 - **Fetched:** the homepage plus up to four legal/about pages on the same domain (imprint/Impressum, legal notice, about, terms, privacy).
 - **Extracted:**
-  - schema.org JSON-LD `Organization` data (`legalName`, `parentOrganization`, `subOrganization`, `sameAs` links to Wikidata);
-  - explicit statements such as "a wholly-owned subsidiary of X", "A X Company" and German "Tochtergesellschaft der X". Statements with negations nearby ("formerly", "no longer") are dropped;
+  - schema.org JSON-LD `Organization` data (`legalName`, `parentOrganization`, `subOrganization`, `sameAs` links to Wikidata). Entries describing physical locations (branches, offices, stores) are ignored;
+  - explicit statements such as "a wholly-owned subsidiary of X", "A X Company" and German "Tochtergesellschaft der X". Statements with negations nearby ("formerly", "no longer") are dropped, as are statements in sentences about trademarks ("… marks are wholly owned by X and used under license");
   - UK company registration numbers (only near words such as "England and Wales" or "Companies House");
   - the copyright holder.
 - **Tier:** B at most.
