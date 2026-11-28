@@ -31,16 +31,19 @@
   "parents": [ <relationship>, ... ],
   "is_parent": true,                 // true if at least one subsidiary was accepted
   "subsidiaries": [ <relationship>, ... ],
+  "brand_domains": [ <brand domain>, ... ],   // domains operated by the entity itself
   "summary": {
     "parents": 0, "subsidiaries": 14,
     "subsidiaries_with_domain": 2, "subsidiaries_without_domain": 12,
-    "unconfirmed_claims_rejected": 29
+    "brand_domains": 17,
+    "unconfirmed_claims_rejected": 36,
+    "unconfirmed_brand_domains": 5
   },
-  "unconfirmed": {"parents": [...], "subsidiaries": [...]},   // only with --show-unconfirmed
+  "unconfirmed": {"parents": [...], "subsidiaries": [...], "brand_domains": [...]},   // only with --show-unconfirmed
 
   "warnings": [],
   "sources": {"gleif": "ok", "sec": "ok", "wikidata": "ok", "website": "ok", "entra": "ok",
-              "companies_house": "skipped: no API key (set COMPANIES_HOUSE_API_KEY)"}
+              "rdap": "ok", "companies_house": "skipped: no API key (set COMPANIES_HOUSE_API_KEY)"}
 }
 ```
 
@@ -79,13 +82,29 @@ Domain `method` values:
 | `stated-website (Wikidata)` | The organisation's official website in Wikidata. `note` says if it is the analysed entity's own domain. |
 | `guessed-and-verified` | Derived from the name and verified. `signals` lists the verification that succeeded. |
 
+### Brand domain object
+
+```jsonc
+{
+  "domain": "facebook.com",
+  "brands": ["Facebook", "Facebook Inc"],
+  "confidence": "high",               // high | medium; unconfirmed entries carry "unconfirmed_because" instead
+  "signals": ["domain registered to Meta Platforms, Inc. (RDAP)"],
+  "origins": [
+    {"source": "wikidata", "detail": "Wikidata: \"Facebook\" (Q355) - owned by the entity (P127)",
+     "url": "https://www.wikidata.org/wiki/Q355"},
+    {"source": "entity-name", "detail": "derived from the entity name \"Facebook Inc\""}
+  ]
+}
+```
+
 ## Text
 
-A human-readable summary: the entity, then "1. Is it a subsidiary?" and "2. Is it a parent?", each relationship with its domain (or the notice) and evidence tiers, followed by warnings and source status.
+A human-readable summary: the entity, then "1. Is it a subsidiary?", "2. Is it a parent?" (each relationship with its domain or the notice, and evidence tiers) and "3. Brand/product domains" (each domain with its brands, confidence and verification), followed by warnings and source status.
 
 ## CSV
 
-One row per accepted parent/subsidiary (plus `unconfirmed-*` rows with `--show-unconfirmed`). Columns:
+One row per accepted parent/subsidiary (`relation` = `parent` / `subsidiary`), then one per confirmed brand domain (`relation` = `brand-domain`; `name` lists the brands). With `--show-unconfirmed`, `unconfirmed-*` rows are added. Columns:
 
 `relation, name, jurisdiction, relationship, confidence, domain, all_domains, domain_status, domain_notice, lei, cik, wikidata, uk_company_number, evidence_sources, evidence_urls`
 

@@ -47,7 +47,8 @@ class WDItem:
     websites: list[str] = field(default_factory=list)
     country: str | None = None
     is_org: bool = False
-    dissolved: bool = False
+    dissolved: bool = False      # organisation dissolved (P576)
+    discontinued: bool = False   # product/service discontinued or retired (P2669 / P730)
 
     def orgref(self) -> OrgRef:
         name = self.official_names[0] if self.official_names else self.label
@@ -76,6 +77,38 @@ def _proportion(value: str | None) -> float | None:
         return float(value) if value is not None else None
     except ValueError:
         return None
+
+
+def p127_controls(prop: str | None, *, sole: bool, listed: bool) -> bool:
+    """Does an "owned by" (P127) statement indicate control?
+
+    P127 also records investors and minority shareholders (Wikidata lists
+    Berkshire Hathaway as an owner of Coca-Cola, for example), so:
+
+    * with a proportion qualifier (P1107): control only if above 50%;
+    * with an "unknown value" proportion: no;
+    * without a proportion: only if the owner is the item's *sole* recorded
+      owner *and* the item is not a stock-exchange-listed company (P414) -
+      listed companies are rarely wholly owned, so a bare P127 on one almost
+      always records a shareholding.
+    """
+    if prop is not None:
+        value = _proportion(prop)
+        return value is not None and value > 0.5
+    return sole and not listed
+
+
+def _controlled_children(rows: list[dict]) -> list[str]:
+    """Child QIDs from rows (?other, ?prop, ?coOwner, ?listed) that the owner controls."""
+    by_child: dict[str, dict] = {}
+    for r in rows:
+        d = by_child.setdefault(r["other"], {"prop": None, "co": False, "listed": False})
+        if r.get("prop") is not None:
+            d["prop"] = r["prop"]
+        d["co"] = d["co"] or bool(r.get("coOwner"))
+        d["listed"] = d["listed"] or r.get("listed") == "true"
+    return [_qid(o) for o, d in by_child.items()
+            if p127_controls(d["prop"], sole=not d["co"], listed=d["listed"])]
 
 
 def _lit(value: str) -> str:
@@ -145,7 +178,7 @@ SELECT ?item ?v WHERE {{ VALUES ?v {{ {" ".join(_lit(v) for v in chunk)} }} ?ite
             values = " ".join(f"wd:{q}" for q in chunk)
             items = {q: WDItem(qid=q) for q in chunk}
             rows = self.sparql(f"""
-SELECT ?item ?itemLabel ?lei ?cik ?ch ?site ?offname ?iso ?dissolved ?isOrg WHERE {{
+SELECT ?item ?itemLabel ?lei ?cik ?ch ?site ?offname ?iso ?dissolved ?discontinued ?isOrg WHERE {{
   VALUES ?item {{ {values} }}
   OPTIONAL {{ ?item wdt:P1278 ?lei }}
   OPTIONAL {{ ?item wdt:P5531 ?cik }}
@@ -155,6 +188,7 @@ SELECT ?item ?itemLabel ?lei ?cik ?ch ?site ?offname ?iso ?dissolved ?isOrg WHER
   OPTIONAL {{ ?item wdt:P1448 ?offname . FILTER(LANG(?offname) IN ("en", "mul", "")) }}
   OPTIONAL {{ ?item wdt:P17 ?c . ?c wdt:P297 ?iso }}
   OPTIONAL {{ ?item wdt:P576 ?dissolved }}
+  OPTIONAL {{ ?item wdt:P2669|wdt:P730 ?discontinued }}
   BIND({ORG_TEST} AS ?isOrg)
   {LABEL_SERVICE}
 }}""")
@@ -181,6 +215,7 @@ SELECT ?item ?itemLabel ?lei ?cik ?ch ?site ?offname ?iso ?dissolved ?isOrg WHER
                 if r.get("offname") and r["offname"] not in it.official_names:
                     it.official_names.append(r["offname"])
                 it.dissolved = it.dissolved or bool(r.get("dissolved"))
+                it.discontinued = it.discontinued or bool(r.get("discontinued"))
                 it.is_org = it.is_org or r.get("isOrg") == "true"
             # An item carrying several values for an identifier usually conflates
             # several legal entities (e.g. a group and its national subsidiaries);
@@ -215,41 +250,26 @@ SELECT DISTINCT ?other ?how WHERE {{
         return [(_qid(r["other"]), r["how"]) for r in rows if r.get("other", "").startswith(ENTITY_PREFIX)]
 
     def _majority_owned(self, qid: str, direction: str) -> list[tuple[str, str]]:
-        """"Owned by" (P127) statements that indicate control.
-
-        P127 also records minority shareholders, so a statement counts only if
-        its proportion qualifier (P1107) is above 50%, or - with no proportion -
-        if the owner is the item's *sole* recorded owner.
-        """
+        """"Owned by" (P127) statements that indicate control (see :func:`p127_controls`)."""
         live = "?st wikibase:rank ?rank . FILTER(?rank != wikibase:DeprecatedRank) FILTER NOT EXISTS { ?st pq:P582 ?end }"
         if direction == "parents":
             rows = self.sparql(f"""
-SELECT ?other ?prop WHERE {{
+SELECT ?other ?prop ?listed WHERE {{
   wd:{qid} p:P127 ?st . ?st ps:P127 ?other . {live}
   OPTIONAL {{ ?st pq:P1107 ?prop }}
+  BIND(EXISTS {{ wd:{qid} wdt:P414 ?exchange }} AS ?listed)
 }} LIMIT 500""")
             owners = {r["other"] for r in rows}
-            out = []
-            for r in rows:
-                prop = _proportion(r.get("prop"))
-                if (prop is not None and prop > 0.5) or (r.get("prop") is None and len(owners) == 1):
-                    out.append((_qid(r["other"]), "P127"))
-            return out
+            return [(_qid(r["other"]), "P127") for r in rows
+                    if p127_controls(r.get("prop"), sole=len(owners) == 1, listed=r.get("listed") == "true")]
         rows = self.sparql(f"""
-SELECT ?other ?prop ?coOwner WHERE {{
+SELECT ?other ?prop ?coOwner ?listed WHERE {{
   ?other p:P127 ?st . ?st ps:P127 wd:{qid} . {live}
   OPTIONAL {{ ?st pq:P1107 ?prop }}
   OPTIONAL {{ ?other wdt:P127 ?coOwner . FILTER(?coOwner != wd:{qid}) }}
+  BIND(EXISTS {{ ?other wdt:P414 ?exchange }} AS ?listed)
 }} LIMIT 5000""")
-        by_child: dict[str, dict] = {}
-        for r in rows:
-            d = by_child.setdefault(r["other"], {"prop": None, "stated": False, "co": False})
-            if r.get("prop") is not None:
-                d["stated"] = True
-                d["prop"] = _proportion(r["prop"])
-            d["co"] = d["co"] or bool(r.get("coOwner"))
-        return [(_qid(o), "P127") for o, d in by_child.items()
-                if (d["prop"] is not None and d["prop"] > 0.5) or (not d["stated"] and not d["co"])]
+        return [(q, "P127") for q in _controlled_children(rows)]
 
     def related_orgs(self, qid: str, direction: str) -> list[tuple[WDItem, list[str]]]:
         pairs = self._related(qid, direction) + [
@@ -266,3 +286,43 @@ SELECT ?other ?prop ?coOwner WHERE {{
             if it and it.is_org and not it.dissolved and it.label:
                 out.append((it, how))
         return out
+
+    def owned_items(self, qid: str) -> list[tuple[WDItem, list[str]]]:
+        """Brands, products, services and organisations the entity owns or
+        operates *that have an official website*.
+
+        Sources: "brand" (P1716) on the entity, plus "owner of" (P1830) on the
+        entity and items "owned by" (P127) the entity where the statement
+        indicates control (:func:`p127_controls`).  Any item type is returned, not only
+        organisations; dissolved organisations and discontinued products are
+        dropped.
+        """
+        live = "?st wikibase:rank ?rank . FILTER(?rank != wikibase:DeprecatedRank) FILTER NOT EXISTS { ?st pq:P582 ?end }"
+        rows = self.sparql(f"""
+SELECT DISTINCT ?other ?how ?prop ?coOwner WHERE {{
+  {{ wd:{qid} p:P1830 ?st . ?st ps:P1830 ?other . {live} BIND("P1830" AS ?how) }}
+  UNION
+  {{ wd:{qid} p:P1716 ?st . ?st ps:P1716 ?other . {live} BIND("P1716" AS ?how) }}
+  UNION
+  {{ ?other p:P127 ?st . ?st ps:P127 wd:{qid} . {live} BIND("P127" AS ?how) }}
+  FILTER EXISTS {{ ?other wdt:P856 ?anySite }}
+  OPTIONAL {{ ?st pq:P1107 ?prop }}
+  OPTIONAL {{ ?other wdt:P127 ?coOwner . FILTER(?coOwner != wd:{qid}) }}
+  BIND(EXISTS {{ ?other wdt:P414 ?exchange }} AS ?listed)
+}} LIMIT 5000""")
+        rows = [r for r in rows if r.get("other", "").startswith(ENTITY_PREFIX)
+                and _qid(r["other"]) != qid and _qid(r["other"]).startswith("Q")]
+        # Brands (P1716) are not companies; ownership statements (P1830 "owner
+        # of" and P127 "owned by") must indicate control, because both also
+        # record shareholdings (Berkshire Hathaway "owner of" Coca-Cola).
+        props: dict[str, list[str]] = {}
+        for r in rows:
+            if r["how"] == "P1716":
+                props.setdefault(_qid(r["other"]), []).append("P1716")
+        for how in ("P1830", "P127"):
+            for q in _controlled_children([r for r in rows if r["how"] == how]):
+                if how not in props.setdefault(q, []):
+                    props[q].append(how)
+        det = self.details(list(props))
+        return [(det[q], how) for q, how in props.items()
+                if q in det and not det[q].dissolved and not det[q].discontinued]

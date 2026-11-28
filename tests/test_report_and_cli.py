@@ -5,8 +5,8 @@ import json
 import pytest
 
 from structurefinder import cli, report
-from structurefinder.models import (NOTICE_NO_DOMAIN, PARENT, SUBSIDIARY, DomainFinding, Entity, Evidence,
-                                    OrgRef, Relationship)
+from structurefinder.models import (NOTICE_NO_DOMAIN, PARENT, SUBSIDIARY, BrandDomain, BrandOrigin, DomainFinding,
+                                    Entity, Evidence, OrgRef, Relationship)
 from structurefinder.pipeline import Result
 from structurefinder.resolve import Resolution
 
@@ -25,6 +25,10 @@ def make_result():
     return Result(input={"name": None, "domain": "acme.com"},
                   resolution=Resolution(status="resolved", entity=entity),
                   parents=[rejected], subsidiaries=[with_domain, no_domain],
+                  brand_domains=[BrandDomain("acmeapp.com", ["Acme App"], [BrandOrigin("wikidata", "owned")],
+                                             ["domain registered to Acme Parent, Inc. (RDAP)"], "high")],
+                  brand_domains_unconfirmed=[BrandDomain("acmeold.com", ["Acme Old"], [], [], None,
+                                                         "no independent confirmation")],
                   parent_status={"status": "none_found"}, sources={"gleif": "ok"}, generated_at="2026-11-27T00:00:00Z")
 
 
@@ -48,7 +52,7 @@ def test_text_report_mentions_missing_domain():
 
 
 def test_csv_report():
-    rows = list(csv.DictReader(io.StringIO(report.to_csv(make_result()))))
+    rows = [r for r in csv.DictReader(io.StringIO(report.to_csv(make_result()))) if r["relation"] == "subsidiary"]
     assert [r["name"] for r in rows] == ["Acme Labs LLC", "Acme Holdings B.V."]
     assert rows[1]["domain"] == "" and rows[1]["domain_notice"] == "Domain could not be obtained."
 
@@ -57,3 +61,14 @@ def test_cli_requires_name_or_domain():
     with pytest.raises(SystemExit) as exc:
         cli.main([])
     assert exc.value.code == 2
+
+
+def test_brand_domains_in_reports():
+    d = json.loads(report.to_json(make_result()))
+    assert d["brand_domains"][0]["domain"] == "acmeapp.com" and d["summary"]["brand_domains"] == 1
+    assert d["summary"]["unconfirmed_brand_domains"] == 1
+    assert json.loads(report.to_json(make_result(), True))["unconfirmed"]["brand_domains"][0]["domain"] == "acmeold.com"
+    text = report.to_text(make_result())
+    assert "3. Brand/product domains" in text and "acmeapp.com" in text and "acmeold.com" not in text
+    rows = list(csv.DictReader(io.StringIO(report.to_csv(make_result()))))
+    assert rows[-1]["relation"] == "brand-domain" and rows[-1]["domain"] == "acmeapp.com"

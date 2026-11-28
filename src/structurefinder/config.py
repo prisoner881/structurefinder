@@ -26,6 +26,8 @@ class Config:
     website_timeout: float = 15.0
     domain_guessing: bool = True
     max_domain_lookups: int = 250
+    brand_domains: bool = True
+    max_brand_lookups: int = 100
     reverse_sec_search: bool = True
     max_children_per_source: int = 2000
     workers: int = 12

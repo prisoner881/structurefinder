@@ -163,6 +163,40 @@ class Relationship:
 
 
 @dataclass
+class BrandOrigin:
+    """Why a domain was considered a brand/product domain of the entity."""
+
+    source: str          # "wikidata" | "entity-name"
+    detail: str          # e.g. 'Wikidata: "Facebook" (Q355) owned by the entity (P127)'
+    url: str | None = None
+
+    def to_dict(self) -> dict:
+        return {k: v for k, v in asdict(self).items() if v is not None}
+
+
+@dataclass
+class BrandDomain:
+    """A domain operated by the analysed entity itself (brand, product, service)."""
+
+    domain: str
+    brands: list[str] = field(default_factory=list)
+    origins: list[BrandOrigin] = field(default_factory=list)
+    signals: list[str] = field(default_factory=list)
+    confidence: str | None = None   # high | medium | None (unconfirmed)
+    reason: str = ""                # why it is unconfirmed
+
+    def to_dict(self) -> dict:
+        d = {"domain": self.domain, "brands": self.brands}
+        if self.confidence:
+            d["confidence"] = self.confidence
+        else:
+            d["unconfirmed_because"] = self.reason
+        d["signals"] = self.signals
+        d["origins"] = [o.to_dict() for o in self.origins]
+        return d
+
+
+@dataclass
 class Entity:
     org: OrgRef
     domains: list[str]

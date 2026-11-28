@@ -27,17 +27,21 @@ def to_dict(result: Result, show_unconfirmed: bool = False) -> dict:
         out["parents"] = [p.to_dict() for p in result.accepted_parents]
         out["is_parent"] = bool(result.accepted_subsidiaries)
         out["subsidiaries"] = [s.to_dict() for s in result.accepted_subsidiaries]
+        out["brand_domains"] = [b.to_dict() for b in result.brand_domains]
         out["summary"] = {
             "parents": len(result.accepted_parents),
             "subsidiaries": len(result.accepted_subsidiaries),
             "subsidiaries_with_domain": sum(1 for s in result.accepted_subsidiaries if s.domains),
             "subsidiaries_without_domain": sum(1 for s in result.accepted_subsidiaries if not s.domains),
+            "brand_domains": len(result.brand_domains),
             "unconfirmed_claims_rejected": sum(1 for r in result.parents + result.subsidiaries if not r.accepted),
+            "unconfirmed_brand_domains": len(result.brand_domains_unconfirmed),
         }
         if show_unconfirmed:
             out["unconfirmed"] = {
                 "parents": [p.to_dict() for p in result.parents if not p.accepted],
                 "subsidiaries": [s.to_dict() for s in result.subsidiaries if not s.accepted],
+                "brand_domains": [b.to_dict() for b in result.brand_domains_unconfirmed],
             }
     out["warnings"] = result.warnings
     out["sources"] = result.sources
@@ -95,6 +99,12 @@ def to_text(result: Result, show_unconfirmed: bool = False) -> str:
         w(f"2. Is it a parent? {'YES' if subs else 'NO EVIDENCE'}  ({len(subs)} subsidiaries)")
         for s in subs:
             _rel_text(w, s)
+        w("")
+        brands = result.brand_domains
+        w(f"3. Brand/product domains operated by the entity itself: {len(brands)}")
+        for b in brands:
+            w(f"   - {b.domain}  ({', '.join(b.brands) or '-'}; confidence {b.confidence})")
+            w(f"       verified by: {'; '.join(b.signals)}")
         if show_unconfirmed:
             rejected = [r for r in result.parents + result.subsidiaries if not r.accepted]
             if rejected:
@@ -102,6 +112,11 @@ def to_text(result: Result, show_unconfirmed: bool = False) -> str:
                 w("Unconfirmed claims (NOT reported as relationships):")
                 for r in rejected:
                     w(f"  - [{r.relation}] {r.org.name}: {r.reason}")
+            if result.brand_domains_unconfirmed:
+                w("")
+                w("Unconfirmed brand domains (NOT reported):")
+                for b in result.brand_domains_unconfirmed:
+                    w(f"  - {b.domain} ({', '.join(b.brands)}): {b.reason}")
     if result.warnings:
         w("")
         w("Warnings:")
@@ -116,7 +131,7 @@ def _rel_text(w, r: Relationship) -> None:
     j = f" [{r.org.jurisdiction}]" if r.org.jurisdiction else ""
     w(f"   - {r.org.name}{j}  ({'/'.join(r.levels)}; confidence {r.confidence})")
     w(f"       domain: {_domain_text(r)}")
-    w(f"       evidence: " + "; ".join(f"{e.source}[{e.tier}]" for e in r.evidence))
+    w("       evidence: " + "; ".join(f"{e.source}[{e.tier}]" for e in r.evidence))
 
 
 CSV_FIELDS = ["relation", "name", "jurisdiction", "relationship", "confidence", "domain", "all_domains",
@@ -149,6 +164,18 @@ def to_csv(result: Result, show_unconfirmed: bool = False) -> str:
             "uk_company_number": ids.get("uk_company_number", ""),
             "evidence_sources": " ".join(sorted({f"{e.source}:{e.tier}" for e in r.evidence})),
             "evidence_urls": " ".join(dict.fromkeys(e.url for e in r.evidence if e.url)),
+        })
+    for b in result.brand_domains + (result.brand_domains_unconfirmed if show_unconfirmed else []):
+        writer.writerow({
+            "relation": "brand-domain" if b.confidence else "unconfirmed-brand-domain",
+            "name": "; ".join(b.brands),
+            "confidence": b.confidence or "",
+            "domain": b.domain,
+            "all_domains": b.domain,
+            "domain_status": "found" if b.confidence else "unconfirmed",
+            "domain_notice": b.reason,
+            "evidence_sources": " ".join(sorted({o.source for o in b.origins})),
+            "evidence_urls": " ".join(dict.fromkeys(o.url for o in b.origins if o.url)),
         })
     return buf.getvalue()
 

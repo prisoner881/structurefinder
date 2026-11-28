@@ -21,7 +21,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="structurefinder",
         description="Best-effort, conservative discovery of a company's parent and subsidiaries "
-                    "(with subsidiary domains) from free public sources.")
+                    "(with subsidiary domains) and of the brand/product domains it operates, "
+                    "from free public sources.")
     p.add_argument("--name", "-n", help="company name (ideally the full legal name, e.g. 'Acme Widgets, Inc.')")
     p.add_argument("--domain", "-d", help="company root domain, e.g. acme.com")
     p.add_argument("--format", "-f", choices=sorted(RENDERERS), default="json", help="output format (default: json)")
@@ -34,6 +35,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="only use stated websites for subsidiary domains; do not guess and verify domains")
     p.add_argument("--max-domain-lookups", type=int, default=None,
                    help="maximum number of organisations for which domains are guessed (default: 250)")
+    p.add_argument("--no-brand-domains", action="store_true",
+                   help="skip the search for brand/product domains operated by the entity itself")
+    p.add_argument("--max-brand-lookups", type=int, default=None,
+                   help="maximum number of candidate brand domains to verify (default: 100)")
     p.add_argument("--no-reverse-sec", action="store_true",
                    help="skip the SEC full-text search for registrants listing the company as a subsidiary")
     p.add_argument("--show-unconfirmed", action="store_true",
@@ -64,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         contact=args.contact,
         companies_house_key=args.companies_house_key,
         max_domain_lookups=args.max_domain_lookups,
+        max_brand_lookups=args.max_brand_lookups,
         cache_ttl_hours=args.cache_ttl,
         workers=args.workers,
     )
@@ -73,6 +79,8 @@ def main(argv: list[str] | None = None) -> int:
         config.cache_dir = None
     if args.no_domain_guessing:
         config.domain_guessing = False
+    if args.no_brand_domains:
+        config.brand_domains = False
     if args.no_reverse_sec:
         config.reverse_sec_search = False
 

@@ -29,3 +29,11 @@ def test_children_owned_by_entity():
     ]
     got = sorted(q for q, _ in make(rows)._majority_owned("Q9", "children"))
     assert got == ["Q10", "Q12"]
+
+
+def test_listed_companies_need_explicit_majority():
+    rows = [{"other": E + "Q20", "listed": "true"},                    # bare P127 on a listed company
+            {"other": E + "Q21", "listed": "true", "prop": "0.9"}]     # explicit majority
+    got = sorted(q for q, _ in make(rows)._majority_owned("Q9", "children"))
+    assert got == ["Q21"]
+    assert make([{"other": E + "Q1", "listed": "true"}])._majority_owned("Q9", "parents") == []

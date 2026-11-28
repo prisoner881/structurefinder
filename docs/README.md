@@ -5,11 +5,13 @@
 1. **Is the company a subsidiary of another company?** If so, which one(s).
 2. **Is the company a parent of subsidiaries?** If so, which ones, and a **web domain for each subsidiary** where one can be found. If no domain is found, the subsidiary is still listed with the notice *"Domain could not be obtained."*
 
-It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the company's own website and Microsoft Entra tenant discovery.
+It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example facebook.com and threads.net for Meta Platforms, Inc. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP) or the site itself.
+
+It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
-Version: **0.1.0**. See the [changelog](CHANGELOG.md).
+Version: **0.2.0**. See the [changelog](CHANGELOG.md).
 
 ## Installation
 
@@ -76,6 +78,13 @@ Entity: Meta Platforms, Inc. [US-DE]
        domain: Domain could not be obtained.
        evidence: sec[A]
    ...
+
+3. Brand/product domains operated by the entity itself: 17
+   - facebook.com  (Facebook, Facebook Inc; confidence high)
+       verified by: domain registered to Meta Platforms, Inc. (RDAP)
+   - oculus.com  (Reality Labs; confidence high)
+       verified by: same Microsoft Entra tenant as the analysed entity's domain
+   ...
 ```
 
 ### Options
@@ -89,6 +98,8 @@ Entity: Meta Platforms, Inc. [US-DE]
 | `--show-unconfirmed` | Also list claims that did not meet the evidence threshold, clearly marked as unconfirmed |
 | `--no-domain-guessing` | Use only stated websites for subsidiary domains |
 | `--max-domain-lookups N` | Limit domain guessing to N organisations (default 250). Any beyond the limit are reported with a "not attempted" notice. |
+| `--no-brand-domains` | Skip the search for brand/product domains operated by the company itself |
+| `--max-brand-lookups N` | Verify at most N candidate brand domains (default 100) |
 | `--no-reverse-sec` | Skip the SEC full-text search for registrants that list the company as a subsidiary |
 | `--workers N` | Parallel workers for domain verification (default 12) |
 | `-v` / `-vv` | Progress / debug logging (including every HTTP request) to stderr |
@@ -103,7 +114,8 @@ Exit codes: `0` when the entity was resolved, `2` for a usage error, and `3` whe
    - **B**: credible but noisy. Wikidata, the company website, GLEIF entity-supplied data, name-based SEC matches.
    - **C**: hints only.
 3. **Accept** a relationship only with at least one tier-A source (high confidence) or at least two independent tier-B sources (medium confidence).
-4. **Find domains** for accepted relationships. Stated websites come first. Otherwise a few candidate domains are guessed from the name and kept only if verified, for example by sharing the parent's Microsoft Entra tenant or by the site naming the parent.
+4. **Find domains** for accepted relationships. Stated websites come first. Otherwise a few candidate domains are guessed from the name and kept only if verified, for example by sharing the parent's Microsoft Entra tenant, being registered to the parent, or the site naming the parent.
+5. **Find brand/product domains** the company operates itself. Candidates come from Wikidata and from the company's current and former names. Each is confirmed independently before it is reported.
 
 More detail:
 
@@ -116,6 +128,7 @@ More detail:
 - Coverage is best for US public companies, companies with an LEI and UK companies. US state registries do not publish ownership, so **small private US companies will usually come back as "none found"**. That is the intended conservative result.
 - SEC Exhibit 21 lists only *significant* subsidiaries, and GLEIF only covers entities that have an LEI. Neither is a complete list.
 - Many subsidiaries (holding companies, finance vehicles) have no website of their own. These are listed with "Domain could not be obtained."
+- Brand domains depend on Wikidata listing the brand or on the company's own names. A brand domain whose registrant is hidden by a privacy service, and that isn't in the company's Microsoft Entra tenant, can usually not be confirmed. It is then reported only with `--show-unconfirmed`.
 - Domain guessing only tries simple forms (`acmewidgets.com`, `acmewidgets.<country TLD>`, `acme-widgets.com`). Brand domains that differ from the legal name are found only when a source states them.
 - Relationships change. Results reflect the sources' latest data, which may lag recent acquisitions and divestitures.
 

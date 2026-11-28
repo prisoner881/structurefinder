@@ -22,6 +22,10 @@ netlify.app azurewebsites.net cloudfront.net amazonaws.com godaddysites.com
 """.split())
 
 
+# Not part of the public DNS (Tor, I2P, blockchain names, local)
+SPECIAL_USE_TLDS = frozenset({"onion", "i2p", "bit", "eth", "local", "localhost", "test", "invalid", "example"})
+
+
 def registrable_domain(value: str | None) -> str | None:
     """Return the registrable domain ("example.co.uk") of a URL or hostname."""
     if not value:
@@ -37,6 +41,8 @@ def registrable_domain(value: str | None) -> str | None:
         return None
     ext = _EXTRACT(host)
     if not ext.domain or not ext.suffix:
+        return None
+    if ext.suffix.split(".")[-1] in SPECIAL_USE_TLDS:
         return None
     return f"{ext.domain}.{ext.suffix}"
 

@@ -10,7 +10,12 @@ A parent **controls** a subsidiary. In practice that means it consolidates the s
 - brands, products, divisions or business units that are not separate legal entities;
 - franchisees, partners or customers.
 
-Exhibit 21 entries with a stated ownership of 50% or less are dropped. Wikidata "owned by" statements count only for a sole owner or for an owner with a stated share above 50%.
+Brands and products the company operates itself are not subsidiaries, but their domains are reported separately as **brand domains** (section 6).
+
+Exhibit 21 entries with a stated ownership of 50% or less are dropped. Wikidata ownership statements ("owned by", P127, and "owner of", P1830) also record investments; Wikidata lists Berkshire Hathaway as "owner of" Coca-Cola, for example. So they count as control only:
+
+- with a stated stake (P1107) above 50%; or
+- without a stated stake, if the owner is the **sole** recorded owner **and** the owned company is not stock-exchange listed (P414).
 
 ## 2. Entity resolution
 
@@ -23,7 +28,9 @@ Candidates are collected from Wikidata, GLEIF, SEC and Companies House.
 - an item with **more than one** value for an identifier (LEI, CIK, company number) or for its country gets no value at all;
 - an LEI or CIK is kept only if the GLEIF/SEC record it points to has the same name (exactly, or apart from legal form when both jurisdictions are known) and a compatible jurisdiction;
 - a UK company number is dropped if the item's country is not the UK;
-- a subsidiary's stated website is used only if the Wikidata item's identifiers and name agree with that subsidiary. Candidates are merged when they share an identifier (LEI, CIK, Wikidata QID, UK company number), or when they have an identical legal name (including legal form) in the **same company register** (e.g. both Delaware). A country such as "US" alone does not identify a register.
+- a subsidiary's stated website is used only if the Wikidata item's identifiers and name agree with that subsidiary.
+
+Candidates are merged when they share an identifier (LEI, CIK, Wikidata QID, UK company number), or when they have an identical legal name (including legal form) in the **same company register** (e.g. both Delaware). A country such as "US" alone does not identify a register.
 
 Each candidate collects *anchors*:
 
@@ -50,8 +57,8 @@ Selection rules:
 | Tier | Meaning | Sources |
 |---|---|---|
 | **A** | authoritative, sufficient alone | GLEIF relationship with corroboration level `FULLY_CORROBORATED` or `PARTIALLY_CORROBORATED`; SEC Exhibit 21 of the entity's own latest annual report; SEC Exhibit 21 of another registrant listing the entity's exact legal name in the same register; Companies House corporate PSC with majority control |
-| **B** | credible but noisy, needs a second independent source | GLEIF `ENTITY_SUPPLIED_ONLY` relationships; Wikidata P749/P355 and majority P127 statements; website statements and schema.org data; SEC Exhibit 21 matches that rest on the name only |
-| **C** | hint only, never counted | Entra tenant matches (used only to verify *domains*) |
+| **B** | credible but noisy, needs a second independent source | GLEIF `ENTITY_SUPPLIED_ONLY` relationships; Wikidata P749/P355 statements and P127 statements that indicate control (section 1); website statements and schema.org data; SEC Exhibit 21 matches that rest on the name only |
+| **C** | hint only, never counted | Entra tenant matches and RDAP registrants (used only to verify *domains*) |
 
 GLEIF records are discarded if the relationship is not `ACTIVE`, its relationship period has ended, or the record is retired/annulled/duplicate. A lapsed record that hasn't been updated for more than two years is downgraded one tier. Wikidata statements are discarded if deprecated, if they have an end time (P582), or if the organisation has a dissolution date (P576). Exhibit 21s older than about three years are ignored.
 
@@ -84,18 +91,55 @@ A claim that refers to the entity itself is ignored.
 Domains are looked up for every **accepted** parent and subsidiary.
 
 1. **Stated website.** The organisation's official website in Wikidata, found directly or by looking up its LEI/CIK in Wikidata. URLs that are profiles on shared platforms (e.g. `facebook.com/acme`) are ignored.
-2. **Guess and verify** (unless `--no-domain-guessing`). From the name without its legal form, up to three domains are tried: `acmewidgets.com`, `acmewidgets.<ccTLD of jurisdiction>` and `acme-widgets.com`. Names longer than three words are skipped. A guess is kept only if at least one of these holds:
-   - it is verified in the **same Microsoft Entra tenant** as the analysed entity's domain. A domain can be verified in only one tenant, so this shows common administration;
-   - it **redirects** to one of the analysed entity's domains;
-   - its website **states** that it is part of / a subsidiary of the analysed entity;
-   - its website shows the organisation's **full legal name with legal form** *and* names the analysed entity.
+2. **Guess and verify** (unless `--no-domain-guessing`). From the name without its legal form, up to three domains are tried: `acmewidgets.com`, `acmewidgets.<ccTLD of jurisdiction>` and `acme-widgets.com`. Names longer than three words are skipped. A guess is kept only if at least one strong or medium verification signal holds (see below).
 
    A website that shows only the legal name is not enough, because another company with the same name in another state could own that domain.
 3. If nothing is found, the relationship is still reported with `domain_status: "not_found"` and the notice **"Domain could not be obtained."** Organisations beyond `--max-domain-lookups` get `domain_status: "not_attempted"` and an explanatory notice.
 
 Each domain lists the method and the verification signals that support it.
 
-## 6. Known failure modes
+### Verification signals
+
+Domain verification is shared by subsidiary domains and brand domains (`src/structurefinder/verify.py`).
+
+| Strength | Signal |
+|---|---|
+| strong | the domain is verified in the **same Microsoft Entra tenant** as one of the analysed entity's domains. A domain can be verified in only one tenant, so this shows common administration |
+| strong | the domain's **RDAP registrant organisation** is the analysed entity (e.g. facebook.com → "Meta Platforms, Inc."). Privacy/proxy registrants are ignored |
+| strong | the site **redirects** to one of the analysed entity's domains |
+| medium | the RDAP registrant is the subsidiary itself by full legal name (another company with the same name could hold the domain) |
+| medium | the site **states** that it is part of / a subsidiary of the analysed entity |
+| medium | the site names the analysed entity as its **operator** (schema.org `legalName` or copyright line, with legal form) |
+| medium | subsidiaries only: the site shows the subsidiary's **full legal name with legal form** *and* names the analysed entity |
+
+A mere mention of the analysed entity in a site's text is **not** a signal. For example, the site of Meta's Oversight Board, an independent body funded by Meta, mentions "Meta Platforms, Inc."
+
+## 6. Brand/product domains
+
+Subsidiary discovery maps domains to *legal entities*. Many of a company's domains belong to no subsidiary because the company runs them itself. facebook.com and threads.net, for example, are operated by Meta Platforms, Inc. directly; Facebook, Inc. is Meta's former name, not a subsidiary. These domains are reported in a separate **brand domains** list. They are never presented as subsidiaries.
+
+**Candidates:**
+
+- official websites (Wikidata P856) of:
+  - the entity's brands (P1716);
+  - items it is "owner of" (P1830) or that are "owned by" it (P127), where the statement indicates control (section 1);
+  - subsidiaries asserted only by Wikidata, which were rejected as legal relationships but whose websites can still be checked.
+
+  Dissolved organisations and discontinued products/services (P576, P2669, P730) are skipped.
+- domains derived from the entity's current and former names, for example "Facebook Inc" (a former name in SEC EDGAR) → facebook.com.
+- domains already reported for the entity or for an accepted parent or subsidiary are excluded.
+
+**Confirmation:**
+
+- **high** confidence: a strong verification signal (Entra tenant, RDAP registrant, redirect), or a redirect to a brand domain already confirmed with high confidence;
+- **medium** confidence: a medium verification signal (the site states it is part of the entity, or names the entity as its operator);
+- otherwise a Wikidata candidate is **unconfirmed**. It is listed only with `--show-unconfirmed`, with the reason. An unconfirmed domain derived from a name is dropped silently, since it is only a guess.
+
+At most `--max-brand-lookups` candidates (default 100) are verified, Wikidata candidates first. The rest are listed as unconfirmed ("not checked").
+
+A confirmed brand domain means the domain is administered or registered by the company. It does not mean the product is current: Meta still holds parse.com and privatecore.com from earlier acquisitions. For attack-surface purposes those domains still belong to the company.
+
+## 7. Known failure modes
 
 - **Name collisions.** These are handled by requiring identifiers or same-register matches. Name-only evidence is always tier B.
 - **Stale data.** Recent acquisitions or divestitures may not yet be reflected. Old Exhibit 21s are ignored, as are ended Wikidata statements and inactive GLEIF relationships.

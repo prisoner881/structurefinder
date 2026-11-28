@@ -31,8 +31,9 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Endpoint:** SPARQL at `https://query.wikidata.org/sparql`. Name search uses the `mwapi` EntitySearch service inside SPARQL, because the plain search API is aggressively rate-limited.
 - **Used for:**
   - domain → organisation (P856 official website);
+  - brand/product domain candidates: websites of the entity's brands (P1716) and of items it owns where the statement indicates control (P1830 "owner of", P127 "owned by"), skipping discontinued products (P2669, P730);
   - identifier cross-references (P1278 LEI, P5531 SEC CIK, P2622 Companies House number);
-  - relationships: P749 parent organization, P355 has subsidiary, P127 owned by (sole or above 50% only), all tier B;
+  - relationships: P749 parent organization, P355 has subsidiary, P127 owned by, all tier B. P127/P1830 count only with a stated stake above 50%, or for a sole owner of a company that isn't stock-exchange listed (P414);
   - official websites of parents/subsidiaries (domain discovery).
 - **Filters:** deprecated statements, statements with an end time (P582) and dissolved organisations (P576) are ignored. Only items that look like organisations count: they carry an organisation-only property (legal form, headquarters, LEI, industry…) or are an instance of a common organisation class.
 - **Policy:** a descriptive User-Agent is required (the contact is included if configured). The tool waits 1 s between queries.
@@ -60,9 +61,14 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Endpoint:** `https://login.microsoftonline.com/<domain>/.well-known/openid-configuration` (public, no key).
 - **Used for:** verifying that a guessed or stated domain belongs to the same organisation as the analysed entity's domain. A domain can be verified in only one tenant, so a shared tenant ID shows common administration. This is never used to create a parent/subsidiary relationship.
 
+## RDAP (domain registration data)
+
+- **Endpoints:** IANA's RDAP bootstrap file `https://data.iana.org/rdap/dns.json` maps each TLD to its registry's RDAP server. For "thin" registries such as .com/.net, the registry record links to the registrar's RDAP server, which holds the registrant contact, and that link is followed.
+- **Used for:** verifying that a domain belongs to the analysed company. The registrant *organisation* must match the company's name (e.g. facebook.com → "Meta Platforms, Inc."). Never used to create a parent/subsidiary relationship.
+- **Limits:** since GDPR most personal registrant data is redacted, but corporate registrants' organisation names are often still published. Privacy/proxy services ("Domains By Proxy", "REDACTED FOR PRIVACY", …) are recognised and ignored. Some ccTLDs (e.g. .de) have no public RDAP service.
+
 ## Sources deliberately not used
 
 - LinkedIn, Crunchbase, D&B, Bloomberg and search-engine result pages: terms of service forbid scraping, or the data is paywalled.
 - OpenCorporates: its free API tier is too restricted for this use.
-- WHOIS/RDAP registrant data: mostly redacted since GDPR, so it adds little.
 - Shared-hosting/DNS/SPF/MX similarity and TLS certificate fields: too prone to false positives (shared providers and MSSPs).

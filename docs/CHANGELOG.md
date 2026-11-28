@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-11-28
+
+### Added
+- **Brand/product domains**: a new section listing domains operated by the analysed company itself rather than by a subsidiary, such as facebook.com, threads.net and oculus.com for Meta Platforms, Inc. (Facebook, Inc. is Meta's former name, not a subsidiary).
+  - Candidates come from the official websites in Wikidata of the company's brands (P1716), of items it owns where the statement indicates control (P1830 / P127), and of subsidiaries asserted only by Wikidata. Further candidates are derived from the company's current and former names.
+  - Each candidate must be independently confirmed. **High** confidence means the same Microsoft Entra tenant, an RDAP registrant matching the company, or a redirect to the company's domain. **Medium** means the site states it is part of the company or names it as its operator.
+  - Unconfirmed Wikidata candidates appear only with `--show-unconfirmed`.
+  - New options `--no-brand-domains` and `--max-brand-lookups N` (default 100).
+  - JSON output gains `brand_domains` and new `summary` counters; text output gains a section "3. Brand/product domains"; CSV rows use `relation` = `brand-domain`.
+- **RDAP registrant lookup** (IANA bootstrap → registry → registrar). It is used to verify domain ownership for brand domains and for guessed subsidiary domains. Privacy/proxy registrants are ignored.
+- Shared domain-verification module (`verify.py`) used by both subsidiary and brand domain discovery.
+
+### Changed
+- Wikidata "owned by" (P127) and "owner of" (P1830) count as control only with a stated stake above 50%. Without a stake, they count only for a sole owner of a company that is **not** stock-exchange listed. Wikidata records investments this way (e.g. Berkshire Hathaway as "owner of" Coca-Cola), and these were previously able to become weak subsidiary claims.
+- Wikidata details now skip discontinued products and services (P2669, P730).
+- Addresses on special-use TLDs (`.onion`, `.i2p`, …) are no longer treated as domains.
+
 ## [0.1.0] - 2026-11-27
 
 First release.

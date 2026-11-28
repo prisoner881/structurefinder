@@ -6,6 +6,7 @@ from .context import Context
 from .sources.companies_house import CompaniesHouse
 from .sources.entra import Entra
 from .sources.gleif import Gleif
+from .sources.rdap import Rdap
 from .sources.sec import Sec
 from .sources.wikidata import Wikidata
 
@@ -18,3 +19,4 @@ class Services:
         self.wikidata = Wikidata(ctx)
         self.companies_house = CompaniesHouse(ctx)
         self.entra = Entra(ctx)
+        self.rdap = Rdap(ctx)
