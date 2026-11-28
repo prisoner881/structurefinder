@@ -52,6 +52,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="maximum GLEIF lookups giving name-only organisations an LEI (default: 60)")
     p.add_argument("--no-irs990", action="store_true",
                    help="skip IRS Form 990 Schedule R (US non-profits; downloads the yearly IRS index, ~90 MB, cached a week)")
+    p.add_argument("--no-fcc", action="store_true", help="skip FCC ULS ownership disclosures")
+    p.add_argument("--no-brokercheck", action="store_true",
+                   help="skip FINRA BrokerCheck (its terms allow investor-protection, academic, compliance and "
+                        "regulatory use only)")
+    p.add_argument("--ferc1-db", metavar="FILE", help="PUDL ferc1_xbrl.sqlite (FERC Form 1) for US electric utilities "
+                   "(also STRUCTUREFINDER_FERC1_DB)")
     p.add_argument("--nic-dir", help="directory holding Federal Reserve NIC bulk CSV files "
                                      "(CSV_ATTRIBUTES_ACTIVE, CSV_RELATIONSHIPS; env: STRUCTUREFINDER_NIC_DIR)")
     p.add_argument("--domainfinder", action="append", default=[], metavar="FILE",
@@ -122,6 +128,12 @@ def main(argv: list[str] | None = None) -> int:
     config.related_inline = list(args.related_domain)
     if args.nic_dir:
         config.nic_dir = Path(args.nic_dir)
+    if args.no_fcc:
+        config.fcc = False
+    if args.no_brokercheck:
+        config.brokercheck = False
+    if args.ferc1_db:
+        config.ferc1_db = Path(args.ferc1_db)
     if args.no_irs990:
         config.irs990 = False
     if args.no_brand_domains:

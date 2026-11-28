@@ -7,7 +7,7 @@
 
 It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example facebook.com and threads.net for Meta Platforms, Inc. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP) or the site itself.
 
-It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the FDIC BankFind API and (optionally, from downloaded files) the Federal Reserve's National Information Center for US banks, CMS ownership data for US healthcare providers, IRS Form 990 Schedule R for US non-profits, SAM.gov owner data for US federal contractors (optional, free key), the Norwegian Brønnøysund registers and shareholder register (the latter from a downloaded file), the Danish CVR legal-owner register (optional, free credentials), the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
+It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the FDIC BankFind API and (optionally, from downloaded files) the Federal Reserve's National Information Center for US banks, CMS ownership data for US healthcare providers, IRS Form 990 Schedule R for US non-profits, SAM.gov owner data for US federal contractors (optional, free key), the Norwegian Brønnøysund registers and shareholder register (the latter from a downloaded file), the Danish CVR legal-owner register (optional, free credentials), FCC wireless ownership disclosures, FINRA BrokerCheck for broker-dealers, FERC Form 1 for electric utilities (from a downloaded PUDL database), the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
@@ -37,6 +37,7 @@ pip install -e ".[dev]"
 |---|---|---|---|
 | Contact e-mail | `--contact` | `STRUCTUREFINDER_CONTACT` | **SEC EDGAR** (its fair-access policy requires a User-Agent with contact details). Also sent to Wikidata. Without it, SEC sources are skipped. |
 | Companies House API key | `--companies-house-key` | `COMPANIES_HOUSE_API_KEY` | UK parent detection via the PSC register. Free key: <https://developer.company-information.service.gov.uk/> |
+| FERC Form 1 database | `--ferc1-db` | `STRUCTUREFINDER_FERC1_DB` | Optional, for US electric utilities: PUDL's `ferc1_xbrl.sqlite` (download <https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/stable/ferc1_xbrl.sqlite.zip>, ~250 MB, and unzip, ~2 GB). |
 | Norwegian shareholder register | `--norway-shareholders` | `STRUCTUREFINDER_NO_SHAREHOLDERS` | Optional, for Norwegian companies: the Tax Administration's shareholder register (Aksjonærregisteret) as a downloaded .csv/.zip with its Norwegian column headers. Without it, Norwegian entities are still identified by organisation number through the Brønnøysund API (no key). |
 | Danish CVR credentials | `--cvr-user`, `--cvr-password` | `STRUCTUREFINDER_CVR_USER`, `STRUCTUREFINDER_CVR_PASSWORD` | Optional, for Danish companies: free system-to-system access to the CVR register, requested from the Danish Business Authority (Erhvervsstyrelsen). **The CVR service only accepts plain HTTP, so these credentials travel unencrypted.** |
 | SAM.gov API key | `--sam-key` | `STRUCTUREFINDER_SAM_KEY` | Optional: owners reported by US federal contractors. Free public key from a SAM.gov account (Account Details → Public API Key). Without a role it allows 10 requests/day; answers are cached 30 days. |
@@ -129,6 +130,9 @@ Only domainfinder's **owned** domains with a score of at least 70 are used (`--d
 | `--permid-key KEY` | Open PermID token; only used to corroborate fuzzy name matches (env `STRUCTUREFINDER_PERMID_KEY`) |
 | `--max-identifier-lookups N` | GLEIF lookups giving name-only organisations an LEI (default 60) |
 | `--no-irs990` | Skip IRS Form 990 Schedule R (US non-profits). The first non-profit run downloads the IRS yearly index (~60–90 MB), cached for a week |
+| `--no-fcc` | Skip FCC ULS ownership disclosures (weekly ~7 MB bulk file) |
+| `--no-brokercheck` | Skip FINRA BrokerCheck. FINRA allows BrokerCheck only for investor protection, academic, compliance and regulatory use: disable it if your use is not one of these |
+| `--ferc1-db FILE` | PUDL `ferc1_xbrl.sqlite` (FERC Form 1) for US electric utilities (env `STRUCTUREFINDER_FERC1_DB`) |
 | `--nic-dir DIR` | Read Federal Reserve NIC bulk files from DIR (see Configuration) |
 | `--no-reverse-sec` | Skip the SEC full-text search for registrants that list the company as a subsidiary |
 | `--workers N` | Parallel workers for domain verification (default 12) |

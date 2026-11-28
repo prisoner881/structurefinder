@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from .context import Context
+from .sources.brokercheck import BrokerCheck
 from .sources.cms import Cms
 from .sources.cvr import Cvr
 from .sources.companies_house import CompaniesHouse
 from .sources.entra import Entra
+from .sources.fcc import Fcc
 from .sources.fdic import Fdic
+from .sources.ferc import Ferc1
 from .sources.gleif import Gleif
 from .sources.irs990 import Irs990
 from .sources.nic import Nic
@@ -36,3 +39,6 @@ class Services:
         self.sam = Sam(ctx)
         self.norway = Norway(ctx)
         self.cvr = Cvr(ctx)
+        self.fcc = Fcc(ctx)
+        self.ferc = Ferc1(ctx)
+        self.brokercheck = BrokerCheck(ctx)

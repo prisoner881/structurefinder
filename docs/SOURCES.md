@@ -138,6 +138,30 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Used for:** current owners of a Danish entity (identified by CVR number or a unique exact name), and companies in which it is a current legal owner. A band starting above 50% (66.67% or more) is tier A. The 50–66.67% band is tier B, because it may be exactly 50%. Personal owners are ignored.
 - **Caveat:** the document layout follows the CVR data model as published. It has not been tested here against live credentials.
 
+## FCC ULS ownership disclosures (telecoms)
+
+- **File:** `https://data.fcc.gov/download/pub/uls/complete/owner.zip` (~7 MB, pipe-delimited, refreshed weekly by the FCC), downloaded into the cache directory (`fcc/owner.zip`) and refreshed after a week. Needs the disk cache. Opt out with `--no-fcc`.
+- **Content:** Form 602 (wireless licensees) and Form 175 (auction applicants) ownership disclosures: interest holders of 10% or more in the filer with their percentage (`D` records), FCC-regulated businesses of the filer (`F`) and of each holder (`H`) with percentages, and the filing itself (`O`). Holders and businesses carry FCC Registration Numbers (FRNs).
+- **Layout:** the FCC's definitions page refuses automated clients, so the field positions were **inferred from the data**: the record links resolve 100% (every `H` holder FRN appears in its filing's `D` records). The positions used are documented in `src/structurefinder/sources/fcc.py`. Because the meaning of the percentage fields could not be checked against the official definition, all FCC evidence is **tier B**.
+- **Used for:** the entity is found by exact name among filers and entity holders (one FRN only). Interests above 50% in its current filing give parents (entity holders only, never individuals). Businesses in which it holds above 50%, and filers in which it is a holder above 50%, give subsidiaries. Disclosed interests may be indirect, so the level is "unspecified". Only current (`C`) filings made in the last five years, the latest per filer, are used.
+
+## FINRA BrokerCheck (broker-dealers)
+
+- **API:** the JSON endpoints behind the BrokerCheck website: `https://api.brokercheck.finra.org/search/firm?query=…` and `…/search/firm/{CRD}` (no key). Kept to one request per second.
+- **Terms of use:** FINRA permits BrokerCheck to be used for investor protection, academic, compliance and regulatory purposes only. The project owner's use (compliance and regulatory) qualifies. Anyone else must confirm their use does too, or run with `--no-brokercheck`.
+- **Content:** a firm's direct owners (Form BD Schedule A) and indirect owners (Schedule B), with position titles but no percentages. Officers and directors appear in the same list.
+- **Used for (tier B, parents only):** organisation owners (names in the "LAST, FIRST" form of individuals are dropped) whose position is an ownership position (shareholder, member, owner, partner…), of the unique active firm with the entity's exact name and a compatible state of formation.
+
+## FERC Form 1 via PUDL (electric utilities, optional)
+
+- **File:** Catalyst Cooperative's PUDL conversion of FERC's XBRL filings, `ferc1_xbrl.sqlite` (CC-BY-4.0): download `https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/stable/ferc1_xbrl.sqlite.zip` (~250 MB) and unzip it (~2 GB). Then pass it with `--ferc1-db` / `STRUCTUREFINDER_FERC1_DB`. **Dormant without it.** It is opened read-only.
+- **Tables:** `identification_001_duration` (respondent legal name, LEI, report year); `corporations_controlled_by_respondent_103_duration` and `_instant` (companies the respondent controls, kind of business, voting stock owned); `control_over_respondent_102_duration` (free-text statement of who controls the respondent).
+- **Used for:**
+  - schedule 103 of the entity's latest filing: more than 50% of voting stock is a tier-A subsidiary, no percentage tier B, 50% or less ignored;
+  - the entity's control statement corroborates parents found by other sources (tier B) when it names them next to a control word;
+  - respondents filed in the last three years whose control statement names the entity (with its legal form, not as the start of a longer name such as "… Holdco, LLC") next to a control word and refers to the respondent become tier-B subsidiaries, with the respondent's LEI where reported. Sentences mentioning a stake of 50% or less, or a joint venture, are ignored.
+- The entity is matched to a respondent by LEI, or by a unique exact legal name.
+
 ## LSEG Open PermID (optional)
 
 - **API:** record matching, `POST https://api-eit.refinitiv.com/permid/match`. Needs a free API token: `--permid-key` / `STRUCTUREFINDER_PERMID_KEY`. **Dormant without one.**
@@ -151,7 +175,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - OpenCorporates: its free API tier is too restricted for this use.
 - Open Ownership register: closed in November 2024. Its republished data is a stale copy of GLEIF and UK PSC data that the tool reads directly.
 - NAIC (insurance group codes): blocks automated clients, and its company/group data is a paid product.
-- FCC broadcast ownership (Form 323 / LMS): blocks automated clients.
+- FCC broadcast ownership (Form 323 / LMS): blocks automated clients. (Wireless ownership disclosures in ULS are used; see above.)
 - SEC Form ADV owners (Schedules A/B): from 2025 they are available only as per-firm PDFs.
 - EIA-860 ownership: records co-ownership of power plants, not corporate control.
 - Shared-hosting/DNS/SPF/MX similarity and TLS certificate fields: too prone to false positives (shared providers and MSSPs).

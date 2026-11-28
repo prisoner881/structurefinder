@@ -30,6 +30,11 @@ HOST_INTERVALS = {
     "www.wikidata.org": 1.0,
     "api.company-information.service.gov.uk": 0.55,  # 600 per 5 minutes
     "login.microsoftonline.com": 0.1,
+    "api.brokercheck.finra.org": 1.0,
+    "api.sam.gov": 1.0,
+    "data.brreg.no": 0.25,
+    "projects.propublica.org": 1.0,
+    "apps.irs.gov": 0.5,
 }
 DEFAULT_INTERVAL = 0.5  # any other host (company websites)
 

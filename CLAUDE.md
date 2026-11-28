@@ -20,7 +20,7 @@
   - `brands.py`: brand/product domains operated by the entity itself
   - `verify.py`: shared domain-ownership verification signals
   - `related.py` / `attribution.py`: user-supplied related domains (domainfinder JSON, lists) and their attribution to legal entities
-  - `sources/`: adapters (GLEIF, SEC + Exhibit 21 parser, Wikidata, Companies House, FDIC, Fed NIC, CMS, IRS Form 990, SAM.gov, Brreg + Norwegian shareholder register, Danish CVR, PermID, website, Entra, RDAP)
+  - `sources/`: adapters (GLEIF, SEC + Exhibit 21 parser, Wikidata, Companies House, FDIC, Fed NIC, CMS, IRS Form 990, SAM.gov, Brreg + Norwegian shareholder register, Danish CVR, FCC ULS ownership, FERC Form 1 (PUDL), FINRA BrokerCheck, PermID, website, Entra, RDAP)
   - `names.py` / `jurisdictions.py` / `domains.py`: matching helpers
   - `httpclient.py`: rate limiting, retries, disk cache
   - `report.py` / `cli.py`: output and CLI

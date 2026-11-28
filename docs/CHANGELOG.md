@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-11-28
+
+### Added
+- **FCC ULS ownership disclosures** (Forms 602/175; weekly bulk file, no key; new source family `fcc`, opt out with `--no-fcc`).
+  - Interests above 50% in current filings from the last five years give parents and subsidiaries.
+  - They are tier B, because the record layout had to be inferred from the data (the FCC's definitions page refuses automated clients).
+  - Xcel Energy: FCC corroborates four utility subsidiaries. Verizon: 14 subsidiaries are confirmed by FCC and SEC together; 163 FCC-only ones stay unconfirmed.
+- **FINRA BrokerCheck** owners of broker-dealers (new source family `brokercheck`, tier B, parents only; opt out with `--no-brokercheck`).
+  - Enabled for compliance and regulatory use, which FINRA's terms allow; the condition is documented.
+  - E.g. Charles Schwab & Co. → Schwab Holdings; Goldman Sachs & Co. LLC → The Goldman Sachs Group.
+- **FERC Form 1 via PUDL** for US electric utilities (`--ferc1-db`, local SQLite, dormant without it; new source family `ferc`).
+  - Schedule 103 (corporations controlled, voting stock above 50%) is tier A.
+  - Schedule 102 control statements are matched by name as tier-B evidence: they corroborate parents, and find utilities controlled by the entity (with their LEIs), e.g. Black Hills, Southern Company, Xcel and AEP subsidiaries.
+- Polite request intervals for BrokerCheck, SAM.gov, Brreg, ProPublica and the IRS.
+
 ## [0.9.0] - 2026-11-28
 
 ### Added

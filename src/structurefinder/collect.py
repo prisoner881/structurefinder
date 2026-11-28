@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from . import jurisdictions, names
 from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, ULTIMATE, UNSPECIFIED,
@@ -16,6 +17,7 @@ from .sources.website import SiteInfo
 log = logging.getLogger(__name__)
 
 GLEIF_RECORD_URL = "https://search.gleif.org/#/record/{lei}"
+FERC1_URL = "https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/stable/ferc1_xbrl.sqlite.zip"
 WIKIDATA_URL = "https://www.wikidata.org/wiki/{qid}"
 WD_PROPS = {"P749": "parent organization (P749)", "P355": "has subsidiary (P355)",
             "P127": "owned by (P127) as sole or majority owner"}
@@ -48,7 +50,8 @@ class Collector:
                  self.website_statements, self.sec_reverse_parents, self.gleif_children,
                  self.sec_children, self.fdic_relations, self.nic_relations, self.cms_relations,
                  self.irs990_relations, self.sam_parents,
-                 self.norway_relations, self.denmark_relations]
+                 self.norway_relations, self.denmark_relations,
+                 self.fcc_relations, self.brokercheck_parents, self.ferc_relations]
         for step in steps:
             try:
                 step()
@@ -509,4 +512,105 @@ class Collector:
                 statement=f"Danish CVR legal-owner register: {me.name} owns at least {o.share * 100:.4g}% of {c.name}.",
                 url=f"https://datacvr.virk.dk/enhed/virksomhed/{c.cvr}",
                 details={"ownership_band_lower_bound": o.share, "dk_cvr": c.cvr}))
+
+    # -- telecoms: FCC ULS ownership disclosures ---------------------------------------
+    def fcc_relations(self) -> None:
+        """Interests above 50% disclosed in current FCC ownership filings (Forms 602/175)
+        made by or naming the entity.  The record layout is inferred, so tier B."""
+        if not self.ctx.config.fcc:
+            return
+        idx = self.svc.fcc.index()
+        e = self.entity.org
+        frn = idx.frn_for(e.all_names()) if idx else None
+        if not frn:
+            return
+        url = "https://data.fcc.gov/download/pub/uls/complete/owner.zip"
+        seen = set()
+        for o in idx.owners(frn):
+            if o.description != "entity" or not o.percent or o.percent <= 50 or o.holder_frn in seen:
+                continue
+            seen.add(o.holder_frn)
+            self.add(PARENT, UNSPECIFIED, OrgRef(name=o.holder), Evidence(
+                source="fcc", method="fcc:uls-ownership", tier=TIER_B,
+                statement=(f"FCC ownership filing of {o.held} (form {o.filing.form}, {o.filing.date:%Y-%m-%d}): "
+                           f"{o.holder} holds a {o.percent:g}% interest."),
+                url=url, as_of=f"{o.filing.date:%Y-%m-%d}",
+                details={"holder_frn": o.holder_frn, "filer_frn": frn, "percent": o.percent}))
+        seen = set()
+        for h in idx.holdings(frn):
+            if not h.percent or h.percent <= 50:
+                continue
+            key = h.held_frn or names.canonical(h.held)
+            if key in seen:
+                continue
+            seen.add(key)
+            where = {"D": f"ownership filing of {h.held}", "F": f"ownership filing of {h.holder}",
+                     "H": f"ownership filing of {h.filing.name}"}[h.record]
+            self.add(SUBSIDIARY, UNSPECIFIED, OrgRef(name=h.held), Evidence(
+                source="fcc", method="fcc:uls-ownership", tier=TIER_B,
+                statement=(f"FCC {where} (form {h.filing.form}, {h.filing.date:%Y-%m-%d}): {h.holder} holds a "
+                           f"{h.percent:g}% interest in {h.held}."),
+                url=url, as_of=f"{h.filing.date:%Y-%m-%d}",
+                details={"frn": h.held_frn, "holder_frn": frn, "percent": h.percent}))
+
+    # -- broker-dealers: FINRA BrokerCheck ------------------------------------------------
+    def brokercheck_parents(self) -> None:
+        """Organisation owners of the entity if it is an active US broker-dealer
+        (Form BD Schedules A/B, no percentages: tier B)."""
+        e = self.entity.org
+        if not self.ctx.config.brokercheck or (e.jurisdiction and not e.jurisdiction.startswith("US")):
+            return
+        bc = self.svc.brokercheck
+        firm = bc.find(e.all_names())
+        if not firm:
+            return
+        owners, formed = bc.report(firm.crd)
+        if not jurisdictions.compatible(formed, e.jurisdiction):
+            return
+        url = f"https://brokercheck.finra.org/firm/summary/{firm.crd}"
+        for o in owners:
+            self.add(PARENT, DIRECT if o.direct else UNSPECIFIED, OrgRef(name=o.name), Evidence(
+                source="brokercheck", method="finra:brokercheck-owners", tier=TIER_B,
+                statement=(f"FINRA BrokerCheck: {o.name} is a {'direct' if o.direct else 'indirect'} owner "
+                           f"({o.position.lower()}) of {firm.name} (CRD {firm.crd})."),
+                url=url, details={"crd": firm.crd, "owner_crd": o.crd}))
+
+    # -- electric utilities: FERC Form 1 (PUDL) -----------------------------------------
+    def ferc_relations(self) -> None:
+        """Companies a FERC Form 1 respondent controls (schedule 103), and respondents
+        whose control statement (schedule 102) names the entity.  Runs last so the
+        respondent's own control statement can corroborate parents found by others."""
+        ferc = self.svc.ferc
+        if not ferc.enabled:
+            return
+        e = self.entity.org
+        me = ferc.find(e.all_names(), e.lei)
+        if me:
+            url = FERC1_URL
+            for c in ferc.controlled(me):
+                if c.voting_pct is not None and c.voting_pct <= 50:
+                    continue
+                name = re.split(r"\s*\n|\s+\(", c.name)[0].strip()
+                tier = TIER_A if c.voting_pct is not None else TIER_B
+                pct = f"{c.voting_pct:g}% of voting stock" if c.voting_pct is not None else "no percentage stated"
+                self.add(SUBSIDIARY, UNSPECIFIED, OrgRef(name=name), Evidence(
+                    source="ferc", method="ferc1:corporations-controlled", tier=tier,
+                    statement=f"FERC Form 1 of {me.name} ({me.year}), corporations controlled by respondent: {name} ({pct}).",
+                    url=url, as_of=str(me.year), details={"voting_stock_percent": c.voting_pct}))
+            text = ferc.control_text(me)
+            if text:
+                for claim in [c for c in self.claims if c.relation == PARENT]:
+                    for n in claim.org.all_names():
+                        sentence = ferc.mentions_control(text, n)
+                        if sentence:
+                            self.add(PARENT, UNSPECIFIED, OrgRef(name=n), Evidence(
+                                source="ferc", method="ferc1:control-over-respondent", tier=TIER_B,
+                                statement=f"FERC Form 1 of {me.name} ({me.year}), control over respondent: \"{sentence[:300]}\"",
+                                url=url, as_of=str(me.year)))
+                            break
+        for r, sentence in ferc.controlled_by_name(e.all_names(), exclude=me.entity_id if me else None):
+            self.add(SUBSIDIARY, UNSPECIFIED, OrgRef(name=r.name, lei=r.lei), Evidence(
+                source="ferc", method="ferc1:control-over-respondent", tier=TIER_B,
+                statement=f"FERC Form 1 of {r.name} ({r.year}), control over respondent: \"{sentence[:300]}\"",
+                url=FERC1_URL, as_of=str(r.year), details={"ferc_respondent_id": r.entity_id}))
 

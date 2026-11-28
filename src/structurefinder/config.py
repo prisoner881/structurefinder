@@ -34,6 +34,9 @@ class Config:
     max_domain_lookups: int = 250
     brand_domains: bool = True
     irs990: bool = True  # IRS Form 990 Schedule R for US non-profits
+    fcc: bool = True     # FCC ULS ownership disclosures (weekly bulk file)
+    brokercheck: bool = True  # FINRA BrokerCheck owners of broker-dealers
+    ferc1_db: Path | None = None  # PUDL ferc1_xbrl.sqlite (FERC Form 1)
     nic_dir: Path | None = None  # directory with Federal Reserve NIC bulk CSV files
     # related domains supplied by the user (domainfinder JSON files, plain lists, inline lists)
     domainfinder_files: list = field(default_factory=list)
@@ -56,6 +59,7 @@ class Config:
             sam_key=os.environ.get("STRUCTUREFINDER_SAM_KEY") or None,
             cvr_user=os.environ.get("STRUCTUREFINDER_CVR_USER") or None,
             cvr_password=os.environ.get("STRUCTUREFINDER_CVR_PASSWORD") or None,
+            ferc1_db=Path(os.environ["STRUCTUREFINDER_FERC1_DB"]) if os.environ.get("STRUCTUREFINDER_FERC1_DB") else None,
             no_shareholders=(Path(os.environ["STRUCTUREFINDER_NO_SHAREHOLDERS"])
                              if os.environ.get("STRUCTUREFINDER_NO_SHAREHOLDERS") else None),
             nic_dir=Path(os.environ["STRUCTUREFINDER_NIC_DIR"]) if os.environ.get("STRUCTUREFINDER_NIC_DIR") else None,
