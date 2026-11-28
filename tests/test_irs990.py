@@ -139,6 +139,8 @@ class FakeHttp:
     def get(self, url, params=None, **kw):
         class R:
             ok = True
+            status = 200
+
             def json(s):
                 return self.payload
         return R()
