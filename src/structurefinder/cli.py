@@ -39,6 +39,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip the search for brand/product domains operated by the entity itself")
     p.add_argument("--max-brand-lookups", type=int, default=None,
                    help="maximum number of candidate brand domains to verify (default: 100)")
+    p.add_argument("--sam-key", help="SAM.gov public API key: owners reported by US federal contractors "
+                   "(dormant without a key; also STRUCTUREFINDER_SAM_KEY)")
     p.add_argument("--permid-key", help="LSEG Open PermID API token, used only to corroborate name matches "
                                         "(env: STRUCTUREFINDER_PERMID_KEY)")
     p.add_argument("--max-identifier-lookups", type=int, default=None,
@@ -91,6 +93,7 @@ def main(argv: list[str] | None = None) -> int:
         contact=args.contact,
         companies_house_key=args.companies_house_key,
         permid_key=args.permid_key,
+        sam_key=args.sam_key,
         max_identifier_lookups=args.max_identifier_lookups,
         max_domain_lookups=args.max_domain_lookups,
         max_brand_lookups=args.max_brand_lookups,

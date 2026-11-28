@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-11-28
+
+### Added
+- **SAM.gov Entity Management API** (optional; `--sam-key` / `STRUCTUREFINDER_SAM_KEY`, dormant without a key; new source family `sam`).
+  - Reads the immediate and highest-level owner reported by active registrations with the entity's exact legal name. These are tier-B parent claims (self-reported), so they need a second source family, or a current GLEIF link, to be accepted.
+  - Registrations that disagree on the owner are ignored, with a warning.
+  - Because non-federal keys allow 10 requests a day, a run makes at most two requests and answers are cached for 30 days; the key is never cached.
+
+### Changed
+- API keys passed in query strings are masked in log and error output.
+
 ## [0.7.0] - 2026-11-28
 
 ### Added

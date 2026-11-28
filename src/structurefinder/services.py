@@ -12,6 +12,7 @@ from .sources.irs990 import Irs990
 from .sources.nic import Nic
 from .sources.permid import PermId
 from .sources.rdap import Rdap
+from .sources.sam import Sam
 from .sources.sec import Sec
 from .sources.wikidata import Wikidata
 
@@ -30,3 +31,4 @@ class Services:
         self.permid = PermId(ctx)
         self.cms = Cms(ctx)
         self.irs990 = Irs990(ctx)
+        self.sam = Sam(ctx)

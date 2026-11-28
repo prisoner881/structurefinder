@@ -47,7 +47,7 @@ class Collector:
         steps = [self.gleif_parents, self.companies_house_parents, self.wikidata_relations,
                  self.website_statements, self.sec_reverse_parents, self.gleif_children,
                  self.sec_children, self.fdic_relations, self.nic_relations, self.cms_relations,
-                 self.irs990_relations]
+                 self.irs990_relations, self.sam_parents]
         for step in steps:
             try:
                 step()
@@ -397,3 +397,32 @@ class Collector:
                          url=url, as_of=period,
                          details={"ein": r.ein, "part": r.part, "percent_owned": r.percent,
                                   "irs_object_id": sched.object_id}))
+
+    # -- federal contractors: SAM.gov owner representations -----------------------------
+    def sam_parents(self) -> None:
+        """Immediate and highest-level owners an active SAM.gov registration of the
+        entity reports (self-reported, tier B).  Registrations that disagree on the
+        owner are ignored."""
+        sam = self.svc.sam
+        e = self.entity.org
+        if not sam.enabled or (e.jurisdiction and not e.jurisdiction.startswith("US")):
+            return
+        regs = sam.registrations(e.name, e.jurisdiction)
+        for level, sf_level in (("immediate", DIRECT), ("highest", ULTIMATE)):
+            owners = {}
+            for r in regs:
+                for o in r.owners:
+                    if o.level == level:
+                        owners.setdefault(names.canonical(o.name), (o, r))
+            if len(owners) != 1:
+                if len(owners) > 1:
+                    self.ctx.warn(f"SAM.gov registrations of {e.name} name different {level} owners; ignored")
+                continue
+            o, r = next(iter(owners.values()))
+            self.add(PARENT, sf_level, OrgRef(name=o.name), Evidence(
+                source="sam", method="sam:entity-registration", tier=TIER_B,
+                statement=(f"SAM.gov registration of {r.name} (UEI {r.uei or '?'}, CAGE {r.cage or '?'}) reports "
+                           f"{o.name}{f' (CAGE {o.cage})' if o.cage else ''} as its {level} owner."),
+                url="https://sam.gov/search/?keywords=" + (r.uei or ""),
+                details={"uei": r.uei, "owner_cage": o.cage, "owner_uei": o.uei}))
+

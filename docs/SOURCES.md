@@ -116,6 +116,14 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Opt out:** `--no-irs990`.
 - **Updates:** the IRS publishes new batches monthly; returns appear months after the tax year ends.
 
+## SAM.gov Entity Management API (optional)
+
+- **API:** `GET https://api.sam.gov/entity-information/v4/entities?api_key=…&legalBusinessName=…&includeSections=entityRegistration,coreData,integrityInformation&registrationStatus=A`. Needs a free SAM.gov account and public API key: `--sam-key` / `STRUCTUREFINDER_SAM_KEY`. **Dormant without one.** If the key may not read `integrityInformation`, the request is repeated once without it.
+- **Content:** each registration's legal business name, UEI, CAGE code and address, and the immediate and highest-level owner the registrant reports (FAR 52.204-17 / 52.212-3): `integrityInformation.corporateRelationships.immediateOwner` / `highestOwner` (legal name, CAGE), or `coreData.entityHierarchyInformation.immediateParentEntity` / `ultimateParentEntity` (legal name, UEI), whichever is present.
+- **Used for (tier B, parents only):** owners stated by active registrations whose legal business name is exactly the entity's, in a compatible jurisdiction. If the registrations name different owners at the same level, none is used. A public key cannot search by owner, so subsidiaries are not available.
+- **Limits:** a non-federal personal key without a SAM.gov role allows **10 requests per day** (1,000 with a role). A run makes one request (two if the integrity section is refused), and answers are cached in `sam_entities.json` in the cache directory for 30 days. The key is never written to the cache, and it is masked in log output.
+- **Caveat:** the response layout follows GSA's published documentation; it has not been tested here against a live key.
+
 ## LSEG Open PermID (optional)
 
 - **API:** record matching, `POST https://api-eit.refinitiv.com/permid/match`. Needs a free API token: `--permid-key` / `STRUCTUREFINDER_PERMID_KEY`. **Dormant without one.**

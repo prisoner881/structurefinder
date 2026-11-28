@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 from pathlib import Path
@@ -33,6 +34,12 @@ HOST_INTERVALS = {
 DEFAULT_INTERVAL = 0.5  # any other host (company websites)
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+_SECRET_PARAMS = re.compile(r"((?:api_key|apikey|access-token|token|key)=)[^&\s'\"]+", re.I)
+
+
+def redact(text: str) -> str:
+    """Hide API keys passed in query strings before text is logged or reported."""
+    return _SECRET_PARAMS.sub(r"\1***", text or "")
 CACHEABLE_STATUSES = {200, 400, 404, 410}
 
 
@@ -168,7 +175,7 @@ class HttpClient:
                                     {"content-type": r.headers.get("Content-Type", "")})
                     retry_after = r.headers.get("Retry-After")
             except requests.RequestException as exc:
-                resp = Response(error=f"{type(exc).__name__}: {exc}"[:300], url=full_url)
+                resp = Response(error=redact(f"{type(exc).__name__}: {exc}")[:300], url=redact(full_url))
                 retry_after = None
             if resp.status and resp.status not in RETRY_STATUSES:
                 break
@@ -176,9 +183,9 @@ class HttpClient:
                 wait = 2 ** attempt
                 if retry_after and str(retry_after).isdigit():
                     wait = min(int(retry_after), 30)
-                log.debug("retrying %s in %ss (%s)", full_url, wait, resp.describe())
+                log.debug("retrying %s in %ss (%s)", redact(full_url), wait, resp.describe())
                 time.sleep(wait)
-        log.debug("GET %s -> %s in %.1fs", full_url[:200], resp.describe(), time.monotonic() - started)
+        log.debug("GET %s -> %s in %.1fs", redact(full_url)[:200], resp.describe(), time.monotonic() - started)
         if use_cache and resp.status:
             self._cache_write(cache_key, resp)
         return resp

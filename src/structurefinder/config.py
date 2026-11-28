@@ -21,6 +21,7 @@ class Config:
     contact: str | None = None
     companies_house_key: str | None = None
     permid_key: str | None = None
+    sam_key: str | None = None  # SAM.gov public API key (10 requests/day without a role)
     max_identifier_lookups: int = 60  # GLEIF exact-name lookups for name-only records
     cache_dir: Path | None = None  # None disables the cache
     cache_ttl_hours: float = 24.0
@@ -49,6 +50,7 @@ class Config:
             contact=os.environ.get("STRUCTUREFINDER_CONTACT") or None,
             companies_house_key=os.environ.get("COMPANIES_HOUSE_API_KEY") or None,
             permid_key=os.environ.get("STRUCTUREFINDER_PERMID_KEY") or None,
+            sam_key=os.environ.get("STRUCTUREFINDER_SAM_KEY") or None,
             nic_dir=Path(os.environ["STRUCTUREFINDER_NIC_DIR"]) if os.environ.get("STRUCTUREFINDER_NIC_DIR") else None,
             cache_dir=default_cache_dir(),
         )
