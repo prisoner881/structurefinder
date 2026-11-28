@@ -106,6 +106,10 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
   - organisation owners of the entity if it is an enrolled provider (parents).
 - **Updates:** monthly (hospitals, nursing facilities) or quarterly (others).
 
+## Running several processes at once
+
+Rate limits are kept per process. When several structurefinder processes run side by side (batch or regression runs), set `STRUCTUREFINDER_RATE_SHARE` to the number of processes, so that together they stay within each host's limit (e.g. SEC's 10 requests per second). `tools/regress.py` sets it automatically.
+
 ## IRS Form 990 Schedule R (US non-profits)
 
 - **Name → EIN:** ProPublica Nonprofit Explorer search API, `https://projects.propublica.org/nonprofits/api/v2/search.json?q=…` (no key). Used only when exactly one organisation has the entity's exact legal name. ProPublica's state is the mailing address, not the state of incorporation, so it is never used to choose between same-named organisations. An EIN already known from SEC is used directly. ProPublica's XML download pages are disallowed for robots and are **not** used.

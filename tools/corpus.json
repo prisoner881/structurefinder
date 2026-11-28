@@ -1,39 +1,527 @@
 {
-  "_comment": "Regression corpus: companies the tool is evaluated on. 'df' names a domainfinder JSON file (looked up in $SF_DF_DIR) if one was used; 'ferc' adds the FERC Form 1 database ($SF_FERC1_DB).",
-  "companies": [
-    {"domain": "adp.com", "sector": "54 Professional services", "df": "df_adp_com.json"},
-    {"domain": "docusign.com", "sector": "51 Information", "df": "df_docusign_com.json"},
-    {"domain": "jamf.com", "sector": "51 Information", "df": "df_jamf_com.json"},
-    {"domain": "rmu.edu", "sector": "61 Education", "df": "df_rmu_edu.json"},
-    {"domain": "globalpayments.com", "sector": "52 Finance", "df": "df_globalpayments_com.json"},
-    {"domain": "fiserv.com", "sector": "52 Finance", "df": "df_fiserv_com.json"},
-    {"domain": "dell.com", "sector": "33 Manufacturing", "df": "df_dell_com.json"},
-    {"domain": "informadb.pt", "sector": "54 Professional services", "df": "df_informadb_pt.json"},
-    {"domain": "extremenetworks.com", "sector": "33 Manufacturing", "df": "df_extremenetworks_com.json"},
-    {"domain": "truist.com", "sector": "52 Finance", "df": "df_truist_com.json"},
-    {"domain": "oracle.com", "sector": "51 Information", "df": "df_oracle_com.json"},
-    {"domain": "amazon.com", "sector": "44-45 Retail", "df": "df_amazon_com.json"},
-    {"domain": "wellsfargo.com", "sector": "52 Finance", "df": "df_wellsfargo_com.json"},
-    {"domain": "jpmorganchase.com", "sector": "52 Finance", "df": "df_jpmorganchase_com.json"},
-    {"domain": "bankofamerica.com", "sector": "52 Finance", "df": "df_bankofamerica_com.json"},
-    {"domain": "broadcom.com", "sector": "33 Manufacturing", "df": "df_broadcom.json"},
-    {"domain": "lung.org", "sector": "81 Other services (non-profit)", "ferc": true},
-    {"domain": "cancer.org", "sector": "81 Other services (non-profit)", "ferc": true},
-    {"domain": "salvationarmy.org", "sector": "81 Other services (non-profit)", "ferc": true},
-    {"domain": "tva.gov", "sector": "22 Utilities", "ferc": true},
-    {"domain": "cobbemc.com", "sector": "22 Utilities", "ferc": true},
-    {"domain": "coned.com", "sector": "22 Utilities", "ferc": true},
-    {"domain": "kslaw.com", "sector": "54 Professional services"},
-    {"domain": "alston.com", "sector": "54 Professional services"},
-    {"domain": "cov.com", "sector": "54 Professional services"},
-    {"domain": "exxonmobil.com", "sector": "21 Mining, oil & gas"},
-    {"domain": "chevron.com", "sector": "21 Mining, oil & gas"},
-    {"domain": "conocophillips.com", "sector": "21 Mining, oil & gas"},
-    {"domain": "aa.com", "sector": "48-49 Transportation"},
-    {"domain": "united.com", "sector": "48-49 Transportation"},
-    {"domain": "geico.com", "sector": "52 Finance"},
-    {"domain": "instagram.com", "sector": "51 Information"},
-    {"domain": "verizon.com", "sector": "51 Information"},
-    {"domain": "fishinco.com", "sector": "42 Wholesale trade"}
-  ]
+ "_comment": "Regression corpus: companies the tool is evaluated on. 'df' names a domainfinder JSON file (looked up in $SF_DF_DIR) if one was used; 'ferc' adds the FERC Form 1 database ($SF_FERC1_DB).",
+ "companies": [
+  {
+   "domain": "adp.com",
+   "sector": "54 Professional services",
+   "df": "df_adp_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "docusign.com",
+   "sector": "51 Information",
+   "df": "df_docusign_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "jamf.com",
+   "sector": "51 Information",
+   "df": "df_jamf_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "rmu.edu",
+   "sector": "61 Education",
+   "df": "df_rmu_edu.json",
+   "loop": 0
+  },
+  {
+   "domain": "globalpayments.com",
+   "sector": "52 Finance",
+   "df": "df_globalpayments_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "fiserv.com",
+   "sector": "52 Finance",
+   "df": "df_fiserv_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "dell.com",
+   "sector": "33 Manufacturing",
+   "df": "df_dell_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "informadb.pt",
+   "sector": "54 Professional services",
+   "df": "df_informadb_pt.json",
+   "loop": 0
+  },
+  {
+   "domain": "extremenetworks.com",
+   "sector": "33 Manufacturing",
+   "df": "df_extremenetworks_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "truist.com",
+   "sector": "52 Finance",
+   "df": "df_truist_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "oracle.com",
+   "sector": "51 Information",
+   "df": "df_oracle_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "amazon.com",
+   "sector": "44-45 Retail",
+   "df": "df_amazon_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "wellsfargo.com",
+   "sector": "52 Finance",
+   "df": "df_wellsfargo_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "jpmorganchase.com",
+   "sector": "52 Finance",
+   "df": "df_jpmorganchase_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "bankofamerica.com",
+   "sector": "52 Finance",
+   "df": "df_bankofamerica_com.json",
+   "loop": 0
+  },
+  {
+   "domain": "broadcom.com",
+   "sector": "33 Manufacturing",
+   "df": "df_broadcom.json",
+   "loop": 0
+  },
+  {
+   "domain": "lung.org",
+   "sector": "81 Other services (non-profit)",
+   "ferc": true,
+   "loop": 0
+  },
+  {
+   "domain": "cancer.org",
+   "sector": "81 Other services (non-profit)",
+   "ferc": true,
+   "loop": 0
+  },
+  {
+   "domain": "salvationarmy.org",
+   "sector": "81 Other services (non-profit)",
+   "ferc": true,
+   "loop": 0
+  },
+  {
+   "domain": "tva.gov",
+   "sector": "22 Utilities",
+   "ferc": true,
+   "loop": 0
+  },
+  {
+   "domain": "cobbemc.com",
+   "sector": "22 Utilities",
+   "ferc": true,
+   "loop": 0
+  },
+  {
+   "domain": "coned.com",
+   "sector": "22 Utilities",
+   "ferc": true,
+   "loop": 0
+  },
+  {
+   "domain": "kslaw.com",
+   "sector": "54 Professional services",
+   "loop": 0
+  },
+  {
+   "domain": "alston.com",
+   "sector": "54 Professional services",
+   "loop": 0
+  },
+  {
+   "domain": "cov.com",
+   "sector": "54 Professional services",
+   "loop": 0
+  },
+  {
+   "domain": "exxonmobil.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 0
+  },
+  {
+   "domain": "chevron.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 0
+  },
+  {
+   "domain": "conocophillips.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 0
+  },
+  {
+   "domain": "aa.com",
+   "sector": "48-49 Transportation",
+   "loop": 0
+  },
+  {
+   "domain": "united.com",
+   "sector": "48-49 Transportation",
+   "loop": 0
+  },
+  {
+   "domain": "geico.com",
+   "sector": "52 Finance",
+   "loop": 0
+  },
+  {
+   "domain": "instagram.com",
+   "sector": "51 Information",
+   "loop": 0
+  },
+  {
+   "domain": "verizon.com",
+   "sector": "51 Information",
+   "loop": 0
+  },
+  {
+   "domain": "fishinco.com",
+   "sector": "42 Wholesale trade",
+   "loop": 0
+  },
+  {
+   "domain": "weyerhaeuser.com",
+   "sector": "11 Agriculture, forestry, fishing",
+   "loop": 1
+  },
+  {
+   "domain": "calmainefoods.com",
+   "sector": "11 Agriculture, forestry, fishing",
+   "loop": 1
+  },
+  {
+   "domain": "driscolls.com",
+   "sector": "11 Agriculture, forestry, fishing",
+   "loop": 1
+  },
+  {
+   "domain": "fcx.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 1
+  },
+  {
+   "domain": "riotinto.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 1
+  },
+  {
+   "domain": "newmont.com",
+   "sector": "21 Mining, oil & gas",
+   "loop": 1
+  },
+  {
+   "domain": "duke-energy.com",
+   "sector": "22 Utilities",
+   "loop": 1
+  },
+  {
+   "domain": "aes.com",
+   "sector": "22 Utilities",
+   "loop": 1
+  },
+  {
+   "domain": "southerncompany.com",
+   "sector": "22 Utilities",
+   "loop": 1
+  },
+  {
+   "domain": "fluor.com",
+   "sector": "23 Construction",
+   "loop": 1
+  },
+  {
+   "domain": "kiewit.com",
+   "sector": "23 Construction",
+   "loop": 1
+  },
+  {
+   "domain": "lennar.com",
+   "sector": "23 Construction",
+   "loop": 1
+  },
+  {
+   "domain": "bechtel.com",
+   "sector": "23 Construction",
+   "loop": 1
+  },
+  {
+   "domain": "3m.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 1
+  },
+  {
+   "domain": "pg.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 1
+  },
+  {
+   "domain": "caterpillar.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 1
+  },
+  {
+   "domain": "bosch.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 1
+  },
+  {
+   "domain": "sysco.com",
+   "sector": "42 Wholesale trade",
+   "loop": 1
+  },
+  {
+   "domain": "mckesson.com",
+   "sector": "42 Wholesale trade",
+   "loop": 1
+  },
+  {
+   "domain": "grainger.com",
+   "sector": "42 Wholesale trade",
+   "loop": 1
+  },
+  {
+   "domain": "walmart.com",
+   "sector": "44-45 Retail",
+   "loop": 1
+  },
+  {
+   "domain": "kroger.com",
+   "sector": "44-45 Retail",
+   "loop": 1
+  },
+  {
+   "domain": "homedepot.com",
+   "sector": "44-45 Retail",
+   "loop": 1
+  },
+  {
+   "domain": "ikea.com",
+   "sector": "44-45 Retail",
+   "loop": 1
+  },
+  {
+   "domain": "ups.com",
+   "sector": "48-49 Transportation",
+   "loop": 1
+  },
+  {
+   "domain": "fedex.com",
+   "sector": "48-49 Transportation",
+   "loop": 1
+  },
+  {
+   "domain": "maersk.com",
+   "sector": "48-49 Transportation",
+   "loop": 1
+  },
+  {
+   "domain": "delta.com",
+   "sector": "48-49 Transportation",
+   "loop": 1
+  },
+  {
+   "domain": "microsoft.com",
+   "sector": "51 Information",
+   "loop": 1
+  },
+  {
+   "domain": "netflix.com",
+   "sector": "51 Information",
+   "loop": 1
+  },
+  {
+   "domain": "comcast.com",
+   "sector": "51 Information",
+   "loop": 1
+  },
+  {
+   "domain": "blackrock.com",
+   "sector": "52 Finance",
+   "loop": 1
+  },
+  {
+   "domain": "metlife.com",
+   "sector": "52 Finance",
+   "loop": 1
+  },
+  {
+   "domain": "goldmansachs.com",
+   "sector": "52 Finance",
+   "loop": 1
+  },
+  {
+   "domain": "cbre.com",
+   "sector": "53 Real estate",
+   "loop": 1
+  },
+  {
+   "domain": "simon.com",
+   "sector": "53 Real estate",
+   "loop": 1
+  },
+  {
+   "domain": "prologis.com",
+   "sector": "53 Real estate",
+   "loop": 1
+  },
+  {
+   "domain": "accenture.com",
+   "sector": "54 Professional services",
+   "loop": 1
+  },
+  {
+   "domain": "deloitte.com",
+   "sector": "54 Professional services",
+   "loop": 1
+  },
+  {
+   "domain": "mckinsey.com",
+   "sector": "54 Professional services",
+   "loop": 1
+  },
+  {
+   "domain": "berkshirehathaway.com",
+   "sector": "55 Management of companies",
+   "loop": 1
+  },
+  {
+   "domain": "loews.com",
+   "sector": "55 Management of companies",
+   "loop": 1
+  },
+  {
+   "domain": "ielp.com",
+   "sector": "55 Management of companies",
+   "loop": 1
+  },
+  {
+   "domain": "wm.com",
+   "sector": "56 Administrative & waste",
+   "loop": 1
+  },
+  {
+   "domain": "republicservices.com",
+   "sector": "56 Administrative & waste",
+   "loop": 1
+  },
+  {
+   "domain": "adecco.com",
+   "sector": "56 Administrative & waste",
+   "loop": 1
+  },
+  {
+   "domain": "cintas.com",
+   "sector": "56 Administrative & waste",
+   "loop": 1
+  },
+  {
+   "domain": "harvard.edu",
+   "sector": "61 Education",
+   "loop": 1
+  },
+  {
+   "domain": "phoenix.edu",
+   "sector": "61 Education",
+   "loop": 1
+  },
+  {
+   "domain": "stridelearning.com",
+   "sector": "61 Education",
+   "loop": 1
+  },
+  {
+   "domain": "hcahealthcare.com",
+   "sector": "62 Health care",
+   "loop": 1
+  },
+  {
+   "domain": "unitedhealthgroup.com",
+   "sector": "62 Health care",
+   "loop": 1
+  },
+  {
+   "domain": "mayoclinic.org",
+   "sector": "62 Health care",
+   "loop": 1
+  },
+  {
+   "domain": "kp.org",
+   "sector": "62 Health care",
+   "loop": 1
+  },
+  {
+   "domain": "thewaltdisneycompany.com",
+   "sector": "71 Arts & entertainment",
+   "loop": 1
+  },
+  {
+   "domain": "livenation.com",
+   "sector": "71 Arts & entertainment",
+   "loop": 1
+  },
+  {
+   "domain": "mlb.com",
+   "sector": "71 Arts & entertainment",
+   "loop": 1
+  },
+  {
+   "domain": "marriott.com",
+   "sector": "72 Accommodation & food",
+   "loop": 1
+  },
+  {
+   "domain": "mcdonalds.com",
+   "sector": "72 Accommodation & food",
+   "loop": 1
+  },
+  {
+   "domain": "starbucks.com",
+   "sector": "72 Accommodation & food",
+   "loop": 1
+  },
+  {
+   "domain": "redcross.org",
+   "sector": "81 Other services (non-profit)",
+   "loop": 1
+  },
+  {
+   "domain": "ymca.org",
+   "sector": "81 Other services (non-profit)",
+   "loop": 1
+  },
+  {
+   "domain": "unitedway.org",
+   "sector": "81 Other services (non-profit)",
+   "loop": 1
+  },
+  {
+   "domain": "usps.com",
+   "sector": "92 Public administration",
+   "loop": 1
+  },
+  {
+   "domain": "amtrak.com",
+   "sector": "92 Public administration",
+   "loop": 1
+  },
+  {
+   "domain": "fanniemae.com",
+   "sector": "92 Public administration",
+   "loop": 1
+  }
+ ]
 }

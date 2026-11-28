@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.13.1] - 2026-11-28
+
+### Added
+- `STRUCTUREFINDER_RATE_SHARE=N`: when N processes run side by side, each keeps to 1/N of every host's rate limit, so together they stay within it. `tools/regress.py` sets it to its worker count.
+- Evaluation corpus extended with loop 1: 66 new companies, three or four from each of the 20 NAICS sectors (public, private, foreign, non-profit and government organisations).
+
 ## [0.13.0] - 2026-11-28
 
 ### Added

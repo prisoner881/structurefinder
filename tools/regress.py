@@ -51,7 +51,7 @@ def snapshot(d: dict) -> dict:
 
 def run(outdir: Path, only: set[str] | None, workers: int, extra: list[str]) -> None:
     outdir.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ)
+    env = dict(os.environ, STRUCTUREFINDER_RATE_SHARE=str(workers))  # stay within each host's limit overall
     cache = env.get("SF_CACHE_DIR")
     df_dir = Path(env["SF_DF_DIR"]) if env.get("SF_DF_DIR") else None
     ferc = env.get("SF_FERC1_DB")

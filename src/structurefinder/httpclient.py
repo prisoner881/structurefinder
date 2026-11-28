@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -77,6 +78,12 @@ class HttpClient:
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.ttl = ttl_seconds
         self.timeout = timeout
+        # When N structurefinder processes run side by side (batch runs), each keeps
+        # to 1/N of every host's rate limit: STRUCTUREFINDER_RATE_SHARE=N.
+        try:
+            self.rate_share = max(1, int(os.environ.get("STRUCTUREFINDER_RATE_SHARE", "1")))
+        except ValueError:
+            self.rate_share = 1
         self._local = threading.local()
         self._host_locks: dict[str, threading.Lock] = {}
         self._host_last: dict[str, float] = {}
@@ -99,7 +106,7 @@ class HttpClient:
     def _wait_for_host(self, host: str) -> None:
         with self._meta_lock:
             lock = self._host_locks.setdefault(host, threading.Lock())
-        interval = HOST_INTERVALS.get(host, DEFAULT_INTERVAL)
+        interval = HOST_INTERVALS.get(host, DEFAULT_INTERVAL) * self.rate_share
         with lock:
             last = self._host_last.get(host, 0.0)
             delay = last + interval - time.monotonic()
