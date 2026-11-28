@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .context import Context
+from .sources.cms import Cms
 from .sources.companies_house import CompaniesHouse
 from .sources.entra import Entra
 from .sources.fdic import Fdic
@@ -26,3 +27,4 @@ class Services:
         self.fdic = Fdic(ctx)
         self.nic = Nic(ctx)
         self.permid = PermId(ctx)
+        self.cms = Cms(ctx)

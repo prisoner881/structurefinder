@@ -8,6 +8,7 @@ from . import jurisdictions, names
 from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, ULTIMATE, UNSPECIFIED,
                      BrandHint, BrandOrigin, Claim, Entity, Evidence, OrgRef)
 from .services import Services
+from .sources import cms as cms_mod
 from .sources import fdic as fdic_mod
 from .sources import gleif as gleif_mod
 from .sources.website import SiteInfo
@@ -45,7 +46,7 @@ class Collector:
     def run(self) -> tuple[list[Claim], dict]:
         steps = [self.gleif_parents, self.companies_house_parents, self.wikidata_relations,
                  self.website_statements, self.sec_reverse_parents, self.gleif_children,
-                 self.sec_children, self.fdic_relations, self.nic_relations]
+                 self.sec_children, self.fdic_relations, self.nic_relations, self.cms_relations]
         for step in steps:
             try:
                 step()
@@ -311,4 +312,42 @@ class Collector:
                 statement=(f"Federal Reserve NIC: controlled by {me.name if me else rssd}"
                            + (" directly." if depth == 1 else f" indirectly ({depth} levels down).")),
                 url=url))
+
+    # -- healthcare: CMS enrolment ownership ------------------------------------------
+    def cms_relations(self) -> None:
+        """Medicare-enrolled providers owned by the entity, and owners of the
+        entity if it is itself such a provider (CMS "All Owners" data)."""
+        e = self.entity.org
+        if e.jurisdiction and not e.jurisdiction.startswith("US"):
+            return
+        cms = self.svc.cms
+        names_ = e.all_names()
+        seen = set()
+        for row in cms.owned_by(names_):
+            key = (row.provider_id or row.provider, row.dataset)
+            if key in seen or not row.provider:
+                continue
+            seen.add(key)
+            controlling = row.percent is not None and row.percent > 50
+            pct = f"{row.percent:g}%" if row.percent is not None else "no percentage stated"
+            self.add(SUBSIDIARY, DIRECT if row.direct else INDIRECT, OrgRef(name=row.provider), Evidence(
+                source="cms", method="cms:all-owners", tier=TIER_A if controlling else TIER_B,
+                statement=(f"CMS {row.dataset} enrolment data: {row.owner} holds a {row.role.lower()} "
+                           f"({pct}) in {row.provider}."),
+                url=f"https://data.cms.gov/data-api/v1/dataset/{cms_mod.DATASETS[row.dataset]}/data",
+                details={"pecos_associate_id": row.provider_id, "percent_owned": row.percent}))
+        seen = set()
+        for row in cms.owners_of(names_):
+            key = row.owner_id or row.owner
+            if key in seen:
+                continue
+            seen.add(key)
+            controlling = row.percent is not None and row.percent > 50
+            pct = f"{row.percent:g}%" if row.percent is not None else "no percentage stated"
+            self.add(PARENT, DIRECT if row.direct else UNSPECIFIED, OrgRef(name=row.owner), Evidence(
+                source="cms", method="cms:all-owners", tier=TIER_A if controlling else TIER_B,
+                statement=(f"CMS {row.dataset} enrolment data: {row.owner} holds a {row.role.lower()} "
+                           f"({pct}) in {row.provider}."),
+                url=f"https://data.cms.gov/data-api/v1/dataset/{cms_mod.DATASETS[row.dataset]}/data",
+                details={"pecos_associate_id": row.owner_id, "percent_owned": row.percent}))
 

@@ -446,7 +446,30 @@ class Resolver:
         notes.append(f"No organisation matching '{name}' was found.")
         return [], "unresolved", None
 
+    def _link_sec(self, c: Candidate) -> None:
+        """If the entity has no SEC CIK, look its exact legal name up in SEC's
+        company list; keep the CIK only if exactly one filer matches and its
+        state of incorporation is compatible."""
+        if c.org.cik or not self.svc.sec.enabled:
+            return
+        found = {}
+        for n in c.org.all_names():
+            if not names.has_legal_suffix(n):
+                continue
+            key = names.canonical(n)
+            for t in self.svc.sec.search_by_name(n):
+                if names.canonical(sec_mod.clean_sec_name(t.get("title"))) != key:
+                    continue
+                ref = self.svc.sec.orgref(str(t["cik_str"]))
+                if ref and jurisdictions.compatible(ref.jurisdiction, c.org.jurisdiction):
+                    found[ref.cik] = ref
+        if len(found) == 1:
+            ref = next(iter(found.values()))
+            c.org.absorb(ref)
+            c.sources.add("sec")
+
     def _to_entity(self, c: Candidate, domain: str | None) -> Entity:
+        self._link_sec(c)
         if c.org.wikidata:
             for alias in self.svc.wikidata.organisation_aliases(c.org.wikidata):
                 # only aliases that share the entity's core name ("Dell Computer

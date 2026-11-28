@@ -127,7 +127,7 @@ class Wikidata:
 
     def sparql(self, query: str) -> list[dict]:
         resp = self.ctx.http.get(ENDPOINT, params={"query": query},
-                                 headers={"Accept": "application/sparql-results+json"}, timeout=65, retries=1)
+                                 headers={"Accept": "application/sparql-results+json"}, timeout=65, retries=3)
         if not resp.ok:
             self.ctx.error(self.family, f"SPARQL query failed: {resp.describe()}")
             return []

@@ -97,6 +97,15 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Trust:** the domains are taken as belonging to the group without re-verification. The organisation names on them are evidence only through the rules in METHODOLOGY section 7: tier B for subsidiary claims, and attribution of domains.
 - **Lookups:** RDAP registrant for plain-list domains (capped), and GLEIF name searches for organisations named on related domains (capped).
 
+## CMS "All Owners" (US healthcare providers)
+
+- **API:** `https://data.cms.gov/data-api/v1/dataset/{uuid}/data` (no key), with CONTAINS filters on the owner or provider name. Datasets: Hospital, Skilled Nursing Facility, Home Health Agency, Hospice, FQHC and Rural Health Clinic "All Owners" (stable "latest" UUIDs, in `src/structurefinder/sources/cms.py`).
+- **Content:** for every Medicare-enrolled provider, each organisation or person with a 5%-or-greater direct or indirect ownership interest, the percentage, and owner-type flags (holding company, private equity, REIT…). Identifiers are PECOS associate IDs.
+- **Used for:**
+  - providers owned by the entity: above 50% is tier A; a role without a percentage is tier B;
+  - organisation owners of the entity if it is an enrolled provider (parents).
+- **Updates:** monthly (hospitals, nursing facilities) or quarterly (others).
+
 ## LSEG Open PermID (optional)
 
 - **API:** record matching, `POST https://api-eit.refinitiv.com/permid/match`. Needs a free API token: `--permid-key` / `STRUCTUREFINDER_PERMID_KEY`. **Dormant without one.**

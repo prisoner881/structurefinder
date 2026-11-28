@@ -49,6 +49,7 @@ Selection rules:
 - After selection, other candidates are folded in when their names agree, their jurisdictions are compatible and their identifiers don't conflict, **and** either:
   - they are also tied to the domain (e.g. Wikidata's "LinkedIn" and GLEIF's "LINKEDIN CORPORATION" named on linkedin.com), or
   - they are the **only** record whose legal name exactly equals the supplied name (e.g. GLEIF's "Siemens Aktiengesellschaft" for `--domain siemens.com --name "Siemens Aktiengesellschaft"`).
+- **SEC linking.** If the resolved entity has no SEC CIK, its exact legal name is looked up in SEC's company list. The CIK is kept only if exactly one filer matches and its state of incorporation is compatible.
 - **With only a name**, the candidate must be corroborated by at least two independent sources linked by identifiers (e.g. GLEIF and Wikidata via the LEI). Alternatively, the supplied name must include a legal form and match exactly **one** GLEIF record.
 - If more than one candidate survives, the result is **ambiguous**: the candidates are listed and no relationships are reported.
 
@@ -56,7 +57,7 @@ Selection rules:
 
 | Tier | Meaning | Sources |
 |---|---|---|
-| **A** | authoritative, sufficient alone | GLEIF relationship with corroboration level `FULLY_CORROBORATED` or `PARTIALLY_CORROBORATED`; SEC Exhibit 21 of the entity's own latest annual report; SEC Exhibit 21 of another registrant listing the entity's exact legal name in the same register; Companies House corporate PSC with majority control; FDIC regulatory high holder; Federal Reserve NIC controlling relationship |
+| **A** | authoritative, sufficient alone | GLEIF relationship with corroboration level `FULLY_CORROBORATED` or `PARTIALLY_CORROBORATED`; SEC Exhibit 21 of the entity's own latest annual report; SEC Exhibit 21 of another registrant listing the entity's exact legal name in the same register; Companies House corporate PSC with majority control; FDIC regulatory high holder; Federal Reserve NIC controlling relationship; CMS enrolment ownership above 50% |
 | **B** | credible but noisy, needs a second independent source | a domain supplied as the group's (domainfinder) that is registered to the organisation; GLEIF `ENTITY_SUPPLIED_ONLY` relationships; Wikidata P749/P355 statements and P127 statements that indicate control (section 1); website statements and schema.org data; SEC Exhibit 21 matches that rest on the name only |
 | **C** | hint only, never counted | Entra tenant matches and RDAP registrants (used only to verify *domains*) |
 
@@ -67,7 +68,7 @@ GLEIF records are discarded if the relationship is not `ACTIVE`, its relationshi
 Claims from all sources are clustered by counterparty. Clustering uses shared identifiers, or matching names (exact, or equal apart from a missing legal form) with compatible jurisdictions and no conflicting identifiers. For each cluster:
 
 - **accepted, confidence `high`**: at least one tier-A source;
-- **accepted, confidence `medium`**: a **current self-reported GLEIF relationship** (corroboration `ENTITY_SUPPLIED_ONLY`, active, published, not lapsed, updated within the last 18 months), even on its own; *or* at least two **independent source families** at tier B or better. The families are `gleif`, `sec`, `wikidata`, `companies_house`, `fdic`, `fed_nic`, `website` and `domain_ownership`, and two claims from the same family count once;
+- **accepted, confidence `medium`**: a **current self-reported GLEIF relationship** (corroboration `ENTITY_SUPPLIED_ONLY`, active, published, not lapsed, updated within the last 18 months), even on its own; *or* at least two **independent source families** at tier B or better. The families are `gleif`, `sec`, `wikidata`, `companies_house`, `fdic`, `fed_nic`, `cms`, `website` and `domain_ownership`, and two claims from the same family count once;
 - **rejected** otherwise. Rejected claims are visible only with `--show-unconfirmed`, together with the reason.
 
 A claim that refers to the entity itself is ignored.

@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-11-28
+
+### Added
+- **CMS "All Owners" data** (data.cms.gov, no key) for US healthcare providers: hospitals, skilled nursing facilities, home health agencies, hospices, FQHCs and rural health clinics.
+  - Providers in which the entity holds a stated ownership interest **above 50%** become tier-A subsidiaries (direct or indirect, per the filing's role).
+  - An ownership role without a percentage is tier B.
+  - If the entity is itself an enrolled provider, its organisation owners above 50% become parents.
+  - Non-healthcare companies match nothing.
+  - HCA Healthcare: 149 providers from CMS, 153 confirmed by both CMS and SEC.
+- **SEC CIK linking by exact legal name.** An entity resolved without a CIK (e.g. Wikidata has none) is looked up in SEC's company list. The CIK is kept only if exactly one filer has that exact legal name and its state of incorporation is compatible. HCA Healthcare now reads its Exhibit 21 (2,571 subsidiaries).
+
+### Changed
+- Wikidata SPARQL requests retry up to three times, honouring the endpoint's `Retry-After` after HTTP 429.
+
 ## [0.5.0] - 2026-11-28
 
 ### Added
