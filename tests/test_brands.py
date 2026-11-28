@@ -59,7 +59,7 @@ def test_name_domains():
     assert name_domains("SunTrust Bank", "US-GA") == ["suntrustbank.com", "suntrust.com"]
     assert name_domains("BB&T", "US-NC") == ["bbandt.com", "bbt.com"]
     assert name_domains("Berkshire Hathaway Energy Holdings Company", "US-IA") == ["berkshirehathawayenergy.com"]
-    assert name_domains("Example Bank, National Association", None) == ["example.com"]
+    assert name_domains("Example Bank, National Association", None) == ["examplebank.com", "example.com"]
     assert name_domains("Holdings LLC", None) == []  # not distinctive
 
 

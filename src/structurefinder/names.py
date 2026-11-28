@@ -55,6 +55,8 @@ _PHRASE_MAP = [
     ("sociedad de responsabilidad limitada", "srl"),
     ("besloten vennootschap", "bv"),
     ("naamloze vennootschap", "nv"),
+    ("national association", "na"),          # US national banks: "N.A."
+    ("federal savings bank", "fsb"),
     ("private ltd", "pvt ltd"),
     ("proprietary ltd", "pty ltd"),
     ("kabushiki kaisha", "kk"),

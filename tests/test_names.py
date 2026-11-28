@@ -11,6 +11,8 @@ def test_canonical_normalises_legal_forms_and_punctuation():
     assert names.canonical("McDonald's Corporation") == "mcdonalds corp"
     assert names.canonical("The Coca-Cola Company") == "coca cola co"
     assert names.canonical("Foo Sp. z o.o.") == "foo sp zoo"
+    assert names.canonical("JPMorgan Chase Bank, National Association") == names.canonical("JPMORGAN CHASE BANK, N.A.")
+    assert names.split_suffix("Example Bank, N.A.") == ("example bank", ("na",))
 
 
 def test_split_suffix():

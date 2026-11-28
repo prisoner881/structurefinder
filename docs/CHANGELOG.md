@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-11-28
+
+### Fixed
+- Name matching treats "National Association" as the legal form "N.A." (and "Federal Savings Bank" as "FSB"), so "JPMorgan Chase Bank, National Association" matches GLEIF's "JPMORGAN CHASE BANK, N.A.". A name-only lookup of the bank had been reported as ambiguous. It now resolves, and its parent JPMorgan Chase & Co. is confirmed by FDIC and GLEIF.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added
