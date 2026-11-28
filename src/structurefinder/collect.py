@@ -46,7 +46,8 @@ class Collector:
     def run(self) -> tuple[list[Claim], dict]:
         steps = [self.gleif_parents, self.companies_house_parents, self.wikidata_relations,
                  self.website_statements, self.sec_reverse_parents, self.gleif_children,
-                 self.sec_children, self.fdic_relations, self.nic_relations, self.cms_relations]
+                 self.sec_children, self.fdic_relations, self.nic_relations, self.cms_relations,
+                 self.irs990_relations]
         for step in steps:
             try:
                 step()
@@ -351,3 +352,48 @@ class Collector:
                 url=f"https://data.cms.gov/data-api/v1/dataset/{cms_mod.DATASETS[row.dataset]}/data",
                 details={"pecos_associate_id": row.owner_id, "percent_owned": row.percent}))
 
+    # -- non-profits: IRS Form 990 Schedule R -----------------------------------------
+    def irs990_relations(self) -> None:
+        """Organisations a US non-profit reports controlling on Schedule R of its
+        latest Form 990 (disregarded entities, controlled tax-exempt organisations,
+        majority-owned or controlled taxable partnerships and corporations)."""
+        e = self.entity.org
+        if not self.ctx.config.irs990 or (e.jurisdiction and not e.jurisdiction.startswith("US")):
+            return
+        irs = self.svc.irs990
+        found = (e.ein, e.name) if e.ein else irs.find_ein(e.all_names(), e.jurisdiction)
+        if not found:
+            return
+        ein, filer = found
+        e.ein = e.ein or ein
+        sched = irs.schedule_r(ein)
+        if not sched:
+            return
+        period = f"{sched.tax_period[:4]}-{sched.tax_period[4:]}" if len(sched.tax_period) == 6 else sched.tax_period
+        url = f"https://projects.propublica.org/nonprofits/organizations/{int(ein)}"
+        me = sched.filer_name or filer
+        seen = set()
+        for r in sched.related:
+            if not r.controlled or (r.ein and r.ein == ein):
+                continue
+            key = r.ein or names.canonical(r.name)
+            if key in seen:
+                continue
+            seen.add(key)
+            direct = (not r.direct_controller
+                      or names.any_names_match([r.direct_controller], e.all_names() + [me]))
+            label = {"disregarded": "disregarded entity (Part I)",
+                     "tax-exempt": "controlled related tax-exempt organisation (Part II)",
+                     "partnership": "related partnership (Part III)",
+                     "corporation": "related corporation/trust (Part IV)"}[r.part]
+            share = f", {r.percent:g}% owned" if r.percent is not None and r.part != "disregarded" else ""
+            via = "" if direct else f", via {r.direct_controller}"
+            jur = r.domicile if r.domicile else None
+            self.add(SUBSIDIARY, DIRECT if direct else INDIRECT,
+                     OrgRef(name=r.name, ein=r.ein, jurisdiction=jur), Evidence(
+                         source="irs990", method="irs990:schedule-r", tier=TIER_A,
+                         statement=(f"IRS Form 990 Schedule R of {me} (EIN {ein}, tax period {period}): "
+                                    f"{r.name} listed as {label}{share}{via}."),
+                         url=url, as_of=period,
+                         details={"ein": r.ein, "part": r.part, "percent_owned": r.percent,
+                                  "irs_object_id": sched.object_id}))

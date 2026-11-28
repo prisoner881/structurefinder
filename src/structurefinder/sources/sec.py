@@ -113,6 +113,8 @@ class Sec:
             jurisdiction=juris,
             other_names=[clean_sec_name(f.get("name")) for f in sub.get("formerNames", []) if f.get("name")],
             websites=[w for w in (sub.get("website"),) if w],
+            ein=(sub.get("ein") or None) if str(sub.get("ein") or "").isdigit() and len(str(sub.get("ein"))) == 9
+            else None,
         )
 
     # -- subsidiary exhibits -----------------------------------------------

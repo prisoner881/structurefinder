@@ -57,7 +57,7 @@ Selection rules:
 
 | Tier | Meaning | Sources |
 |---|---|---|
-| **A** | authoritative, sufficient alone | GLEIF relationship with corroboration level `FULLY_CORROBORATED` or `PARTIALLY_CORROBORATED`; SEC Exhibit 21 of the entity's own latest annual report; SEC Exhibit 21 of another registrant listing the entity's exact legal name in the same register; Companies House corporate PSC with majority control; FDIC regulatory high holder; Federal Reserve NIC controlling relationship; CMS enrolment ownership above 50% |
+| **A** | authoritative, sufficient alone | GLEIF relationship with corroboration level `FULLY_CORROBORATED` or `PARTIALLY_CORROBORATED`; SEC Exhibit 21 of the entity's own latest annual report; SEC Exhibit 21 of another registrant listing the entity's exact legal name in the same register; Companies House corporate PSC with majority control; FDIC regulatory high holder; Federal Reserve NIC controlling relationship; CMS enrolment ownership above 50%; IRS Form 990 Schedule R of a US non-profit listing an organisation it controls (disregarded entity, controlled tax-exempt organisation, or a taxable partnership/corporation it controls or owns above 50%) |
 | **B** | credible but noisy, needs a second independent source | a domain supplied as the group's (domainfinder) that is registered to the organisation; GLEIF `ENTITY_SUPPLIED_ONLY` relationships; Wikidata P749/P355 statements and P127 statements that indicate control (section 1); website statements and schema.org data; SEC Exhibit 21 matches that rest on the name only |
 | **C** | hint only, never counted | Entra tenant matches and RDAP registrants (used only to verify *domains*) |
 
@@ -68,7 +68,7 @@ GLEIF records are discarded if the relationship is not `ACTIVE`, its relationshi
 Claims from all sources are clustered by counterparty. Clustering uses shared identifiers, or matching names (exact, or equal apart from a missing legal form) with compatible jurisdictions and no conflicting identifiers. For each cluster:
 
 - **accepted, confidence `high`**: at least one tier-A source;
-- **accepted, confidence `medium`**: a **current self-reported GLEIF relationship** (corroboration `ENTITY_SUPPLIED_ONLY`, active, published, not lapsed, updated within the last 18 months), even on its own; *or* at least two **independent source families** at tier B or better. The families are `gleif`, `sec`, `wikidata`, `companies_house`, `fdic`, `fed_nic`, `cms`, `website` and `domain_ownership`, and two claims from the same family count once;
+- **accepted, confidence `medium`**: a **current self-reported GLEIF relationship** (corroboration `ENTITY_SUPPLIED_ONLY`, active, published, not lapsed, updated within the last 18 months), even on its own; *or* at least two **independent source families** at tier B or better. The families are `gleif`, `sec`, `wikidata`, `companies_house`, `fdic`, `fed_nic`, `cms`, `irs990`, `website` and `domain_ownership`, and two claims from the same family count once;
 - **rejected** otherwise. Rejected claims are visible only with `--show-unconfirmed`, together with the reason.
 
 A claim that refers to the entity itself is ignored.

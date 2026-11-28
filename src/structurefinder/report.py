@@ -172,7 +172,7 @@ def _rel_text(w, r: Relationship) -> None:
 
 
 CSV_FIELDS = ["relation", "name", "jurisdiction", "relationship", "confidence", "domain", "all_domains",
-              "domain_status", "domain_notice", "lei", "cik", "wikidata", "uk_company_number", "rssd", "fdic_cert",
+              "domain_status", "domain_notice", "lei", "cik", "wikidata", "uk_company_number", "rssd", "fdic_cert", "ein",
               "evidence_sources", "evidence_urls"]
 
 
@@ -201,6 +201,7 @@ def to_csv(result: Result, show_unconfirmed: bool = False) -> str:
             "uk_company_number": ids.get("uk_company_number", ""),
             "rssd": ids.get("rssd", ""),
             "fdic_cert": ids.get("fdic_cert", ""),
+            "ein": ids.get("ein", ""),
             "evidence_sources": " ".join(sorted({f"{e.source}:{e.tier}" for e in r.evidence})),
             "evidence_urls": " ".join(dict.fromkeys(e.url for e in r.evidence if e.url)),
         })

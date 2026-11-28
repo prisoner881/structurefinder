@@ -136,7 +136,7 @@ class HttpClient:
         hdrs = {"User-Agent": user_agent or self.user_agent}
         if headers:
             hdrs.update(headers)
-        cache_key = full_url + "|" + hdrs.get("Accept", "")
+        cache_key = full_url + "|" + hdrs.get("Accept", "") + "|" + hdrs.get("Range", "")
         if use_cache:
             cached = self._cache_read(cache_key)
             if cached is not None:
@@ -204,4 +204,49 @@ class HttpClient:
                 time.sleep(2 ** attempt)
         log.debug("POST %s -> %s", url[:200], resp.describe())
         return resp
+
+    def download(self, url: str, dest: Path, max_age_seconds: float, timeout: float = 300) -> Path | None:
+        """Stream a (large) file to ``dest`` unless a fresh copy is already there."""
+        dest = Path(dest)
+        if dest.exists() and time.time() - dest.stat().st_mtime < max_age_seconds:
+            return dest
+        host = urlsplit(url).hostname or ""
+        self._wait_for_host(host)
+        tmp = dest.with_suffix(dest.suffix + ".part")
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with self._session().get(url, headers={"User-Agent": self.user_agent}, stream=True, timeout=timeout) as r:
+                if r.status_code != 200:
+                    log.debug("download %s -> HTTP %s", url, r.status_code)
+                    return dest if dest.exists() else None
+                with open(tmp, "wb") as fh:
+                    for chunk in r.iter_content(1 << 20):
+                        fh.write(chunk)
+            tmp.replace(dest)
+            return dest
+        except (requests.RequestException, OSError) as exc:
+            log.debug("download %s failed: %s", url, exc)
+            return dest if dest.exists() else None
+
+    def get_range(self, url: str, start: int | None, end: int | None, timeout: float = 120) -> bytes | None:
+        """Bytes ``start``..``end`` (inclusive) of a remote file; ``start=None`` means the
+        last ``end`` bytes.  Uncached; returns None on failure or if ranges are unsupported."""
+        rng = f"bytes=-{end}" if start is None else f"bytes={start}-{end}"
+        host = urlsplit(url).hostname or ""
+        for attempt in range(3):
+            self._wait_for_host(host)
+            try:
+                r = self._session().get(url, headers={"User-Agent": self.user_agent, "Range": rng}, timeout=timeout)
+            except requests.RequestException as exc:
+                log.debug("range %s %s failed: %s", url, rng, exc)
+                time.sleep(2 ** attempt)
+                continue
+            if r.status_code == 206:
+                return r.content
+            if r.status_code in RETRY_STATUSES:
+                time.sleep(2 ** attempt)
+                continue
+            log.debug("range %s %s -> HTTP %s", url, rng, r.status_code)
+            return None
+        return None
 

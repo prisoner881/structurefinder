@@ -7,7 +7,7 @@
 
 It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example facebook.com and threads.net for Meta Platforms, Inc. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP) or the site itself.
 
-It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the FDIC BankFind API and (optionally, from downloaded files) the Federal Reserve's National Information Center for US banks, CMS ownership data for US healthcare providers, the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
+It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the FDIC BankFind API and (optionally, from downloaded files) the Federal Reserve's National Information Center for US banks, CMS ownership data for US healthcare providers, IRS Form 990 Schedule R for US non-profits, the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
@@ -121,6 +121,7 @@ Only domainfinder's **owned** domains with a score of at least 70 are used (`--d
 | `--max-related-lookups N` / `--max-related-orgs N` | Limits for RDAP lookups on plain-list domains (300) and GLEIF checks of organisations named on them (40) |
 | `--permid-key KEY` | Open PermID token; only used to corroborate fuzzy name matches (env `STRUCTUREFINDER_PERMID_KEY`) |
 | `--max-identifier-lookups N` | GLEIF lookups giving name-only organisations an LEI (default 60) |
+| `--no-irs990` | Skip IRS Form 990 Schedule R (US non-profits). The first non-profit run downloads the IRS yearly index (~60–90 MB), cached for a week |
 | `--nic-dir DIR` | Read Federal Reserve NIC bulk files from DIR (see Configuration) |
 | `--no-reverse-sec` | Skip the SEC full-text search for registrants that list the company as a subsidiary |
 | `--workers N` | Parallel workers for domain verification (default 12) |

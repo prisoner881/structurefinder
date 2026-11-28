@@ -43,6 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
                                         "(env: STRUCTUREFINDER_PERMID_KEY)")
     p.add_argument("--max-identifier-lookups", type=int, default=None,
                    help="maximum GLEIF lookups giving name-only organisations an LEI (default: 60)")
+    p.add_argument("--no-irs990", action="store_true",
+                   help="skip IRS Form 990 Schedule R (US non-profits; downloads the yearly IRS index, ~90 MB, cached a week)")
     p.add_argument("--nic-dir", help="directory holding Federal Reserve NIC bulk CSV files "
                                      "(CSV_ATTRIBUTES_ACTIVE, CSV_RELATIONSHIPS; env: STRUCTUREFINDER_NIC_DIR)")
     p.add_argument("--domainfinder", action="append", default=[], metavar="FILE",
@@ -109,6 +111,8 @@ def main(argv: list[str] | None = None) -> int:
     config.related_inline = list(args.related_domain)
     if args.nic_dir:
         config.nic_dir = Path(args.nic_dir)
+    if args.no_irs990:
+        config.irs990 = False
     if args.no_brand_domains:
         config.brand_domains = False
     if args.no_reverse_sec:

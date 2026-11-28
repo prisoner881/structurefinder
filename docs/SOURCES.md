@@ -106,6 +106,16 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
   - organisation owners of the entity if it is an enrolled provider (parents).
 - **Updates:** monthly (hospitals, nursing facilities) or quarterly (others).
 
+## IRS Form 990 Schedule R (US non-profits)
+
+- **Name → EIN:** ProPublica Nonprofit Explorer search API, `https://projects.propublica.org/nonprofits/api/v2/search.json?q=…` (no key). Used only when exactly one organisation has the entity's exact legal name (state compatible). An EIN already known from SEC is used directly. ProPublica's XML download pages are disallowed for robots and are **not** used.
+- **EIN → filing:** the IRS yearly e-file index `https://apps.irs.gov/pub/epostcard/990/xml/{year}/index_{year}.csv` (~60–90 MB). It is downloaded once into the cache directory (`irs990/`) and refreshed after a week; the latest `990` return for the EIN in the current or the two previous years' index is used. Needs the disk cache (skipped with `--no-cache`).
+- **Filing XML:** read out of the IRS monthly batch ZIP (`…/{year}/{XML_BATCH_ID}.zip`, often several GB) with HTTP range requests: the ZIP's central directory, then only that return's `{OBJECT_ID}_public.xml`. A run reads a few hundred KB, not the archive.
+- **Used for (tier A, subsidiaries only):** Part I disregarded entities; Part II related tax-exempt organisations flagged as *controlled*; Part III related partnerships and Part IV related corporations/trusts that are flagged as controlled or owned above 50%. Related organisations that are not controlled (sister organisations, minority stakes, parents) are ignored. Rows naming another direct controlling entity are reported as indirect.
+- **Not covered:** Form 990-EZ/990-PF filers (no Schedule R), organisations not required to file (e.g. churches), and parent lookups (Schedule R has no "controls the filer" flag).
+- **Opt out:** `--no-irs990`.
+- **Updates:** the IRS publishes new batches monthly; returns appear months after the tax year ends.
+
 ## LSEG Open PermID (optional)
 
 - **API:** record matching, `POST https://api-eit.refinitiv.com/permid/match`. Needs a free API token: `--permid-key` / `STRUCTUREFINDER_PERMID_KEY`. **Dormant without one.**

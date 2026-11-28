@@ -8,6 +8,7 @@ from .sources.companies_house import CompaniesHouse
 from .sources.entra import Entra
 from .sources.fdic import Fdic
 from .sources.gleif import Gleif
+from .sources.irs990 import Irs990
 from .sources.nic import Nic
 from .sources.permid import PermId
 from .sources.rdap import Rdap
@@ -28,3 +29,4 @@ class Services:
         self.nic = Nic(ctx)
         self.permid = PermId(ctx)
         self.cms = Cms(ctx)
+        self.irs990 = Irs990(ctx)

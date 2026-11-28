@@ -29,6 +29,7 @@ class Config:
     domain_guessing: bool = True
     max_domain_lookups: int = 250
     brand_domains: bool = True
+    irs990: bool = True  # IRS Form 990 Schedule R for US non-profits
     nic_dir: Path | None = None  # directory with Federal Reserve NIC bulk CSV files
     # related domains supplied by the user (domainfinder JSON files, plain lists, inline lists)
     domainfinder_files: list = field(default_factory=list)

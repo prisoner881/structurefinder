@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-11-28
+
+### Added
+- **IRS Form 990 Schedule R** for US non-profits (no key; new source family `irs990`).
+  - The entity's EIN comes from SEC, or from ProPublica's Nonprofit Explorer search when exactly one organisation has its exact legal name.
+  - The latest Form 990 is found in the IRS yearly e-file index (downloaded once, cached for a week), and its XML is read out of the multi-GB IRS batch ZIP with HTTP range requests.
+  - Organisations the filer controls are tier-A subsidiaries: disregarded entities (Part I), controlled tax-exempt organisations (Part II), and partnerships/corporations it controls or owns above 50% (Parts III–IV). Non-controlled related organisations are ignored.
+  - Robert Morris University: RMC Colonial Corporation (100% owned).
+  - `--no-irs990` turns it off.
+- **EIN identifier** (`ein`) on organisations, taken from SEC submissions and Schedule R, shown in JSON and CSV output.
+
+### Changed
+- The HTTP cache key includes the `Range` header.
+
 ## [0.6.0] - 2026-11-28
 
 ### Added
