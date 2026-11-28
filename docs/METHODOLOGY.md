@@ -45,7 +45,12 @@ Each candidate collects *anchors*:
 Selection rules:
 
 - **With a domain**, only candidates with a domain anchor are considered. If a name is supplied, candidates matching it are preferred, and an exact legal-name match beats a match that ignores the legal form ("Broadcom Inc." vs Broadcom Corporation's Wikidata label "Broadcom"). Strong anchors win. A weak anchor alone is enough only if it agrees with the supplied name, or (with no name supplied) if it comes from the site's own schema.org `legalName`. A copyright line alone never resolves an entity, because subsidiaries' sites often carry the parent's copyright.
-- When several organisations list the same website (for example, crowd-sourced data listing `https://instagram.com` as a football club's site), the tie is broken only if **exactly one** candidate's name equals the domain label.
+- When several organisations list the same website (for example, crowd-sourced data listing `https://instagram.com` as a football club's site), the tie is broken if **exactly one** candidate's name equals the domain label.
+- Otherwise, when the candidates are **companies of one group**, the **top of the group** is chosen (anchor `domain:top-of-group`; the resolution notes say why). A candidate is the top if no other candidate is its parent, and every other candidate is either:
+  - **below it**, transitively: through a GLEIF direct/ultimate parent relationship, a Wikidata parent/subsidiary statement or a controlling "owned by" statement, or its SEC Exhibit 21. An Exhibit 21 shared by two candidates (one combined annual report) is ignored, because it says nothing about who owns whom. Or:
+  - **a record without an LEI or SEC CIK whose name is the top's distinctive name with more words** ("Verizon" / "Verizon South", "American Lung Association" / "… of the Midland States").
+
+  Exactly one candidate may qualify. Cycles, unrelated candidates, or a longer-named candidate with identifiers of its own leave the result ambiguous. Examples: broadcom.com → Broadcom Inc. (above Broadcom Corporation and its national companies); aa.com → American Airlines Group (above American Airlines, Inc.); lung.org → American Lung Association.
 - After selection, other candidates are folded in when their names agree, their jurisdictions are compatible and their identifiers don't conflict, **and** either:
   - they are also tied to the domain (e.g. Wikidata's "LinkedIn" and GLEIF's "LINKEDIN CORPORATION" named on linkedin.com), or
   - they are the **only** record whose legal name exactly equals the supplied name (e.g. GLEIF's "Siemens Aktiengesellschaft" for `--domain siemens.com --name "Siemens Aktiengesellschaft"`).

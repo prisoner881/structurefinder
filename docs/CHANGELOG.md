@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-11-28
+
+### Added
+- **Top-of-group tie-break in entity resolution.** When several companies of one group list the same website, the top of the group is chosen instead of reporting the domain as ambiguous (METHODOLOGY section 2; anchor `domain:top-of-group`).
+  - The other candidates must be below it: transitively, through GLEIF parent relationships, Wikidata parent/subsidiary/controlling-owner statements, or its Exhibit 21. A combined Exhibit 21 shared by two candidates doesn't count.
+  - Alternatively, another candidate may be a record without an LEI or CIK whose name extends the top's distinctive name.
+  - Exactly one candidate may qualify; anything else stays ambiguous.
+
 ## [0.11.1] - 2026-11-28
 
 ### Fixed

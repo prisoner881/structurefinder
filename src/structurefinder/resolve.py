@@ -424,6 +424,9 @@ class Resolver:
             if len(pool) == 1:
                 return pool, "resolved", None
             if len(pool) > 1:
+                top = self._group_top(pool, notes)
+                if top:
+                    return [top], "resolved", "domain:top-of-group"
                 notes.append("More than one organisation is linked to the domain.")
                 return pool, "ambiguous", None
             if not name:
@@ -450,6 +453,99 @@ class Resolver:
             return named[:10], "ambiguous", None
         notes.append(f"No organisation matching '{name}' was found.")
         return [], "unresolved", None
+
+    # -- several companies of one group list the same website ----------------------
+    def _parent_links(self, pool: list[Candidate]) -> dict[int, dict[int, str]]:
+        """For each candidate, the other candidates that are its parent, with the source."""
+        links: dict[int, dict[int, str]] = {id(c): {} for c in pool}
+        by_lei = {c.org.lei: c for c in pool if c.org.lei}
+        by_qid = {c.org.wikidata: c for c in pool if c.org.wikidata}
+        ex21 = {id(c): self.svc.sec.subsidiary_list(c.org.cik) for c in pool if c.org.cik}
+        for c in pool:
+            if c.org.lei:
+                for level in ("direct", "ultimate"):
+                    rec, _rel, _exc = self.svc.gleif.parent(c.org.lei, level)
+                    p = by_lei.get(rec["id"]) if rec else None
+                    if p is not None and p is not c:
+                        links[id(c)].setdefault(id(p), f"GLEIF {level} parent")
+            if c.org.wikidata:
+                wd = self.svc.wikidata
+                for q, how in wd._related(c.org.wikidata, "parents") + wd._majority_owned(c.org.wikidata, "parents"):
+                    p = by_qid.get(q)
+                    if p is not None and p is not c:
+                        links[id(c)].setdefault(id(p), f"Wikidata {how}")
+            legal = {names.canonical(n) for n in c.org.all_names() if names.has_legal_suffix(n)}
+            for p in pool:
+                sl = ex21.get(id(p))
+                if p is c or not sl or not legal:
+                    continue
+                own = ex21.get(id(c))
+                if own and own.accession == sl.accession:
+                    continue  # one combined report filed by both: says nothing about who owns whom
+                if any(names.canonical(e.name) in legal for e in sl.entries):
+                    links[id(c)].setdefault(id(p), f"{sl.filer_name} Exhibit 21")
+        return links
+
+    @staticmethod
+    def _extends_name(top: Candidate, other: Candidate) -> bool:
+        """``other``'s name is ``top``'s distinctive name with more words ("Verizon" /
+        "Verizon South", "American Lung Association" / "... of the Midland States")."""
+        for a in top.org.all_names():
+            ta = names.brand_core(a).split()
+            if not ta or not names.is_distinctive(" ".join(ta)):
+                continue
+            for b in other.org.all_names():
+                tb = names.brand_core(b).split()
+                if len(tb) > len(ta) and tb[:len(ta)] == ta:
+                    return True
+        return False
+
+    def _group_top(self, pool: list[Candidate], notes: list[str]) -> Candidate | None:
+        """The top of the group when several of its companies list the domain.
+
+        A candidate is the top if no other candidate is its parent and every other
+        candidate is either below it (GLEIF parent, Wikidata parent/owner statement or
+        its Exhibit 21; transitively), or a record without an LEI or SEC CIK whose name
+        is the top's distinctive name with more words.  Exactly one candidate may qualify."""
+        links = self._parent_links(pool)
+
+        def ancestors(c: Candidate) -> set[int]:
+            seen, todo = set(), list(links[id(c)])
+            while todo:
+                x = todo.pop()
+                if x not in seen:
+                    seen.add(x)
+                    todo.extend(links.get(x, {}))
+            return seen
+
+        anc = {id(c): ancestors(c) for c in pool}
+        tops = []
+        for t in pool:
+            if anc[id(t)] or id(t) in anc[id(t)]:
+                continue  # it has a parent among the candidates (or a cycle)
+            below, by_name = [], []
+            for o in pool:
+                if o is t:
+                    continue
+                if id(t) in anc[id(o)]:
+                    below.append(o)
+                elif not o.org.lei and not o.org.cik and self._extends_name(t, o):
+                    by_name.append(o)
+                else:
+                    break
+            else:
+                tops.append((t, below, by_name))
+        if len(tops) != 1:
+            return None
+        t, below, by_name = tops[0]
+        how = []
+        for o in below:
+            src = links[id(o)].get(id(t)) or "via another candidate"
+            how.append(f"{o.org.name} ({src})")
+        how += [f"{o.org.name} (name extends '{t.org.name}', no identifiers of its own)" for o in by_name]
+        notes.append(f"Several companies of one group list this domain; chose the top of the group, "
+                     f"{t.org.name}. The others are below it: " + "; ".join(how) + ".")
+        return t
 
     def _link_sec(self, c: Candidate) -> None:
         """If the entity has no SEC CIK, look its exact legal name up in SEC's

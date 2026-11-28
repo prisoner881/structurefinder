@@ -6,8 +6,42 @@ def cand(name, sources, anchors=(), **kw):
     return Candidate(OrgRef(name=name, **kw), set(sources), set(anchors))
 
 
-def select(cands, name, domain):
-    resolver = Resolver.__new__(Resolver)  # _select needs no services
+class FakeLinks:
+    """Ownership links between candidates, as GLEIF / Wikidata / SEC would report them."""
+    def __init__(self, gleif=None, wikidata=None, ex21=None):
+        self._gleif = gleif or {}        # child LEI -> parent LEI
+        self._wd = wikidata or {}        # child QID -> [parent QIDs]
+        self._ex21 = ex21 or {}          # CIK -> (accession, [entry names])
+        outer = self
+
+        class G:
+            def parent(self, lei, level):
+                p = outer._gleif.get(lei)
+                return ({"id": p} if p else None), None, None
+
+        class W:
+            def _related(self, qid, direction):
+                return [(q, "P749") for q in outer._wd.get(qid, [])]
+
+            def _majority_owned(self, qid, direction):
+                return []
+
+        class S:
+            def subsidiary_list(self, cik):
+                from structurefinder.sources.exhibit21 import Ex21Entry
+                from structurefinder.sources.sec import SubsidiaryList
+                if cik not in outer._ex21:
+                    return None
+                acc, entries = outer._ex21[cik]
+                return SubsidiaryList(cik=cik, filer_name=f"filer {cik}", form="10-K", accession=acc,
+                                      filing_date="2026-01-01", report_date=None, exhibit_type="EX-21", url="u",
+                                      entries=[Ex21Entry(n) for n in entries])
+        self.gleif, self.wikidata, self.sec = G(), W(), S()
+
+
+def select(cands, name, domain, links=None):
+    resolver = Resolver.__new__(Resolver)
+    resolver.svc = links or FakeLinks()
     notes = []
     chosen, status, how = resolver._select(cands, name, domain, notes)
     return chosen, status, how, notes
@@ -88,3 +122,53 @@ def test_domain_with_name_prefers_exact_legal_name():
     corp = cand("Broadcom", {"wikidata"}, {"domain:wikidata-website", "name:core"}, wikidata="Q2")
     chosen, status, _, _ = select([inc, corp], "Broadcom Inc.", "broadcom.com")
     assert status == "resolved" and chosen == [inc]
+
+
+D = {"domain:wikidata-website"}
+
+
+def test_top_of_group_by_links():
+    # Broadcom: Broadcom Inc. -> Broadcom Corporation (Wikidata, Exhibit 21) -> national companies (Wikidata)
+    inc = cand("Broadcom Inc.", {"gleif", "sec", "wikidata"}, D, lei="L-INC", cik="1730168", wikidata="Q790060")
+    corp = cand("Broadcom", {"gleif", "wikidata"}, D, lei="L-CORP", wikidata="Q555925",
+                other_names=["Broadcom Corporation"])
+    ca = cand("Broadcom (Canada)", {"wikidata"}, D, wikidata="Q50379826")
+    links = FakeLinks(wikidata={"Q555925": ["Q790060"], "Q50379826": ["Q555925"]},
+                      ex21={"1730168": ("acc-1", ["Broadcom Corporation"])})
+    chosen, status, how, notes = select([corp, inc, ca], None, "broadcom.com", links)
+    assert status == "resolved" and chosen == [inc] and how == "domain:top-of-group"
+    assert "top of the group" in notes[-1]
+
+
+def test_combined_exhibit_21_is_not_a_link():
+    # American Airlines Group and American Airlines, Inc. file one combined report listing each other
+    aag = cand("American Airlines Group", {"sec", "wikidata"}, D, cik="6201", wikidata="Q4742937",
+               other_names=["American Airlines Group Inc."])
+    aa = cand("American Airlines", {"sec", "wikidata"}, D, cik="4515", wikidata="Q32396",
+              other_names=["American Airlines, Inc."])
+    shared = ("acc-c", ["American Airlines Group Inc.", "American Airlines, Inc."])
+    assert select([aag, aa], None, "aa.com", FakeLinks(ex21={"6201": shared, "4515": shared}))[1] == "ambiguous"
+    chosen, status, _how, _ = select([aag, aa], None, "aa.com",
+                                     FakeLinks(wikidata={"Q32396": ["Q4742937"]}, ex21={"6201": shared, "4515": shared}))
+    assert status == "resolved" and chosen == [aag]
+
+
+def test_top_of_group_by_extended_name_without_identifiers():
+    ala = cand("American Lung Association", {"wikidata"}, D, wikidata="Q1")
+    mid = cand("American Lung Association of the Midland States", {"wikidata"}, D, wikidata="Q2")
+    chosen, status, _how, _ = select([ala, mid], None, "lung.org")
+    assert status == "resolved" and chosen == [ala]
+    # a longer-named company with its own identifiers is not assumed to be below
+    acme = cand("Acme", {"wikidata"}, D, wikidata="Q3")
+    widgets = cand("Acme Widgets Inc.", {"sec", "wikidata"}, D, cik="99", wikidata="Q4")
+    assert select([acme, widgets], None, "acmegroup.com")[1] == "ambiguous"
+    # unrelated organisations stay ambiguous
+    other = cand("Some Football Club", {"wikidata"}, D, wikidata="Q5")
+    assert select([ala, other], None, "lung.org")[1] == "ambiguous"
+
+
+def test_top_of_group_cycle_stays_ambiguous():
+    a = cand("Alpha Holdings Inc.", {"wikidata"}, D, wikidata="QA")
+    b = cand("Alpha Inc.", {"wikidata"}, D, wikidata="QB")
+    links = FakeLinks(wikidata={"QA": ["QB"], "QB": ["QA"]})
+    assert select([a, b], None, "alphagroup.com", links)[1] == "ambiguous"
