@@ -93,7 +93,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 
 ## User-supplied related domains (domainfinder)
 
-- **Inputs:** domainfinder's JSON output (`--domainfinder`, only `owned` domains, with their RDAP registrant and certificate organisation), and plain domain lists (`--related-domains`, `--related-domain`).
+- **Inputs:** domainfinder's JSON output (`--domainfinder`, only `owned` domains scoring at least 70 (`--domainfinder-min-score`), with their RDAP registrant and certificate organisation), and plain domain lists (`--related-domains`, `--related-domain`).
 - **Trust:** the domains are taken as belonging to the group without re-verification. The organisation names on them are evidence only through the rules in METHODOLOGY section 7: tier B for subsidiary claims, and attribution of domains.
 - **Lookups:** RDAP registrant for plain-list domains (capped), and GLEIF name searches for organisations named on related domains (capped).
 

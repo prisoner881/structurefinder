@@ -42,7 +42,8 @@
   },
   "related_domains": {                         // only when related domains were supplied
     "inputs": {"domainfinder": [{"file": "df_run1.json", "seed": "truist.com", "owned_used": 42,
-                                 "needs_review_ignored": 7}], "lists": []},
+                                 "owned_below_min_score_ignored": 0, "needs_review_ignored": 7}],
+               "domainfinder_min_score": 70, "lists": []},
     "total": 42,
     "by_attribution": {"entity": 20, "subsidiary": 9, "unconfirmed-organisation": 3, "undetermined": 10},
     "attribution": [

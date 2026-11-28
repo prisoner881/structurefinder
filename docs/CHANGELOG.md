@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.3] - 2026-11-28
+
+### Changed
+- domainfinder input is limited to `owned` domains with a **score of at least 70** (`--domainfinder-min-score N` to change it). domainfinder's owned list can contain lower scores, for example attested domains or runs with a lowered threshold, and those are now ignored. The JSON `related_domains.inputs` section reports `owned_below_min_score_ignored` and `domainfinder_min_score`.
+
 ## [0.4.2] - 2026-11-28
 
 Found by a test run on broadcom.com.

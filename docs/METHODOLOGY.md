@@ -152,7 +152,7 @@ A confirmed brand domain means the domain is administered or registered by the c
 
 ## 7. Related domains (domainfinder input)
 
-Domains supplied with `--domainfinder` (only the **owned** section) or as plain lists are taken to belong to the analysed company's group. domainfinder has already verified them on strong evidence, so structurefinder does not re-verify ownership. For each domain, it works out which legal entity operates it.
+Domains supplied with `--domainfinder` (only the **owned** section, and only scores of at least 70 by default) or as plain lists are taken to belong to the analysed company's group. domainfinder has already verified them on strong evidence, so structurefinder does not re-verify ownership. For each domain, it works out which legal entity operates it.
 
 **Operating organisation.** The RDAP registrant organisation is used. If there is none, the TLS certificate's organisation is used instead, since certificates can belong to a hosting vendor. Registrars, brand-protection services, privacy proxies and infrastructure providers (CDNs, certificate authorities, cloud hosts) are not operators, unless they are the analysed company. For any domain without an organisation name (plain-list domains, or domainfinder results without a registrant), the registrant is looked up with RDAP.
 

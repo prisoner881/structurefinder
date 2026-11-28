@@ -32,6 +32,7 @@ class Config:
     domainfinder_files: list = field(default_factory=list)
     related_lists: list = field(default_factory=list)
     related_inline: list = field(default_factory=list)
+    domainfinder_min_score: int = 70  # only domainfinder 'owned' domains scoring at least this
     max_related_lookups: int = 300   # RDAP registrant lookups for plain-list domains
     max_related_orgs: int = 40       # GLEIF checks for organisations named on related domains
     max_brand_lookups: int = 100

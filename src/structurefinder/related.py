@@ -99,6 +99,7 @@ class DomainfinderRun:
     root_warning: str | None
     owned: int
     ignored_review: int
+    ignored_low_score: int = 0
 
 
 @dataclass
@@ -127,16 +128,28 @@ def _fingerprint_names(item: dict) -> tuple[str | None, str | None, str | None]:
     return (rdap.get("registrant_org") or None, cert.get("subject_org") or None, final)
 
 
-def load_domainfinder(path: str, into: RelatedInput) -> DomainfinderRun:
-    """Read a domainfinder JSON file (``-o results.json``); keep only ``owned``."""
+DEFAULT_MIN_SCORE = 70
+
+
+def load_domainfinder(path: str, into: RelatedInput, min_score: int = DEFAULT_MIN_SCORE) -> DomainfinderRun:
+    """Read a domainfinder JSON file (``-o results.json``).  Only ``owned``
+    domains with a score of at least ``min_score`` are kept (domainfinder's
+    owned list can hold lower scores, e.g. attested domains or a lowered
+    threshold)."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(data, dict) or "owned" not in data:
         raise ValueError(f"{path} is not domainfinder JSON output (no 'owned' section)")
     owned = data.get("owned") or []
+    used = low = 0
     for item in owned:
         domain = dom.registrable_domain(item.get("domain_ascii") or item.get("domain"))
         if not domain:
             continue
+        score = item.get("score")
+        if not isinstance(score, (int, float)) or score < min_score:
+            low += 1
+            continue
+        used += 1
         reg, cert, final = _fingerprint_names(item)
         into.add(RelatedDomain(domain=domain, sources=[f"domainfinder {Path(path).name} (score {item.get('score')})"],
                                registrant_org=reg, cert_org=cert, score=item.get("score"), final_domain=final))
@@ -146,7 +159,7 @@ def load_domainfinder(path: str, into: RelatedInput) -> DomainfinderRun:
         gleif=data.get("gleif") if isinstance(data.get("gleif"), dict) else None,
         parent_warning=data.get("parent_warning") or None,
         root_warning=(root.get("headline") or "root check: " + str(root.get("status"))) if root.get("status") not in (None, "ok") else None,
-        owned=len(owned), ignored_review=len(data.get("needs_review") or []))
+        owned=used, ignored_review=len(data.get("needs_review") or []), ignored_low_score=low)
     into.runs.append(run)
     return run
 
@@ -179,10 +192,11 @@ def load_list(path: str, into: RelatedInput) -> int:
     return len(found)
 
 
-def load_inputs(domainfinder_files: list[str], list_files: list[str], inline: list[str]) -> RelatedInput:
+def load_inputs(domainfinder_files: list[str], list_files: list[str], inline: list[str],
+                min_score: int = DEFAULT_MIN_SCORE) -> RelatedInput:
     ri = RelatedInput()
     for p in domainfinder_files:
-        load_domainfinder(p, ri)
+        load_domainfinder(p, ri, min_score)
     for p in list_files:
         load_list(p, ri)
     for chunk in inline:

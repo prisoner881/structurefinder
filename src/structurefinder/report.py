@@ -44,7 +44,9 @@ def to_dict(result: Result, show_unconfirmed: bool = False) -> dict:
             out["related_domains"] = {
                 "inputs": {
                     "domainfinder": [{"file": r.path, "seed": r.seed, "owned_used": r.owned,
+                                      "owned_below_min_score_ignored": r.ignored_low_score,
                                       "needs_review_ignored": r.ignored_review} for r in result.related.runs],
+                    "domainfinder_min_score": result.domainfinder_min_score,
                     "lists": result.related.lists,
                 },
                 "total": len(result.related.domains),

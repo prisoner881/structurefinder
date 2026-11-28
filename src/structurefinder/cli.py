@@ -44,6 +44,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--domainfinder", action="append", default=[], metavar="FILE",
                    help="domainfinder JSON output (-o results.json); its 'owned' domains are attributed to legal "
                         "entities and used as subsidiary leads (repeatable; 'needs review' is ignored)")
+    p.add_argument("--domainfinder-min-score", type=int, default=None, metavar="N",
+                   help="only use domainfinder 'owned' domains scoring at least N (default: 70)")
     p.add_argument("--related-domains", action="append", default=[], metavar="FILE",
                    help="file of domains known to belong to the group, one per line or comma-separated "
                         "('#' comments; '-' reads stdin; repeatable)")
@@ -86,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         max_brand_lookups=args.max_brand_lookups,
         max_related_lookups=args.max_related_lookups,
         max_related_orgs=args.max_related_orgs,
+        domainfinder_min_score=args.domainfinder_min_score,
         cache_ttl_hours=args.cache_ttl,
         workers=args.workers,
     )

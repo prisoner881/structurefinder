@@ -33,6 +33,7 @@ class Result:
     brand_domains: list[BrandDomain] = field(default_factory=list)
     brand_domains_unconfirmed: list[BrandDomain] = field(default_factory=list)
     related: RelatedInput | None = None
+    domainfinder_min_score: int | None = None
     attributions: list[Attribution] = field(default_factory=list)
     parent_status: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
@@ -66,10 +67,12 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
     related = RelatedInput()
     if config.domainfinder_files or config.related_lists or config.related_inline:
         try:
-            related = load_inputs(config.domainfinder_files, config.related_lists, config.related_inline)
+            related = load_inputs(config.domainfinder_files, config.related_lists, config.related_inline,
+                                  config.domainfinder_min_score)
         except (OSError, ValueError) as exc:
             ctx.warn(f"Could not read related domains: {exc}")
         result.related = related
+        result.domainfinder_min_score = config.domainfinder_min_score
         log.info("loaded %d related domains", len(related.domains))
     if not name and not norm_domain:
         ctx.warn("Nothing to look up: provide a company name and/or a domain.")

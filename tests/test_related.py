@@ -39,7 +39,7 @@ def write_df(tmp_path, data=DF, name="df.json"):
 def test_load_domainfinder_uses_owned_only(tmp_path):
     ri = RelatedInput()
     run = load_domainfinder(write_df(tmp_path), ri)
-    assert run.seed == "truist.com" and run.owned == 6 and run.ignored_review == 1
+    assert run.seed == "truist.com" and run.owned == 6 and run.ignored_review == 1 and run.ignored_low_score == 0
     assert "lookalike.com" not in ri.domains
     assert ri.domains["suntrust.com"].registrant_org == "SunTrust Bank"
     assert "truist.com" in ri.domains  # URLs reduced to registrable domains
@@ -199,3 +199,15 @@ def test_one_claim_per_organisation(tmp_path):
     c = claims[0]
     assert len(c.org.websites) == 7 and c.evidence.details["domains"][0] == "bank0.com"
     assert "7 domain(s)" in c.evidence.statement and "and 2 more" in c.evidence.statement
+
+
+def test_domainfinder_min_score(tmp_path):
+    data = dict(DF, owned=[df_item("high.com", score=95), df_item("edge.com", score=70),
+                           df_item("attested-low.com", score=20), df_item("noscore.com", score=None)])
+    ri = RelatedInput()
+    run = load_domainfinder(write_df(tmp_path, data), ri)
+    assert set(ri.domains) == {"high.com", "edge.com"}
+    assert run.owned == 2 and run.ignored_low_score == 2
+    ri2 = RelatedInput()
+    load_domainfinder(write_df(tmp_path, data, "df2.json"), ri2, min_score=90)
+    assert set(ri2.domains) == {"high.com"}
