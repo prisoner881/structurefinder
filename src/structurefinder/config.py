@@ -27,6 +27,7 @@ class Config:
     domain_guessing: bool = True
     max_domain_lookups: int = 250
     brand_domains: bool = True
+    nic_dir: Path | None = None  # directory with Federal Reserve NIC bulk CSV files
     max_brand_lookups: int = 100
     reverse_sec_search: bool = True
     max_children_per_source: int = 2000
@@ -37,6 +38,7 @@ class Config:
         cfg = cls(
             contact=os.environ.get("STRUCTUREFINDER_CONTACT") or None,
             companies_house_key=os.environ.get("COMPANIES_HOUSE_API_KEY") or None,
+            nic_dir=Path(os.environ["STRUCTUREFINDER_NIC_DIR"]) if os.environ.get("STRUCTUREFINDER_NIC_DIR") else None,
             cache_dir=default_cache_dir(),
         )
         for key, value in overrides.items():

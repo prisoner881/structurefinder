@@ -17,7 +17,8 @@
 
   "entity": {                        // null unless resolved
     "name": "Meta Platforms, Inc.",
-    "identifiers": {"lei": "...", "cik": "0001326801", "wikidata": "Q380", "uk_company_number": "..."},
+    "identifiers": {"lei": "...", "cik": "0001326801", "wikidata": "Q380", "uk_company_number": "...",
+                    "rssd": "...", "fdic_cert": "..."},   // rssd/fdic_cert: US banking organisations
     "jurisdiction": "US-DE",         // ISO 3166 code; US/CA use the state/province
     "other_names": ["META PLATFORMS, INC.", "Meta Platforms"],
     "domains": ["meta.com"],
@@ -43,7 +44,8 @@
 
   "warnings": [],
   "sources": {"gleif": "ok", "sec": "ok", "wikidata": "ok", "website": "ok", "entra": "ok",
-              "rdap": "ok", "companies_house": "skipped: no API key (set COMPANIES_HOUSE_API_KEY)"}
+              "rdap": "ok", "fdic": "ok", "fed_nic": "skipped: no local NIC bulk data (see --nic-dir)",
+              "companies_house": "skipped: no API key (set COMPANIES_HOUSE_API_KEY)"}
 }
 ```
 
@@ -79,7 +81,7 @@ Domain `method` values:
 
 | Method | Meaning |
 |---|---|
-| `stated-website (Wikidata)` | The organisation's official website in Wikidata. `note` says if it is the analysed entity's own domain. |
+| `stated-website (<source>)` | A website stated by a source: `Wikidata` (official website), `FDIC` (the bank's web address) or `Fed NIC` (the organisation's URL). `note` says if it is the analysed entity's own domain. |
 | `guessed-and-verified` | Derived from the name and verified. `signals` lists the verification that succeeded. |
 
 ### Brand domain object
@@ -106,7 +108,7 @@ A human-readable summary: the entity, then "1. Is it a subsidiary?", "2. Is it a
 
 One row per accepted parent/subsidiary (`relation` = `parent` / `subsidiary`), then one per confirmed brand domain (`relation` = `brand-domain`; `name` lists the brands). With `--show-unconfirmed`, `unconfirmed-*` rows are added. Columns:
 
-`relation, name, jurisdiction, relationship, confidence, domain, all_domains, domain_status, domain_notice, lei, cik, wikidata, uk_company_number, evidence_sources, evidence_urls`
+`relation, name, jurisdiction, relationship, confidence, domain, all_domains, domain_status, domain_notice, lei, cik, wikidata, uk_company_number, rssd, fdic_cert, evidence_sources, evidence_urls`
 
 ## Exit codes
 

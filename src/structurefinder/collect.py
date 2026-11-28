@@ -6,8 +6,9 @@ import logging
 
 from . import jurisdictions, names
 from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, ULTIMATE, UNSPECIFIED,
-                     Claim, Entity, Evidence, OrgRef)
+                     BrandHint, BrandOrigin, Claim, Entity, Evidence, OrgRef)
 from .services import Services
+from .sources import fdic as fdic_mod
 from .sources import gleif as gleif_mod
 from .sources.website import SiteInfo
 
@@ -34,6 +35,7 @@ class Collector:
         self.site = site
         self.claims: list[Claim] = []
         self.parent_info: dict = {}
+        self.brand_hints: list[BrandHint] = []
 
     def add(self, relation: str, level: str, org: OrgRef, ev: Evidence) -> None:
         if not org.name or _is_self(self.entity, org):
@@ -43,7 +45,7 @@ class Collector:
     def run(self) -> tuple[list[Claim], dict]:
         steps = [self.gleif_parents, self.companies_house_parents, self.wikidata_relations,
                  self.website_statements, self.sec_reverse_parents, self.gleif_children,
-                 self.sec_children]
+                 self.sec_children, self.fdic_relations, self.nic_relations]
         for step in steps:
             try:
                 step()
@@ -217,3 +219,92 @@ class Collector:
                            f"filed {sl.filing_date}"
                            + (f" (jurisdiction: {entry.jurisdiction_text})" if entry.jurisdiction_text else "") + "."),
                 url=sl.url, as_of=sl.filing_date, details=details))
+
+    # -- US banking regulators -------------------------------------------------
+    def fdic_relations(self) -> None:
+        """FDIC BankFind: banks held by the entity (if it is a bank holding
+        company) or the entity's holding company (if it is a bank), plus merged
+        predecessor banks and former holding-company names as brand hints."""
+        e = self.entity.org
+        if e.jurisdiction and not e.jurisdiction.startswith("US"):
+            return
+        fdic = self.svc.fdic
+        names_ = e.all_names()
+        group_certs: list[str] = []
+        hc = fdic.holding_company_rssd(names_)
+        if hc and not (e.rssd and e.rssd != hc[0]):
+            rssd, hc_name = hc
+            e.rssd = rssd
+            for bank in fdic.banks_of_holding_company(rssd):
+                org = OrgRef(name=bank.name, rssd=bank.rssd, fdic_cert=bank.cert,
+                             jurisdiction=f"US-{bank.state}" if bank.state else None)
+                if bank.website:
+                    org.websites.append(bank.website)
+                    org.website_sources[bank.website] = "FDIC"
+                self.add(SUBSIDIARY, UNSPECIFIED, org, Evidence(
+                    source="fdic", method="fdic:regulatory-high-holder", tier=TIER_A,
+                    statement=(f"FDIC BankFind: {bank.name} (FDIC cert {bank.cert}) is held by {hc_name} "
+                               f"(RSSD {rssd}) as its top-tier holding company."),
+                    url=f"{fdic_mod.BASE}/institutions?filters=CERT:{bank.cert}"))
+                group_certs.append(bank.cert)
+            for former in fdic.former_holding_company_names(rssd):
+                if not any(names.names_match(fdic_mod.expand(former), n) for n in names_):
+                    self.brand_hints.append(BrandHint(
+                        origin=BrandOrigin("fdic", f'FDIC: former name of the holding company "{former}"'),
+                        brand=former, name=fdic_mod.expand(former)))
+        else:
+            bank = fdic.find_bank(names_, e.jurisdiction)
+            if bank:
+                e.fdic_cert = e.fdic_cert or bank.cert
+                e.rssd = e.rssd or bank.rssd
+                group_certs.append(bank.cert)
+                if bank.hc_name and bank.hc_rssd:
+                    self.add(PARENT, ULTIMATE, OrgRef(name=fdic_mod.expand(bank.hc_name), rssd=bank.hc_rssd), Evidence(
+                        source="fdic", method="fdic:regulatory-high-holder", tier=TIER_A,
+                        statement=(f"FDIC BankFind: {bank.name} (FDIC cert {bank.cert}) is held by "
+                                   f"{bank.hc_name} (RSSD {bank.hc_rssd}) as its top-tier holding company."),
+                        url=f"{fdic_mod.BASE}/institutions?filters=CERT:{bank.cert}"))
+                if bank.website:
+                    self.brand_hints.append(BrandHint(
+                        origin=BrandOrigin("fdic", f"FDIC: website of {bank.name}"), brand=bank.name, url=bank.website))
+        for cert in group_certs[:5]:
+            for p in fdic.predecessors(cert, limit=30):
+                self.brand_hints.append(BrandHint(
+                    origin=BrandOrigin("fdic", f"FDIC: {p.name} merged into {p.acquirer} on {p.date}",
+                                       f"{fdic_mod.BASE}/history?filters=ACQ_CERT:{cert}"),
+                    brand=p.name, name=p.name))
+
+    def nic_relations(self) -> None:
+        """Federal Reserve NIC (local bulk files): controlling parents and all
+        controlled organisations of the entity."""
+        nic = self.svc.nic
+        if not nic.enabled:
+            return
+        e = self.entity.org
+        rssd = nic.rssd_for(lei=e.lei, rssd=e.rssd)
+        if not rssd:
+            return
+        e.rssd = e.rssd or rssd
+        me = nic.org(rssd)
+        url = "https://www.ffiec.gov/npw/Institution/Profile/" + rssd
+
+        def ref(o) -> OrgRef:
+            org = OrgRef(name=o.name, rssd=o.rssd, lei=o.lei, jurisdiction=o.jurisdiction)
+            if o.url:
+                u = o.url if "://" in o.url else f"https://{o.url}"
+                org.websites.append(u)
+                org.website_sources[u] = "Fed NIC"
+            return org
+
+        for p in nic.controllers(rssd):
+            self.add(PARENT, DIRECT, ref(p), Evidence(
+                source="fed_nic", method="nic:control", tier=TIER_A,
+                statement=f"Federal Reserve NIC: {p.name} (RSSD {p.rssd}) controls {me.name if me else rssd}.",
+                url=url))
+        for o, depth in nic.controlled(rssd, self.ctx.config.max_children_per_source):
+            self.add(SUBSIDIARY, DIRECT if depth == 1 else INDIRECT, ref(o), Evidence(
+                source="fed_nic", method="nic:control", tier=TIER_A,
+                statement=(f"Federal Reserve NIC: controlled by {me.name if me else rssd}"
+                           + (" directly." if depth == 1 else f" indirectly ({depth} levels down).")),
+                url=url))
+

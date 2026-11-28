@@ -54,7 +54,12 @@ def test_special_use_tlds_are_not_domains():
 def test_name_domains():
     assert name_domains("Facebook Inc", "US-DE") == ["facebook.com"]
     assert name_domains("Siemens Aktiengesellschaft", "DE") == ["siemens.com", "siemens.de"]
-    assert name_domains("Berkshire Hathaway Energy Holdings Company", "US-IA") == []  # > 3 words
+    assert name_domains("Alpha Beta Gamma Delta Inc", "US-IA") == []  # > 3 words
+    # bank-style names also get a shorter variant without generic trailing words
+    assert name_domains("SunTrust Bank", "US-GA") == ["suntrustbank.com", "suntrust.com"]
+    assert name_domains("BB&T", "US-NC") == ["bbandt.com", "bbt.com"]
+    assert name_domains("Berkshire Hathaway Energy Holdings Company", "US-IA") == ["berkshirehathawayenergy.com"]
+    assert name_domains("Example Bank, National Association", None) == ["example.com"]
     assert name_domains("Holdings LLC", None) == []  # not distinctive
 
 
@@ -64,6 +69,11 @@ class _FakeWikidata:
 
     def owned_items(self, qid):
         return self.items
+
+    def predecessors(self, qid):
+        return self.preds
+
+    preds: list = []
 
 
 class _FakeSvc:
@@ -131,4 +141,25 @@ def test_candidate_merging():
     c.add("Facebook", BrandOrigin("wikidata", "a"), True)
     c.add("Facebook", BrandOrigin("wikidata", "a"), True)
     c.add("Facebook Inc", BrandOrigin("entity-name", "b"), False)
-    assert c.brands == ["Facebook", "Facebook Inc"] and len(c.origins) == 2 and c.from_wikidata
+    assert c.brands == ["Facebook", "Facebook Inc"] and len(c.origins) == 2 and c.stated
+
+
+def test_hints_and_predecessors():
+    from structurefinder.models import BrandHint
+    bbt = WDItem(qid="Q9", label="BB&T", websites=["https://www.bbt.com/"])
+    finder = make_finder([], {"bbt.com": [(STRONG, "same Microsoft Entra tenant")],
+                              "suntrust.com": [(STRONG, "same Microsoft Entra tenant")],
+                              "fdicbank.com": [(STRONG, "redirect")]})
+    finder.svc.wikidata.preds = [(bbt, ["P1365"])]
+    hints = [BrandHint(BrandOrigin("fdic", "FDIC: SunTrust Bank merged into Branch Banking and Trust Company"),
+                       "SunTrust Bank", name="SunTrust Bank"),
+             BrandHint(BrandOrigin("fdic", "FDIC: website of Some Bank"), "Some Bank", url="https://www.fdicbank.com")]
+    cands = finder.candidates([], hints)
+    order = [c.domain for c in cands]
+    # stated websites (Wikidata predecessor, FDIC website) come before name-derived guesses
+    assert order.index("bbt.com") < order.index("suntrust.com")
+    assert order.index("fdicbank.com") < order.index("suntrust.com")
+    confirmed, _ = finder.run([], hints)
+    got = {b.domain: b for b in confirmed}
+    assert {"bbt.com", "suntrust.com", "fdicbank.com"} <= set(got)
+    assert got["suntrust.com"].brands == ["SunTrust Bank"]

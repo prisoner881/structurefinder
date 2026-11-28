@@ -365,7 +365,7 @@ class Resolver:
             if not names.any_names_match(winner.org.all_names(), c.org.all_names()):
                 continue
             # one record per registry: never absorb a second LEI/CIK/company number
-            if any(getattr(c.org, k) and getattr(winner.org, k) for k in ("lei", "cik", "ch_number")):
+            if any(getattr(c.org, k) and getattr(winner.org, k) for k in ("lei", "cik", "ch_number", "rssd")):
                 continue
             winner.absorb(c)
             why = "same domain and matching name" if c.domain_anchors else "exact match for the supplied legal name"

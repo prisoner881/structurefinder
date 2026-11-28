@@ -67,7 +67,8 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
         entity = result.resolution.entity
         if entity:
             log.info("resolved to %s %s", entity.org.name, entity.org.identifiers())
-            claims, parent_info = Collector(svc, entity, result.resolution.site).run()
+            collector = Collector(svc, entity, result.resolution.site)
+            claims, parent_info = collector.run()
             result.parents = aggregate(claims, PARENT)
             result.subsidiaries = aggregate(claims, SUBSIDIARY)
             result.parent_status = parent_status(result.parents, parent_info)
@@ -81,7 +82,7 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
                 exclude = {f.domain for r in accepted for f in r.domains}
                 rejected = [r for r in result.subsidiaries if not r.accepted]
                 result.brand_domains, result.brand_domains_unconfirmed = BrandDomainFinder(
-                    svc, entity, verifier, exclude).run(rejected)
+                    svc, entity, verifier, exclude).run(rejected, collector.brand_hints)
 
     result.warnings = list(ctx.warnings)
     result.sources = dict(sorted(ctx.source_status.items()))

@@ -35,14 +35,20 @@ from dataclasses import dataclass, field
 
 from . import domains as dom
 from . import jurisdictions, names
-from .models import BrandDomain, BrandOrigin, Entity, Relationship
+from .models import BrandDomain, BrandHint, BrandOrigin, Entity, Relationship
 from .services import Services
 from .verify import MEDIUM, STRONG, DomainVerifier, Verification
 
 log = logging.getLogger(__name__)
 
 WD_PROP_TEXT = {"P1716": "brand of the entity (P1716)", "P1830": "owned by the entity (P1830)",
-                "P127": "owned by the entity (P127)"}
+                "P127": "owned by the entity (P127)", "P1365": "replaced by the entity (P1365)",
+                "P1366": "replaced by the entity (P1366)", "P155": "predecessor of the entity (P155)",
+                "P156": "predecessor of the entity (P156)", "P7888": "merged into the entity (P7888)"}
+
+# trailing words dropped for an extra, shorter candidate ("SunTrust Bank" -> suntrust.com)
+_GENERIC_TAIL = {"bank", "banks", "bancorp", "bancorporation", "bancshares", "bankshares", "financial",
+                 "holdings", "holding", "group", "fsb", "ssb", "na"}
 
 
 @dataclass
@@ -50,30 +56,44 @@ class _Candidate:
     domain: str
     brands: list[str] = field(default_factory=list)
     origins: list[BrandOrigin] = field(default_factory=list)
-    from_wikidata: bool = False
+    stated: bool = False   # a source states this website (vs. a domain derived from a name)
     verification: Verification | None = None
 
-    def add(self, brand: str, origin: BrandOrigin, from_wikidata: bool) -> None:
+    def add(self, brand: str, origin: BrandOrigin, stated: bool) -> None:
         if brand and brand not in self.brands:
             self.brands.append(brand)
         if origin.detail not in [o.detail for o in self.origins]:
             self.origins.append(origin)
-        self.from_wikidata = self.from_wikidata or from_wikidata
+        self.stated = self.stated or stated
 
 
 def name_domains(name: str, jurisdiction: str | None) -> list[str]:
-    """Domains derived from an organisation name ("Facebook Inc" -> facebook.com)."""
-    core = names.core(name)
-    tokens = core.split()
-    if not tokens or len(tokens) > 3 or not names.is_distinctive(core):
-        return []
-    joined = "".join(tokens)
-    if len(joined) < 4 or not joined.isalnum() or joined.isdigit():
-        return []
-    out = [f"{joined}.com"]
+    """Domains derived from an organisation name ("Facebook Inc" -> facebook.com,
+    "SunTrust Bank" -> suntrustbank.com and suntrust.com)."""
+    tokens = names.core(name).split()
+    variants = [tokens]
+    if "and" in tokens[1:-1]:  # "BB&T" -> "bb and t": also try "bbt"
+        variants.append([t for t in tokens if t != "and"])
+    short = list(tokens)
+    if short[-2:] == ["national", "association"]:
+        short = short[:-2]
+    while len(short) > 1 and short[-1] in _GENERIC_TAIL:
+        short = short[:-1]
+    if short != tokens and short not in variants:
+        variants.append(short)
+    out: list[str] = []
     cc = jurisdictions.cctld(jurisdiction)
-    if cc and cc != "com":
-        out.append(f"{joined}.{cc}")
+    for toks in variants:
+        core = " ".join(toks)
+        if not toks or len(toks) > 3 or not names.is_distinctive(core):
+            continue
+        joined = "".join(toks)
+        # 3 letters is allowed (ibm.com, bbt.com): brand candidates are always verified
+        if len(joined) < 3 or not joined.isalnum() or joined.isdigit():
+            continue
+        for d in [f"{joined}.com"] + ([f"{joined}.{cc}"] if cc and cc != "com" else []):
+            if d not in out:
+                out.append(d)
     return out
 
 
@@ -86,22 +106,34 @@ class BrandDomainFinder:
         self.exclude = set(exclude) | set(entity.domains)
 
     # -- candidates -------------------------------------------------------------
-    def candidates(self, rejected_subsidiaries: list[Relationship]) -> list[_Candidate]:
+    def candidates(self, rejected_subsidiaries: list[Relationship],
+                   hints: list[BrandHint] | None = None) -> list[_Candidate]:
+        """Candidates in priority order (the lookup limit keeps the first ones):
+        stated websites first, then domains derived from names."""
         found: dict[str, _Candidate] = {}
+        hints = hints or []
 
-        def add(domain: str | None, brand: str, origin: BrandOrigin, from_wikidata: bool) -> None:
+        def add(domain: str | None, brand: str, origin: BrandOrigin, stated: bool) -> None:
             if not domain or domain in self.exclude:
                 return
-            found.setdefault(domain, _Candidate(domain)).add(brand, origin, from_wikidata)
+            found.setdefault(domain, _Candidate(domain)).add(brand, origin, stated)
 
         qid = self.entity.org.wikidata
         if qid:
-            for item, props in self.svc.wikidata.owned_items(qid):
+            wd = self.svc.wikidata
+            for item, props in wd.owned_items(qid) + wd.predecessors(qid):
                 label = item.label or item.qid
                 detail = (f'Wikidata: "{label}" ({item.qid}) - '
                           + ", ".join(WD_PROP_TEXT.get(p, p) for p in props))
+                origin = BrandOrigin("wikidata", detail, f"https://www.wikidata.org/wiki/{item.qid}")
                 for d in item.domains:
-                    add(d, label, BrandOrigin("wikidata", detail, f"https://www.wikidata.org/wiki/{item.qid}"), True)
+                    add(d, label, origin, True)
+                if not item.domains:  # e.g. a predecessor without a recorded website
+                    hints = hints + [BrandHint(origin=origin, brand=label, name=label)]
+
+        for h in hints:
+            if h.url:
+                add(dom.website_domain(h.url), h.brand, h.origin, True)
 
         for r in rejected_subsidiaries:
             if not r.org.wikidata or not r.org.websites:
@@ -116,8 +148,15 @@ class BrandDomainFinder:
             for d in name_domains(n, self.entity.org.jurisdiction):
                 add(d, n, BrandOrigin("entity-name", f'derived from the entity name "{n}"'), False)
 
-        ordered = sorted(found.values(), key=lambda c: (not c.from_wikidata, c.domain))
-        return ordered
+        # names supplied by other sources (former names, merged predecessors), in
+        # the order given (FDIC predecessors are most recent first)
+        for h in hints:
+            if h.name and not h.url:
+                for d in name_domains(h.name, self.entity.org.jurisdiction):
+                    add(d, h.brand, h.origin, False)
+
+        # stable sort: stated websites first, otherwise keep insertion order
+        return sorted(found.values(), key=lambda c: not c.stated)
 
     # -- verification -------------------------------------------------------------
     def _verify(self, cand: _Candidate) -> None:
@@ -134,8 +173,9 @@ class BrandDomainFinder:
             return "medium", v.texts(MEDIUM)
         return None, []
 
-    def run(self, rejected_subsidiaries: list[Relationship]) -> tuple[list[BrandDomain], list[BrandDomain]]:
-        cands = self.candidates(rejected_subsidiaries)
+    def run(self, rejected_subsidiaries: list[Relationship],
+            hints: list[BrandHint] | None = None) -> tuple[list[BrandDomain], list[BrandDomain]]:
+        cands = self.candidates(rejected_subsidiaries, hints)
         limit = self.ctx.config.max_brand_lookups
         to_check, skipped = cands[:limit], cands[limit:]
         if to_check:
@@ -158,12 +198,12 @@ class BrandDomainFinder:
                              confidence=conf)
             if conf:
                 confirmed.append(bd)
-            elif c.from_wikidata:
+            elif c.stated:
                 bd.reason = ("no independent confirmation (Entra tenant, RDAP registrant, redirect or "
                              "website statement)")
                 unconfirmed.append(bd)
         for c in skipped:
-            if c.from_wikidata:
+            if c.stated:
                 unconfirmed.append(BrandDomain(domain=c.domain, brands=c.brands, origins=c.origins,
                                                reason="not checked: brand-domain lookup limit reached "
                                                       "(see --max-brand-lookups)"))

@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-11-28
+
+### Added
+- **FDIC BankFind** (`api.fdic.gov`, no key) for US banking organisations. All FDIC relationships are tier A.
+  - If the entity is a bank holding company, its active insured banks are reported as subsidiaries, each with its FDIC-stated website as its domain.
+  - If the entity is a bank, its top-tier holding company is reported as its parent.
+  - The link to FDIC is an exact, unique legal-name match with FDIC abbreviations expanded. The entity gains `rssd` / `fdic_cert` identifiers.
+  - Non-banks match nothing, at the cost of one or two small queries.
+- **Federal Reserve NIC (optional, local files).** The official register of US banking organisations and who controls them.
+  - The NIC website blocks automated clients, so the tool never fetches it. Instead it reads the public bulk CSV/ZIP files (`CSV_ATTRIBUTES_ACTIVE`, `CSV_RELATIONSHIPS`), downloaded once in a browser and pointed to with `--nic-dir` / `STRUCTUREFINDER_NIC_DIR`.
+  - Controlling parents and all controlled organisations (direct and indirect) are reported, tier A. The entity is linked by LEI or by the RSSD ID found through FDIC.
+  - Tested only against sample files built to NIC's published column layout, not against a real download.
+- **Brand domains of predecessors.** New candidates (each still verified):
+  - organisations the entity replaced or that merged into it, per Wikidata (P1365, P155, P1366, P156, P7888);
+  - banks merged into the entity's banks and former holding-company names, per FDIC.
+
+  For Truist this adds suntrust.com, bbt.com, nationalpenn.com, bankatlantic.com and others.
+- Name-derived domain candidates gain:
+  - a shorter variant without generic trailing words ("SunTrust Bank" → suntrust.com);
+  - a variant without "&" ("BB&T" → bbt.com);
+  - three-letter names, for brand candidates only.
+- Stated domains name their source (`stated-website (FDIC)`, `stated-website (Fed NIC)`, `stated-website (Wikidata)`).
+
+### Fixed
+- A Wikidata item found through a subsidiary's LEI or CIK is only adopted after it is confirmed to be that subsidiary. Truist Bank had been given the Wikidata ID of Truist Financial, whose item also carries the bank's LEI.
+
 ## [0.2.1] - 2026-11-28
 
 ### Fixed

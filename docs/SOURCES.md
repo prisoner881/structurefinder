@@ -61,6 +61,30 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Endpoint:** `https://login.microsoftonline.com/<domain>/.well-known/openid-configuration` (public, no key).
 - **Used for:** verifying that a guessed or stated domain belongs to the same organisation as the analysed entity's domain. A domain can be verified in only one tenant, so a shared tenant ID shows common administration. This is never used to create a parent/subsidiary relationship.
 
+## FDIC BankFind Suite (US insured banks)
+
+- **API:** `https://api.fdic.gov/banks` (no key): `/institutions` and `/history`.
+- **Used for:**
+  - **Bank holding companies:** active insured banks whose top-tier holding company (`RSSDHCR`, the "regulatory high holder") is the entity become subsidiaries (tier A). Each bank's `WEBADDR` is its stated domain.
+  - **Banks:** the bank's top-tier holding company becomes its parent (tier A).
+  - **Brand-domain candidates:** banks merged into the entity's banks (`/history`, most recent 30 per bank) and every name the holding company has had (e.g. "BB&T CORP", "SOUTHERN NATIONAL CORP" for Truist). Candidates must still be verified.
+- **Linking:** the entity is matched to FDIC by an exact legal-name match after expanding FDIC's abbreviations ("FINL", "BCORP", …), and the match must be unique. The holding company's Federal Reserve RSSD ID then links everything else.
+- **Non-banks:** one or two small queries that return nothing.
+- **Limits:** only FDIC-insured banks are covered. Non-bank subsidiaries of a holding company (broker-dealers, insurers) are not in FDIC data; NIC has them.
+
+## Federal Reserve National Information Center (NIC)
+
+- **What:** the official register of US banking organisations and the relationships between them (who controls whom), maintained by the Federal Reserve.
+- **Access:** the NIC website (`www.ffiec.gov/npw`) blocks automated clients with a bot challenge. structurefinder respects that and **never fetches NIC**. Instead, download the public bulk files once in a browser from the NIC *Data Download* page, and point the tool at the directory with `--nic-dir` or `STRUCTUREFINDER_NIC_DIR`:
+  - `CSV_ATTRIBUTES_ACTIVE` (.csv or .zip), **required**: organisations (`ID_RSSD`, `NM_LGL`, `ID_LEI`, `URL`, state, country);
+  - `CSV_RELATIONSHIPS` (.csv or .zip), **required**: parent/offspring relationships (`ID_RSSD_PARENT`, `ID_RSSD_OFFSPRING`, `CTRL_IND`, `D_DT_END`);
+  - `CSV_ATTRIBUTES_CLOSED`, optional.
+- **Used for:** controlling parents and all controlled organisations (direct and indirect) of the entity, tier A. Only relationships with `CTRL_IND` = 1 and an end date of 9999-12-31 count. Each organisation's `URL` is its stated domain.
+- **Linking:** by LEI (`ID_LEI`) or by the RSSD ID found through FDIC.
+- **Caveats:**
+  - Column names are matched case-insensitively and a leading `#` is ignored. The importer has only been tested against sample files built to NIC's published layout, not against a real download; please report any mismatch.
+  - Large banks control thousands of entities (funds, SPVs), so `--max-domain-lookups` limits the domain work.
+
 ## RDAP (domain registration data)
 
 - **Endpoints:** IANA's RDAP bootstrap file `https://data.iana.org/rdap/dns.json` maps each TLD to its registry's RDAP server. For "thin" registries such as .com/.net, the registry record links to the registrar's RDAP server, which holds the registrant contact, and that link is followed.

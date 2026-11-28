@@ -70,14 +70,17 @@ class DomainFinder:
         ciks = [r.org.cik for r in rels if r.org.cik and not r.org.wikidata]
         by_lei = wd.qids_by_identifier("P1278", leis) if leis else {}
         by_cik = wd.qids_by_identifier("P5531", ciks) if ciks else {}
+        found_qid = {id(r): by_lei.get(r.org.lei or "") or by_cik.get(r.org.cik or "") for r in rels
+                     if not r.org.wikidata}
+        details = wd.details([q for q in [r.org.wikidata for r in rels] + list(found_qid.values()) if q])
         for r in rels:
-            if not r.org.wikidata:
-                r.org.wikidata = by_lei.get(r.org.lei or "") or by_cik.get(r.org.cik or "")
-        details = wd.details([r.org.wikidata for r in rels if r.org.wikidata])
-        for r in rels:
-            item = details.get(r.org.wikidata or "")
+            item = details.get(r.org.wikidata or found_qid.get(id(r)) or "")
             if item and not self._item_matches(item, r.org):
                 item = None
+            elif item and not r.org.wikidata:
+                # only adopt a QID found via LEI/CIK once the item is confirmed to be
+                # this organisation (items sometimes carry a subsidiary's LEI)
+                r.org.wikidata = item.qid
             urls = list(r.org.websites) + (item.websites if item else [])
             seen = []
             for url in urls:
@@ -86,7 +89,8 @@ class DomainFinder:
                     seen.append(d)
             for d in seen:
                 note = "same domain as the analysed entity" if d in self.entity_domains else None
-                r.domains.append(DomainFinding(domain=d, method="stated-website (Wikidata)", note=note))
+                srcs = sorted({r.org.website_sources.get(u, "Wikidata") for u in urls if dom.website_domain(u) == d})
+                r.domains.append(DomainFinding(domain=d, method=f"stated-website ({', '.join(srcs)})", note=note))
 
     @staticmethod
     def _item_matches(item, org: OrgRef) -> bool:

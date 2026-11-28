@@ -39,6 +39,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip the search for brand/product domains operated by the entity itself")
     p.add_argument("--max-brand-lookups", type=int, default=None,
                    help="maximum number of candidate brand domains to verify (default: 100)")
+    p.add_argument("--nic-dir", help="directory holding Federal Reserve NIC bulk CSV files "
+                                     "(CSV_ATTRIBUTES_ACTIVE, CSV_RELATIONSHIPS; env: STRUCTUREFINDER_NIC_DIR)")
     p.add_argument("--no-reverse-sec", action="store_true",
                    help="skip the SEC full-text search for registrants listing the company as a subsidiary")
     p.add_argument("--show-unconfirmed", action="store_true",
@@ -79,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
         config.cache_dir = None
     if args.no_domain_guessing:
         config.domain_guessing = False
+    if args.nic_dir:
+        config.nic_dir = Path(args.nic_dir)
     if args.no_brand_domains:
         config.brand_domains = False
     if args.no_reverse_sec:

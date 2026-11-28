@@ -7,11 +7,11 @@
 
 It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example facebook.com and threads.net for Meta Platforms, Inc. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP) or the site itself.
 
-It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
+It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the FDIC BankFind API and (optionally, from downloaded files) the Federal Reserve's National Information Center for US banks, the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
-Version: **0.2.1**. See the [changelog](CHANGELOG.md).
+Version: **0.3.0**. See the [changelog](CHANGELOG.md).
 
 ## Installation
 
@@ -37,6 +37,7 @@ pip install -e ".[dev]"
 |---|---|---|---|
 | Contact e-mail | `--contact` | `STRUCTUREFINDER_CONTACT` | **SEC EDGAR** (its fair-access policy requires a User-Agent with contact details). Also sent to Wikidata. Without it, SEC sources are skipped. |
 | Companies House API key | `--companies-house-key` | `COMPANIES_HOUSE_API_KEY` | UK parent detection via the PSC register. Free key: <https://developer.company-information.service.gov.uk/> |
+| Federal Reserve NIC data | `--nic-dir` | `STRUCTUREFINDER_NIC_DIR` | Optional, for US banking organisations: a directory holding NIC's bulk files `CSV_ATTRIBUTES_ACTIVE` and `CSV_RELATIONSHIPS` (.csv or .zip), downloaded in a browser from the NIC *Data Download* page (<https://www.ffiec.gov/npw/FinancialReport/DataDownload>). The NIC site blocks automated downloads, so the tool cannot fetch these itself. Refresh them occasionally. |
 
 Responses are cached on disk for 24 hours (`~/.cache/structurefinder`; change with `--cache-dir`, `--cache-ttl` or `--no-cache`). Re-running the same company is fast.
 
@@ -100,6 +101,7 @@ Entity: Meta Platforms, Inc. [US-DE]
 | `--max-domain-lookups N` | Limit domain guessing to N organisations (default 250). Any beyond the limit are reported with a "not attempted" notice. |
 | `--no-brand-domains` | Skip the search for brand/product domains operated by the company itself |
 | `--max-brand-lookups N` | Verify at most N candidate brand domains (default 100) |
+| `--nic-dir DIR` | Read Federal Reserve NIC bulk files from DIR (see Configuration) |
 | `--no-reverse-sec` | Skip the SEC full-text search for registrants that list the company as a subsidiary |
 | `--workers N` | Parallel workers for domain verification (default 12) |
 | `-v` / `-vv` | Progress / debug logging (including every HTTP request) to stderr |
@@ -115,7 +117,7 @@ Exit codes: `0` when the entity was resolved, `2` for a usage error, and `3` whe
    - **C**: hints only.
 3. **Accept** a relationship only with at least one tier-A source (high confidence) or at least two independent tier-B sources (medium confidence).
 4. **Find domains** for accepted relationships. Stated websites come first. Otherwise a few candidate domains are guessed from the name and kept only if verified, for example by sharing the parent's Microsoft Entra tenant, being registered to the parent, or the site naming the parent.
-5. **Find brand/product domains** the company operates itself. Candidates come from Wikidata and from the company's current and former names. Each is confirmed independently before it is reported.
+5. **Find brand/product domains** the company operates itself, including those of merged predecessors. Candidates come from Wikidata, from FDIC merger history for banks, and from the company's current and former names. Each is confirmed independently before it is reported.
 
 More detail:
 

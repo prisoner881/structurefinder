@@ -326,3 +326,28 @@ SELECT DISTINCT ?other ?how ?prop ?coOwner WHERE {{
         det = self.details(list(props))
         return [(det[q], how) for q, how in props.items()
                 if q in det and not det[q].dissolved and not det[q].discontinued]
+
+    def predecessors(self, qid: str) -> list[tuple[WDItem, list[str]]]:
+        """Organisations the entity replaced or that merged into it (with or
+        without an official website): the entity "replaces" (P1365) or "follows" (P155) X,
+        or X is "replaced by" (P1366), "followed by" (P156) or "merged into"
+        (P7888) the entity.  Dissolved predecessors are kept - being dissolved
+        is what makes them predecessors - but their domains still have to be
+        verified before they are reported."""
+        rows = self.sparql(f"""
+SELECT DISTINCT ?other ?how WHERE {{
+  {{ wd:{qid} wdt:P1365 ?other . BIND("P1365" AS ?how) }}
+  UNION {{ wd:{qid} wdt:P155 ?other . BIND("P155" AS ?how) }}
+  UNION {{ ?other wdt:P1366 wd:{qid} . BIND("P1366" AS ?how) }}
+  UNION {{ ?other wdt:P156 wd:{qid} . BIND("P156" AS ?how) }}
+  UNION {{ ?other wdt:P7888 wd:{qid} . BIND("P7888" AS ?how) }}
+}} LIMIT 500""")
+        props: dict[str, list[str]] = {}
+        for r in rows:
+            if r.get("other", "").startswith(ENTITY_PREFIX):
+                q = _qid(r["other"])
+                if q != qid and r["how"] not in props.setdefault(q, []):
+                    props[q].append(r["how"])
+        det = self.details(list(props))
+        return [(det[q], how) for q, how in props.items() if q in det]
+

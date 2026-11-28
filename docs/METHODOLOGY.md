@@ -56,7 +56,7 @@ Selection rules:
 
 | Tier | Meaning | Sources |
 |---|---|---|
-| **A** | authoritative, sufficient alone | GLEIF relationship with corroboration level `FULLY_CORROBORATED` or `PARTIALLY_CORROBORATED`; SEC Exhibit 21 of the entity's own latest annual report; SEC Exhibit 21 of another registrant listing the entity's exact legal name in the same register; Companies House corporate PSC with majority control |
+| **A** | authoritative, sufficient alone | GLEIF relationship with corroboration level `FULLY_CORROBORATED` or `PARTIALLY_CORROBORATED`; SEC Exhibit 21 of the entity's own latest annual report; SEC Exhibit 21 of another registrant listing the entity's exact legal name in the same register; Companies House corporate PSC with majority control; FDIC regulatory high holder; Federal Reserve NIC controlling relationship |
 | **B** | credible but noisy, needs a second independent source | GLEIF `ENTITY_SUPPLIED_ONLY` relationships; Wikidata P749/P355 statements and P127 statements that indicate control (section 1); website statements and schema.org data; SEC Exhibit 21 matches that rest on the name only |
 | **C** | hint only, never counted | Entra tenant matches and RDAP registrants (used only to verify *domains*) |
 
@@ -67,7 +67,7 @@ GLEIF records are discarded if the relationship is not `ACTIVE`, its relationshi
 Claims from all sources are clustered by counterparty. Clustering uses shared identifiers, or matching names (exact, or equal apart from a missing legal form) with compatible jurisdictions and no conflicting identifiers. For each cluster:
 
 - **accepted, confidence `high`**: at least one tier-A source;
-- **accepted, confidence `medium`**: at least two **independent source families** at tier B or better. The families are `gleif`, `sec`, `wikidata`, `companies_house` and `website`, and two claims from the same family count once;
+- **accepted, confidence `medium`**: at least two **independent source families** at tier B or better. The families are `gleif`, `sec`, `wikidata`, `companies_house`, `fdic`, `fed_nic` and `website`, and two claims from the same family count once;
 - **rejected** otherwise. Rejected claims are visible only with `--show-unconfirmed`, together with the reason.
 
 A claim that refers to the entity itself is ignored.
@@ -83,8 +83,17 @@ A claim that refers to the entity itself is ignored.
 
 ### Relationship level
 
-- Parents: `direct` and/or `ultimate` (from GLEIF or the Companies House PSC register), otherwise `unspecified`.
-- Subsidiaries: `direct` (GLEIF direct child), `indirect` (GLEIF ultimate child but not direct), otherwise `unspecified`. SEC Exhibit 21s mix direct and indirect subsidiaries.
+- Parents: `direct` (GLEIF, Companies House PSC, NIC) and/or `ultimate` (GLEIF, FDIC top-tier holding company), otherwise `unspecified`.
+- Subsidiaries: `direct` (GLEIF direct child, NIC first level), `indirect` (GLEIF ultimate child but not direct, NIC deeper levels), otherwise `unspecified`. SEC Exhibit 21s mix direct and indirect subsidiaries, and FDIC links each bank to its *top-tier* holding company.
+
+### US banking organisations
+
+For banks and bank holding companies, two regulatory sources add tier-A relationships:
+
+- **FDIC BankFind:** a holding company's active insured banks; a bank's top-tier holding company.
+- **Federal Reserve NIC** (optional local files): every organisation the entity controls, banks and non-banks.
+
+The entity is linked to FDIC only by an exact, unique legal-name match (FDIC abbreviations expanded), and to NIC by LEI or by the RSSD ID from FDIC. A non-bank matches nothing, so these sources add no claims for it.
 
 ## 5. Domain discovery
 
@@ -121,12 +130,14 @@ Subsidiary discovery maps domains to *legal entities*. Many of a company's domai
 **Candidates:**
 
 - official websites (Wikidata P856) of:
+  - predecessors: organisations the entity "replaces" (P1365) or "follows" (P155), or that were "replaced by" (P1366), "followed by" (P156) or "merged into" (P7888) the entity. Predecessors without a recorded website contribute their name instead;
   - the entity's brands (P1716);
   - items it is "owner of" (P1830) or that are "owned by" it (P127), where the statement indicates control (section 1);
   - subsidiaries asserted only by Wikidata, which were rejected as legal relationships but whose websites can still be checked.
 
   Dissolved organisations and discontinued products/services (P576, P2669, P730) are skipped.
-- domains derived from the entity's current and former names, for example "Facebook Inc" (a former name in SEC EDGAR) → facebook.com.
+- FDIC (banks): websites of the entity's banks; names of banks merged into them (e.g. SunTrust Bank → Truist Bank, 2019); former names of the holding company (e.g. "BB&T CORP");
+- domains derived from the entity's current and former names, for example "Facebook Inc" (a former name in SEC EDGAR) → facebook.com. Each name also yields a variant without generic trailing words ("SunTrust Bank" → suntrust.com) and one without "&" ("BB&T" → bbt.com).
 - domains already reported for the entity or for an accepted parent or subsidiary are excluded.
 
 **Confirmation:**
@@ -135,7 +146,7 @@ Subsidiary discovery maps domains to *legal entities*. Many of a company's domai
 - **medium** confidence: a medium verification signal (the site states it is part of the entity, or names the entity as its operator);
 - otherwise a Wikidata candidate is **unconfirmed**. It is listed only with `--show-unconfirmed`, with the reason. An unconfirmed domain derived from a name is dropped silently, since it is only a guess.
 
-At most `--max-brand-lookups` candidates (default 100) are verified, Wikidata candidates first. The rest are listed as unconfirmed ("not checked").
+At most `--max-brand-lookups` candidates (default 100) are verified. Stated websites come first, then name-derived candidates, with FDIC predecessors most recent first. The rest are listed as unconfirmed ("not checked").
 
 A confirmed brand domain means the domain is administered or registered by the company. It does not mean the product is current: Meta still holds parse.com and privatecore.com from earlier acquisitions. For attack-surface purposes those domains still belong to the company.
 

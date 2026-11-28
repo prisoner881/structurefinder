@@ -5,7 +5,9 @@ from __future__ import annotations
 from .context import Context
 from .sources.companies_house import CompaniesHouse
 from .sources.entra import Entra
+from .sources.fdic import Fdic
 from .sources.gleif import Gleif
+from .sources.nic import Nic
 from .sources.rdap import Rdap
 from .sources.sec import Sec
 from .sources.wikidata import Wikidata
@@ -20,3 +22,5 @@ class Services:
         self.companies_house = CompaniesHouse(ctx)
         self.entra = Entra(ctx)
         self.rdap = Rdap(ctx)
+        self.fdic = Fdic(ctx)
+        self.nic = Nic(ctx)

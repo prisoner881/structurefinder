@@ -19,7 +19,7 @@
   - `domainfind.py`: subsidiary/parent domains
   - `brands.py`: brand/product domains operated by the entity itself
   - `verify.py`: shared domain-ownership verification signals
-  - `sources/`: adapters (GLEIF, SEC + Exhibit 21 parser, Wikidata, Companies House, website, Entra, RDAP)
+  - `sources/`: adapters (GLEIF, SEC + Exhibit 21 parser, Wikidata, Companies House, FDIC, Fed NIC, website, Entra, RDAP)
   - `names.py` / `jurisdictions.py` / `domains.py`: matching helpers
   - `httpclient.py`: rate limiting, retries, disk cache
   - `report.py` / `cli.py`: output and CLI

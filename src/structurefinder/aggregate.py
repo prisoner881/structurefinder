@@ -43,7 +43,8 @@ def cluster_claims(claims: list[Claim]) -> list[tuple[OrgRef, list[Claim]]]:
                 break
         else:
             clusters.append((OrgRef(**{**claim.org.__dict__, "other_names": list(claim.org.other_names),
-                                       "websites": list(claim.org.websites)}), [claim]))
+                                       "websites": list(claim.org.websites),
+                                       "website_sources": dict(claim.org.website_sources)}), [claim]))
     return clusters
 
 
