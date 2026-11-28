@@ -108,3 +108,18 @@ def test_absolutely_positioned_pdf_layout():
     assert ("American Egg Products, LLC", "US-GA", 100.0) in got
     assert ("Crepini Foods, LLC", "US-DE", 51.0) in got
     assert not any(n.startswith("Foods") or n == "Products, LLC" for n, _, _ in got)
+
+
+def test_inline_block_container_keeps_table():
+    from structurefinder.sources.exhibit21 import parse_exhibit
+    rows = "".join(f"<tr><td>Acme Sub {i}, LLC</td><td>Delaware</td></tr>" for i in range(5))
+    page = f'<html><body><div style="display:inline-block;width:100%"><table>{rows}</table></div></body></html>'
+    got = [e.name for e in parse_exhibit(page, ["ACME CORP"])]
+    assert got == [f"Acme Sub {i}, LLC" for i in range(5)]
+
+
+def test_column_heading_is_not_a_subsidiary():
+    from structurefinder.sources.exhibit21 import parse_exhibit
+    page = ("<table><tr><td>Company and country of incorporation</td><td>Percentage</td></tr>"
+            "<tr><td>Hamersley Holdings Limited</td><td>Australia</td></tr></table>")
+    assert [e.name for e in parse_exhibit(page, [])] == ["Hamersley Holdings Limited"]

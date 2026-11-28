@@ -38,6 +38,7 @@ _LEFT = re.compile(r"(?:^|;)\s*left\s*:\s*(-?[\d.]+)px", re.I)
 _PCT = re.compile(r"^(\d{1,3}(?:\.\d+)?)\s*%?$")
 _HEADER = re.compile(
     r"^(?:(?:company|legal|entity|subsidiary|corporate)\s+)?names?\b|^subsidiar(?:y|ies)\b|"
+    r"\b(?:country|place|state|jurisdiction) of (?:incorporation|organi[sz]ation)\b|"
     r"^jurisdiction|^(?:state|country|place|domicile)\b|^exhibit\b|^list of\b|^significant\b|"
     r"^percent|^%|^ownership|^registrant|^the following|^as of\b|^omitted|^pursuant|^incorporated in\b|"
     r"^organized under|^\(?continued\)?$|^page\b|^\*|^note",
@@ -190,8 +191,11 @@ def parse_exhibit(content: str, filer_names: list[str] | None = None) -> list[Ex
 
     # Inline elements styled as blocks of text runs (spacers between the words of
     # PDF-converted pages) belong to the surrounding text: keep them as spaces.
+    # Only leaf elements: filings often wrap the whole subsidiary table in an
+    # inline-block container, which must stay intact.
     for d in soup.find_all(style=_INLINE):
-        d.replace_with(" " + d.get_text() + " ")
+        if d.find(True) is None and len(d.get_text()) <= 200:
+            d.replace_with(" " + d.get_text() + " ")
 
     entries: list[Ex21Entry] = []
     # PDF-converted pages place every cell as an absolutely positioned block;

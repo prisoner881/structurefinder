@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.15.1] - 2026-11-28
+
+### Fixed
+- **Regression in 0.15.0: Exhibit 21 tables were destroyed when a filing wrapped them in an inline-block container.** The new handling of PDF-converted pages unwrapped every element styled `display:inline…`. Only leaf elements (spacers between words) are unwrapped now. The regression corpus caught it: the subsidiary lists of 54 companies had shrunk, for example Accenture from 659 to 26 and AES from 1,570 to 18.
+- Column headings such as "Company and country of incorporation" are no longer read as subsidiaries (Rio Tinto).
+
 ## [0.15.0] - 2026-11-28
 
 ### Added
