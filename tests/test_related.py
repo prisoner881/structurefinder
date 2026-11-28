@@ -211,3 +211,25 @@ def test_domainfinder_min_score(tmp_path):
     ri2 = RelatedInput()
     load_domainfinder(write_df(tmp_path, data, "df2.json"), ri2, min_score=90)
     assert set(ri2.domains) == {"high.com"}
+
+
+def test_broadcom_style_attribution():
+    ent = Entity(org=OrgRef("Broadcom Inc.", lei="L-AVGO", other_names=["Broadcom"], jurisdiction="US-DE"),
+                 domains=["broadcom.com"], anchors=[], sources=[])
+    ri = RelatedInput()
+    ri.add(RelatedDomain("ca-tools.com", registrant_org="CA, Inc."))
+    ri.add(RelatedDomain("broadcom.net", registrant_org="Broadcom Corporation"))
+    ri.add(RelatedDomain("symantec.com", final_domain="broadcom.com"))
+    ri.add(RelatedDomain("personal.com", registrant_org="Jose Viera Zarate"))
+    ri.add(RelatedDomain("ca.com"))
+    analyzer = RelatedAnalyzer(_FakeSvc(), ent, ri)
+    assert not any(c.org.name == "Jose Viera Zarate" for c in analyzer.claims([]))
+    ev = Evidence("sec", "sec:exhibit21", TIER_A, "x")
+    ca = Relationship(SUBSIDIARY, OrgRef("CA, Inc."), ["unspecified"], "high", [ev], True)
+    corp = Relationship(SUBSIDIARY, OrgRef("Broadcom Corporation"), ["unspecified"], "high", [ev], True)
+    attrs = {a.domain: a for a in analyzer.attribute([], [ca, corp])}
+    assert attrs["ca-tools.com"].organisation == "CA, Inc."           # short name with legal form
+    assert attrs["broadcom.net"].organisation == "Broadcom Corporation"  # exact subsidiary beats entity label
+    assert attrs["symantec.com"].attributed_to == "entity" and "redirects" in attrs["symantec.com"].basis
+    assert attrs["personal.com"].attributed_to == "undetermined"
+    assert attrs["ca.com"].organisation == "CA, Inc."                 # two-letter domain name = subsidiary name

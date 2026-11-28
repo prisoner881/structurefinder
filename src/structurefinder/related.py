@@ -57,7 +57,9 @@ def is_operator_name(name: str | None, entity_names: list[str] | None = None) ->
         return True
     if _NOT_OPERATORS.search(name):
         return False
-    return names.is_distinctive(names.core(name))
+    core = names.core(name)
+    # short names are fine with a legal form ("CA, Inc."), not on their own
+    return names.is_distinctive(core) or (names.has_legal_suffix(name) and len(core.replace(" ", "")) >= 2)
 
 
 @dataclass

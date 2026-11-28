@@ -160,14 +160,16 @@ Domains supplied with `--domainfinder` (only the **owned** section, and only sco
 
 | Outcome | Rule |
 |---|---|
-| entity | the entity's own domain, or the operator is the analysed entity. Reported as a brand domain: *high* confidence, or *medium* if only the domain name matches the entity's name |
-| subsidiary / parent | the domain belongs to an accepted relationship, or its operator matches one; or the domain name equals an accepted subsidiary's name (attached to it) |
+| entity | the entity's own domain; the operator is the analysed entity or a predecessor; or, with no usable operator name, the website redirects to the entity's domain. Reported as a brand domain: *high* confidence, or *medium* if only the domain name matches the entity's name |
+| subsidiary / parent | the domain belongs to an accepted relationship, its operator matches one, its website redirects to one's domain, or the domain name equals an accepted subsidiary's name (attached to it) |
 | unconfirmed-organisation | the operator is an organisation that no other source confirms as part of the group |
-| undetermined | no operator could be identified |
+| undetermined | no operator could be identified, or the registrant is not an organisation (a private individual's name) |
+
+Matching order: an exact name match (legal form included) with the entity or an accepted relationship comes first; then predecessors; then matches that ignore the legal form. So "Broadcom Corporation" goes to the subsidiary Broadcom Corporation even though Broadcom Inc.'s Wikidata label is "Broadcom". Short names are accepted when they carry a legal form ("CA, Inc."). A name counts as an organisation if it has a legal form or an organisation word (bank, trust, group, technologies, foundation, …).
 
 **Predecessors and former names.** Organisations that merged into the entity or that it replaced (FDIC merger history, Wikidata "replaces"/"merged into"), and the entity's former names, are recognised. A domain operated by one of them is attributed to the entity, and no subsidiary claim is made for it: SunTrust Bank's domains belong to Truist, but SunTrust Bank is not a current subsidiary.
 
-**Domains as subsidiary leads.** Domains operated by an organisation X that isn't the entity, its known parent or a predecessor create one **tier-B** claim (listing all of X's domains) (`domain_ownership` family) that X is a subsidiary. Under the acceptance rules this needs a second independent source, e.g. Wikidata or a GLEIF entity-supplied relationship, before X is reported. X is also looked up in GLEIF (exact legal name, unique): if its direct or ultimate parent is the analysed entity, that is a tier-A relationship.
+**Domains as subsidiary leads.** Domains operated by an organisation X (an organisation name, not a private individual's) that isn't the entity, its known parent or a predecessor create one **tier-B** claim (listing all of X's domains) (`domain_ownership` family) that X is a subsidiary. Under the acceptance rules this needs a second independent source, e.g. Wikidata or a GLEIF entity-supplied relationship, before X is reported. X is also looked up in GLEIF (exact legal name, unique): if its direct or ultimate parent is the analysed entity, that is a tier-A relationship.
 
 Domains registered to a sister company (same parent) will normally stay unconfirmed, because nothing else ties the sister to the entity.
 

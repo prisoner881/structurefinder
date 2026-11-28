@@ -116,6 +116,8 @@ class RelatedAnalyzer:
             name, basis = op
             if self._is_entity(name) or names.any_names_match([name], parent_names) or self._predecessor(name):
                 continue
+            if not names.looks_like_organisation(name):
+                continue  # e.g. a private individual's name: not evidence of a subsidiary
             g = groups.setdefault(names.canonical(name), {"name": name, "basis": basis, "domains": [], "sources": []})
             g["domains"].append(d)
             for s in rd.sources:
@@ -175,51 +177,82 @@ class RelatedAnalyzer:
     # -- attribution --------------------------------------------------------------------
     def attribute(self, parents: list[Relationship], subsidiaries: list[Relationship]) -> list[Attribution]:
         """Decide which legal entity operates each related domain.  May attach a
-        domain to an accepted subsidiary by name (ownership is already verified)."""
+        domain to an accepted subsidiary (ownership is already verified).
+
+        Order: exact name matches before matches that ignore the legal form
+        (so registrant "Broadcom Corporation" goes to the subsidiary Broadcom
+        Corporation, not to Broadcom Inc. whose Wikidata label is "Broadcom");
+        then predecessors; then, for domains with no usable organisation name,
+        where the website redirects to, and finally the domain name itself."""
         accepted = [r for r in parents + subsidiaries if r.accepted]
         by_domain = {f.domain: r for r in accepted for f in r.domains}
+        entity_canon = {names.canonical(n) for n in self.entity_names}
         out: list[Attribution] = []
+
+        def rel_kind(r: Relationship) -> str:
+            return PARENT_T if r.relation == PARENT else SUBSIDIARY_T
+
+        def to_rel(d: str, rd: RelatedDomain, r: Relationship, basis: str) -> None:
+            self._attach(r, d, f"related domain; {basis}")
+            out.append(Attribution(d, rel_kind(r), r.org.name, basis, rd))
+
+        def to_entity(d: str, rd: RelatedDomain, basis: str) -> None:
+            out.append(Attribution(d, ENTITY, self.entity.org.name, basis, rd))
+
         for d, rd in sorted(self.related.domains.items()):
-            op = rd.operator(self.entity_names)
             if d in self.entity.domains:
-                out.append(Attribution(d, ENTITY, self.entity.org.name, "the analysed entity's own domain", rd))
+                to_entity(d, rd, "the analysed entity's own domain")
                 continue
-            if op and self._is_entity(op[0]):
-                out.append(Attribution(d, ENTITY, self.entity.org.name, f"{op[1]} names the entity ({op[0]})", rd))
-                continue
-            if op and self._predecessor(op[0]):
-                out.append(Attribution(d, ENTITY, self.entity.org.name,
-                                       f"{op[1]} names {op[0]}, a predecessor or former name "
-                                       f"({self._predecessor(op[0])})", rd))
+            op = rd.operator(self.entity_names)
+            if op:
+                name, basis = op
+                said = f"{basis} names {name}"
+                key = names.canonical(name)
+                exact_rel = next((r for r in accepted
+                                  if key in {names.canonical(n) for n in r.org.all_names()}), None)
+                if key in entity_canon:
+                    to_entity(d, rd, f"{basis} names the entity ({name})")
+                elif exact_rel:
+                    to_rel(d, rd, exact_rel, said)
+                elif self._predecessor(name):
+                    to_entity(d, rd, f"{said}, a predecessor or former name ({self._predecessor(name)})")
+                elif self._is_entity(name):
+                    to_entity(d, rd, f"{basis} names the entity ({name})")
+                elif d in by_domain:
+                    to_rel(d, rd, by_domain[d], said)
+                elif (core_rel := next((r for r in accepted
+                                        if names.any_names_match([name], r.org.all_names())), None)):
+                    to_rel(d, rd, core_rel, said)
+                elif not names.looks_like_organisation(name):
+                    out.append(Attribution(d, UNDETERMINED, None,
+                                           f"{basis} '{name}' does not identify an organisation", rd))
+                else:
+                    out.append(Attribution(d, UNCONFIRMED_ORG, name,
+                                           f"{said}, which is not confirmed as part of the entity's group "
+                                           "(see unconfirmed subsidiaries)", rd))
                 continue
             if d in by_domain:
-                r = by_domain[d]
-                out.append(Attribution(d, PARENT_T if r.relation == PARENT else SUBSIDIARY_T, r.org.name,
-                                       f"{op[1]} names {op[0]}" if op else "domain of this organisation", rd))
+                to_rel(d, rd, by_domain[d], "domain of this organisation")
                 continue
-            if op:
-                match = next((r for r in accepted if names.any_names_match([op[0]], r.org.all_names())), None)
-                if match:
-                    self._attach(match, d, f"related domain; {op[1]} names {op[0]}")
-                    out.append(Attribution(d, PARENT_T if match.relation == PARENT else SUBSIDIARY_T,
-                                           match.org.name, f"{op[1]} names {op[0]}", rd))
-                else:
-                    out.append(Attribution(d, UNCONFIRMED_ORG, op[0],
-                                           f"{op[1]} names {op[0]}, which is not confirmed as part of the entity's "
-                                           "group (see unconfirmed subsidiaries)", rd))
+            final = rd.final_domain
+            if final and final != d and final in self.entity.domains:
+                to_entity(d, rd, f"website redirects to the entity's domain {final}")
+                continue
+            if final and final != d and final in by_domain:
+                to_rel(d, rd, by_domain[final], f"website redirects to {final}")
                 continue
             label = _label(d)
-            match = next((r for r in accepted if r.relation == SUBSIDIARY and len(label) >= 4
+            if len(label) >= 2 and any(names.core(n).replace(" ", "") == label for n in self.entity_names):
+                to_entity(d, rd, "domain name matches the entity's name")
+                continue
+            match = next((r for r in accepted if r.relation == SUBSIDIARY and len(label) >= 2
                           and any(names.core(n).replace(" ", "") == label for n in r.org.all_names())), None)
             if match:
-                self._attach(match, d, "related domain; domain name matches the organisation's name")
-                out.append(Attribution(d, SUBSIDIARY_T, match.org.name, "domain name matches the subsidiary's name", rd))
-            elif any(names.core(n).replace(" ", "") == label for n in self.entity_names):
-                out.append(Attribution(d, ENTITY, self.entity.org.name, "domain name matches the entity's name", rd))
+                to_rel(d, rd, match, "domain name matches the subsidiary's name")
             else:
                 out.append(Attribution(d, UNDETERMINED, None,
                                        "no operating organisation could be identified (registrant hidden or "
-                                       "absent, no organisation certificate)", rd))
+                                       "absent, no organisation certificate, no redirect to a known domain)", rd))
         return out
 
     @staticmethod

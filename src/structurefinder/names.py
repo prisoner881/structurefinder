@@ -82,6 +82,27 @@ solutions systems technologies technology company co corp inc ltd llc enterprise
 industries partners management capital ventures trust bank investments
 """.split())
 
+# words that mark a name as an organisation even without a legal form
+# ("SunTrust Bank", "Truist Foundation"), unlike a private individual's name
+ORGANISATION_WORDS = frozenset("""
+bank banks bancorp trust group holding holdings company companies technologies technology systems services
+service solutions software networks network communications labs laboratories foundation university college
+association institute partners capital financial finance insurance international industries enterprises
+media energy health healthcare pharmaceuticals ventures management securities investments realty properties
+consulting corporation incorporated limited store stores markets motors airlines bancshares credit union
+""".split())
+
+
+def looks_like_organisation(name: str | None) -> bool:
+    """True if ``name`` carries a legal form or an organisation word (vs. a
+    private individual's name such as "Jose Viera Zarate")."""
+    if not name:
+        return False
+    if has_legal_suffix(name):
+        return True
+    return any(t in ORGANISATION_WORDS for t in canonical(name).split())
+
+
 _SINGLE_LETTER_RUN = re.compile(r"\b(?:[a-z0-9] )+[a-z0-9]\b")
 
 

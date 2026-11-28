@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.4] - 2026-11-28
+
+Found by running domainfinder's output for broadcom.com (555 owned domains) through structurefinder. Undetermined domains fell from 446 to 137.
+
+### Fixed
+- **Short organisation names with a legal form** (e.g. "CA, Inc.") are accepted as domain operators. 280 domains registered to CA, Inc. had been left undetermined.
+- **Exact names first.** A registrant that exactly matches an accepted subsidiary is attributed to it before any match with the entity that ignores the legal form. "Broadcom Corporation" domains had gone to Broadcom Inc., whose Wikidata label is "Broadcom".
+- **Redirects attribute domains.** A related domain with no usable organisation name, whose website (as recorded by domainfinder) redirects to the entity's domain or to a subsidiary's domain, is attributed to that organisation (ca.com and symantec.com → Broadcom Inc.).
+- **Private individuals are not organisations.** A registrant with neither a legal form nor an organisation word (bank, trust, group, technologies, …) creates no subsidiary claim, and its domain is left undetermined.
+- A related domain whose name equals the entity's or a subsidiary's name is matched down to two letters (ca.com).
+
 ## [0.4.3] - 2026-11-28
 
 ### Changed
