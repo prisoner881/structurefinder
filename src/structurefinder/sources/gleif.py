@@ -87,6 +87,24 @@ def relationship_tier(rel: dict, now: datetime | None = None) -> tuple[str | Non
     return tier, note
 
 
+CURRENT_WITHIN = timedelta(days=548)  # ~18 months
+
+
+def is_current_self_reported(rel: dict, now: datetime | None = None) -> bool:
+    """A self-reported (not corroborated) GLEIF relationship that is current:
+    active, published (not lapsed) and updated within the last 18 months.
+    Such a link is accepted on its own at medium confidence."""
+    now = now or datetime.now(timezone.utc)
+    attrs = rel.get("attributes", {})
+    reg = attrs.get("registration", {})
+    if attrs.get("relationship", {}).get("status") != "ACTIVE":
+        return False
+    if reg.get("corroborationLevel") in STRONG_CORROBORATION or reg.get("status") != "PUBLISHED":
+        return False
+    updated = _parse_dt(reg.get("lastUpdateDate"))
+    return bool(updated) and now - updated <= CURRENT_WITHIN
+
+
 class Gleif:
     family = "gleif"
 

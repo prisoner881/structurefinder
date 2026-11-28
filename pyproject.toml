@@ -13,6 +13,7 @@ dependencies = [
     "beautifulsoup4>=4.11",
     "lxml>=4.9",
     "tldextract>=5.0",
+    "rapidfuzz>=3.0",
 ]
 
 [project.optional-dependencies]

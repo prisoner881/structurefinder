@@ -71,7 +71,9 @@ class Collector:
                     source="gleif", method=f"gleif:{level}-parent-relationship", tier=tier,
                     statement=f"GLEIF Level 2 data: {level} accounting-consolidation parent ({note}).",
                     url=GLEIF_RECORD_URL.format(lei=lei), as_of=(reg.get("lastUpdateDate") or "")[:10] or None,
-                    details={"corroboration_documents": reg.get("corroborationDocuments")}))
+                    details={"corroboration_documents": reg.get("corroborationDocuments"),
+                             **({"current_self_reported": True}
+                                if tier == TIER_B and gleif_mod.is_current_self_reported(rel) else {})}))
             elif exc:
                 self.parent_info[f"gleif_{level}_reporting_exception"] = gleif_mod.reporting_exception_summary(exc)
 
@@ -199,7 +201,9 @@ class Collector:
                     source="gleif", method=f"gleif:{'direct' if level == DIRECT else 'ultimate'}-child-relationship",
                     tier=tier,
                     statement=f"GLEIF Level 2 data: consolidated by the entity as a {level} subsidiary ({note}).",
-                    url=GLEIF_RECORD_URL.format(lei=org.lei), as_of=(reg.get("lastUpdateDate") or "")[:10] or None))
+                    url=GLEIF_RECORD_URL.format(lei=org.lei), as_of=(reg.get("lastUpdateDate") or "")[:10] or None,
+                    details={"current_self_reported": True}
+                    if tier == TIER_B and gleif_mod.is_current_self_reported(rel) else {}))
 
     def sec_children(self) -> None:
         cik = self.entity.org.cik

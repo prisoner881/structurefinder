@@ -87,7 +87,7 @@
 }
 ```
 
-In `--show-unconfirmed` output, rejected relationships carry `rejected_because` instead of `confidence`.
+In `--show-unconfirmed` output, rejected relationships carry `rejected_because` instead of `confidence`, and possibly a `possible_match` note naming an accepted relationship with a very similar name (not merged, because nothing independent corroborated it). Accepted relationships formed by a corroborated fuzzy merge list each merge in `name_matching`. Evidence whose organisation was given an LEI by exact name and jurisdiction carries `details.lei_assigned`.
 
 Domain `method` values:
 

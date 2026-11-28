@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-11-28
+
+### Added
+- **Identifier-first matching.** Name-only organisations (Exhibit 21 entries, related-domain registrants) are given an **LEI** when GLEIF has exactly one live record with that exact legal name in a compatible jurisdiction. They then cluster with other sources on the identifier. The limit is `--max-identifier-lookups` (default 60), and evidence records it as `lei_assigned`.
+- **Corroborated fuzzy name matching** (new dependency `rapidfuzz`).
+  - A second clustering pass merges records whose names score at least 90 (legal forms, punctuation and word order ignored; the first distinctive word must agree), but **only if something independent agrees**: the same company register, a shared website domain, or the same Open PermID.
+  - Two guards stop it merging what the sources keep apart: entries from the same authoritative list (one Exhibit 21) are never merged, and identical names with different legal forms ("Aerohive Networks, Inc." / "Aerohive Networks, LLC") stay separate.
+  - Merges are explained in a new `name_matching` field.
+  - Rejected relationships that closely resemble an accepted one (at least 85, uncorroborated) carry a `possible_match` note instead.
+- **Open PermID** (LSEG) as an optional identifier bridge. It has no parent data. `--permid-key` / `STRUCTUREFINDER_PERMID_KEY`, dormant without a key; results are cached on disk because of the free tier's record limit.
+
+### Changed
+- **A current self-reported GLEIF relationship is accepted on its own at medium confidence.** That means `ENTITY_SUPPLIED_ONLY`, active, published (not lapsed) and updated within the last 18 months. Stale or lapsed ones still need a second source. In the large-company batch these were the main source of misses (822 across five organisations, and a sample proved accurate): Oracle 14 → 26 subsidiaries, Amazon 31 → 76. Acquired companies whose LEI has lapsed (e.g. Cerner under Oracle) still need a second source.
+
 ## [0.4.6] - 2026-11-28
 
 Found by a batch of large organisations (Oracle, Amazon, Wells Fargo, JPMorgan Chase, Bank of America).

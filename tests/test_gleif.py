@@ -53,3 +53,12 @@ def test_clean_sec_name():
     assert clean_sec_name("XYZ HOLDINGS INC /NEW/") == "XYZ HOLDINGS INC"
     assert clean_sec_name("Meta Platforms, Inc.") == "Meta Platforms, Inc."
     assert clean_sec_name("AT&T INC.") == "AT&T INC."
+
+
+def test_current_self_reported():
+    from structurefinder.sources.gleif import is_current_self_reported
+    assert is_current_self_reported(rel("ENTITY_SUPPLIED_ONLY", updated="2026-06-01T00:00:00Z"), NOW)
+    assert not is_current_self_reported(rel("ENTITY_SUPPLIED_ONLY", updated="2024-06-01T00:00:00Z"), NOW)  # stale
+    assert not is_current_self_reported(rel("ENTITY_SUPPLIED_ONLY", reg_status="LAPSED"), NOW)
+    assert not is_current_self_reported(rel("FULLY_CORROBORATED"), NOW)  # already tier A
+    assert not is_current_self_reported(rel("ENTITY_SUPPLIED_ONLY", status="INACTIVE"), NOW)

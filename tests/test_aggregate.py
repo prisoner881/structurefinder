@@ -75,3 +75,12 @@ def test_parent_status():
     assert parent_status([], {"gleif_direct_reporting_exception": {"reason": "NON_PUBLIC", "no_parent": False}})[
         "status"] == "parent_not_disclosed"
     assert parent_status([], {})["status"] == "none_found"
+
+
+def test_current_self_reported_gleif_alone_is_medium():
+    c = claim("Cerner Corporation", "gleif", TIER_B)
+    c.evidence.details["current_self_reported"] = True
+    r = aggregate([c], SUBSIDIARY)[0]
+    assert r.accepted and r.confidence == "medium"
+    stale = claim("Old Sub LLC", "gleif", TIER_B)
+    assert not aggregate([stale], SUBSIDIARY)[0].accepted

@@ -97,8 +97,20 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Trust:** the domains are taken as belonging to the group without re-verification. The organisation names on them are evidence only through the rules in METHODOLOGY section 7: tier B for subsidiary claims, and attribution of domains.
 - **Lookups:** RDAP registrant for plain-list domains (capped), and GLEIF name searches for organisations named on related domains (capped).
 
+## LSEG Open PermID (optional)
+
+- **API:** record matching, `POST https://api-eit.refinitiv.com/permid/match`. Needs a free API token: `--permid-key` / `STRUCTUREFINDER_PERMID_KEY`. **Dormant without one.**
+- **Used for:** corroborating a fuzzy name match only. Two names that resolve to the same PermID with an "Excellent" match (≥ 0.9) are the same organisation. Open PermID has **no parent/subsidiary data**.
+- **Limits:** the free tier allows about 5,000 matched records per token, so results are cached on disk and only names in fuzzy candidate pairs are sent. The licence is CC-BY 4.0.
+- **Caveat:** the request layout follows LSEG's published tutorial. It has not been tested here against a live token.
+
 ## Sources deliberately not used
 
 - LinkedIn, Crunchbase, D&B, Bloomberg and search-engine result pages: terms of service forbid scraping, or the data is paywalled.
 - OpenCorporates: its free API tier is too restricted for this use.
+- Open Ownership register: closed in November 2024. Its republished data is a stale copy of GLEIF and UK PSC data that the tool reads directly.
+- NAIC (insurance group codes): blocks automated clients, and its company/group data is a paid product.
+- FCC broadcast ownership (Form 323 / LMS): blocks automated clients.
+- SEC Form ADV owners (Schedules A/B): from 2025 they are available only as per-firm PDFs.
+- EIA-860 ownership: records co-ownership of power plants, not corporate control.
 - Shared-hosting/DNS/SPF/MX similarity and TLS certificate fields: too prone to false positives (shared providers and MSSPs).

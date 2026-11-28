@@ -142,6 +142,8 @@ class Relationship:
     evidence: list[Evidence]
     accepted: bool
     reason: str = ""
+    match_notes: list[str] = field(default_factory=list)   # corroborated fuzzy name matches
+    possible_match: str | None = None                       # uncorroborated look-alike (rejected only)
     domain_status: str = "not_attempted"   # found | not_found | not_attempted
     domains: list[DomainFinding] = field(default_factory=list)
     domain_notice: str | None = None
@@ -163,6 +165,10 @@ class Relationship:
             d["domains"] = [f.to_dict() for f in self.domains]
         if self.domain_notice:
             d["domain_notice"] = self.domain_notice
+        if self.match_notes:
+            d["name_matching"] = self.match_notes
+        if self.possible_match:
+            d["possible_match"] = self.possible_match
         d["evidence"] = [e.to_dict() for e in self.evidence]
         return d
 

@@ -15,6 +15,7 @@ from .collect import Collector
 from .config import Config
 from .context import Context
 from .domainfind import DomainFinder
+from .matching import IdentifierAssigner
 from .models import PARENT, SUBSIDIARY, BrandDomain, Relationship
 from .related import RelatedInput, load_inputs
 from .resolve import Resolution, Resolver
@@ -99,8 +100,11 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
                     ctx.warn(w)
                 analyzer.enrich_from_rdap()
                 claims += analyzer.claims(claims)
-            result.parents = aggregate(claims, PARENT)
-            result.subsidiaries = aggregate(claims, SUBSIDIARY)
+            n = IdentifierAssigner(svc, config.max_identifier_lookups).assign(claims)
+            if n:
+                log.info("assigned LEIs to %d name-only organisations", n)
+            result.parents = aggregate(claims, PARENT, svc.permid)
+            result.subsidiaries = aggregate(claims, SUBSIDIARY, svc.permid)
             result.parent_status = parent_status(result.parents, parent_info)
             log.info("finding domains for %d accepted relationships",
                      len(result.accepted_parents) + len(result.accepted_subsidiaries))

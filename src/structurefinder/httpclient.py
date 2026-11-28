@@ -182,3 +182,26 @@ class HttpClient:
         if use_cache and resp.status:
             self._cache_write(cache_key, resp)
         return resp
+
+    def post(self, url: str, data: str | bytes, headers: dict | None = None, *, timeout: float | None = None,
+             retries: int = 2) -> Response:
+        """Uncached POST (used for matching APIs)."""
+        hdrs = {"User-Agent": self.user_agent}
+        if headers:
+            hdrs.update(headers)
+        host = urlsplit(url).hostname or ""
+        resp = Response(error="not attempted")
+        for attempt in range(retries + 1):
+            self._wait_for_host(host)
+            try:
+                r = self._session().post(url, data=data, headers=hdrs, timeout=timeout or self.timeout)
+                resp = Response(r.status_code, r.url, r.text, {"content-type": r.headers.get("Content-Type", "")})
+            except requests.RequestException as exc:
+                resp = Response(error=f"{type(exc).__name__}: {exc}"[:300], url=url)
+            if resp.status and resp.status not in RETRY_STATUSES:
+                break
+            if attempt < retries:
+                time.sleep(2 ** attempt)
+        log.debug("POST %s -> %s", url[:200], resp.describe())
+        return resp
+

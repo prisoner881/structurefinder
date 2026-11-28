@@ -176,7 +176,9 @@ class RelatedAnalyzer:
                     source="gleif", method=f"gleif:{level}-parent-relationship (via related domain)", tier=tier,
                     statement=(f"GLEIF Level 2 data: the {level} accounting-consolidation parent of {org.name} "
                                f"(named on a related domain) is the analysed entity ({note})."),
-                    url=f"https://search.gleif.org/#/record/{org.lei}")))
+                    url=f"https://search.gleif.org/#/record/{org.lei}",
+                    details={"current_self_reported": True}
+                    if tier == TIER_B and gleif_mod.is_current_self_reported(rel) else {})))
                 break
         return out
 

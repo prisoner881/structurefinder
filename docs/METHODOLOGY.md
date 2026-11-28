@@ -67,10 +67,21 @@ GLEIF records are discarded if the relationship is not `ACTIVE`, its relationshi
 Claims from all sources are clustered by counterparty. Clustering uses shared identifiers, or matching names (exact, or equal apart from a missing legal form) with compatible jurisdictions and no conflicting identifiers. For each cluster:
 
 - **accepted, confidence `high`**: at least one tier-A source;
-- **accepted, confidence `medium`**: at least two **independent source families** at tier B or better. The families are `gleif`, `sec`, `wikidata`, `companies_house`, `fdic`, `fed_nic`, `website` and `domain_ownership`, and two claims from the same family count once;
+- **accepted, confidence `medium`**: a **current self-reported GLEIF relationship** (corroboration `ENTITY_SUPPLIED_ONLY`, active, published, not lapsed, updated within the last 18 months), even on its own; *or* at least two **independent source families** at tier B or better. The families are `gleif`, `sec`, `wikidata`, `companies_house`, `fdic`, `fed_nic`, `website` and `domain_ownership`, and two claims from the same family count once;
 - **rejected** otherwise. Rejected claims are visible only with `--show-unconfirmed`, together with the reason.
 
 A claim that refers to the entity itself is ignored.
+
+### Identifiers first, fuzzy matching only with corroboration
+
+Names are a poor key, so clustering works in this order:
+
+1. **Shared identifiers** (LEI, CIK, Wikidata ID, UK company number, RSSD, FDIC certificate).
+2. **Assigned identifiers.** Name-only records (Exhibit 21 entries, domain registrants) get an LEI when GLEIF has exactly one live record with that exact legal name in a compatible jurisdiction (limited by `--max-identifier-lookups`).
+3. **Deterministic names:** identical after normalisation, or identical apart from a missing legal form, with compatible jurisdictions and no conflicting identifiers.
+4. **Fuzzy names, only if corroborated.** A similarity of at least 90 (legal forms, punctuation and word order ignored; the first distinctive word must agree) merges two records only when something independent agrees: the same company register, a shared website domain, or the same Open PermID. Entries from the same authoritative list, and identical names with different legal forms, are never merged. Each merge is listed in `name_matching`.
+
+An uncorroborated near-match (at least 85) is never merged. A rejected relationship that resembles an accepted one carries a `possible_match` note for a human to check.
 
 ### Parent status
 

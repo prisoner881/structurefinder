@@ -39,6 +39,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip the search for brand/product domains operated by the entity itself")
     p.add_argument("--max-brand-lookups", type=int, default=None,
                    help="maximum number of candidate brand domains to verify (default: 100)")
+    p.add_argument("--permid-key", help="LSEG Open PermID API token, used only to corroborate name matches "
+                                        "(env: STRUCTUREFINDER_PERMID_KEY)")
+    p.add_argument("--max-identifier-lookups", type=int, default=None,
+                   help="maximum GLEIF lookups giving name-only organisations an LEI (default: 60)")
     p.add_argument("--nic-dir", help="directory holding Federal Reserve NIC bulk CSV files "
                                      "(CSV_ATTRIBUTES_ACTIVE, CSV_RELATIONSHIPS; env: STRUCTUREFINDER_NIC_DIR)")
     p.add_argument("--domainfinder", action="append", default=[], metavar="FILE",
@@ -84,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
     config = Config.from_env(
         contact=args.contact,
         companies_house_key=args.companies_house_key,
+        permid_key=args.permid_key,
+        max_identifier_lookups=args.max_identifier_lookups,
         max_domain_lookups=args.max_domain_lookups,
         max_brand_lookups=args.max_brand_lookups,
         max_related_lookups=args.max_related_lookups,

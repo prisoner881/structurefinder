@@ -14,7 +14,7 @@ Tier-C evidence never counts.
 
 from __future__ import annotations
 
-from . import jurisdictions, names
+from . import jurisdictions, matching, names
 from .models import (DIRECT, INDIRECT, PARENT, TIER_A, TIER_B, ULTIMATE, UNSPECIFIED, Claim,
                      OrgRef, Relationship)
 
@@ -67,9 +67,14 @@ def decide(relation: str, org: OrgRef, claims: list[Claim]) -> Relationship:
     tier_a = {e.source for e in evidence if e.tier == TIER_A}
     tier_ab = {e.source for e in evidence if e.tier in (TIER_A, TIER_B)}
     org.name = _display_name(org, claims)
+    current_gleif = any(e.source == "gleif" and e.details.get("current_self_reported") for e in evidence)
     if tier_a:
         accepted, confidence, reason = True, "high", ""
     elif len(tier_ab) >= 2:
+        accepted, confidence, reason = True, "medium", ""
+    elif current_gleif:
+        # a current self-reported GLEIF relationship (active, published, updated
+        # within 18 months) is accepted on its own at medium confidence
         accepted, confidence, reason = True, "medium", ""
     else:
         accepted, confidence = False, None
@@ -80,9 +85,66 @@ def decide(relation: str, org: OrgRef, claims: list[Claim]) -> Relationship:
                         confidence=confidence, evidence=evidence, accepted=accepted, reason=reason)
 
 
-def aggregate(claims: list[Claim], relation: str) -> list[Relationship]:
-    rels = [decide(relation, org, members)
-            for org, members in cluster_claims([c for c in claims if c.relation == relation])]
+def _may_fuzzy_merge(x, y) -> bool:
+    """Guards against merging records the sources themselves keep apart."""
+    (org_a, members_a, _), (org_b, members_b, _) = x, y
+    # an authoritative list (an Exhibit 21, GLEIF) names distinct entities separately
+    a_sources = {c.evidence.source for c in members_a if c.evidence.tier == TIER_A}
+    b_sources = {c.evidence.source for c in members_b if c.evidence.tier == TIER_A}
+    if a_sources & b_sources:
+        return False
+    # identical core names with different legal forms are different entities
+    # ("Aerohive Networks, Inc." and "Aerohive Networks, LLC")
+    for na in org_a.all_names():
+        for nb in org_b.all_names():
+            ca, sa = names.split_suffix(na)
+            cb, sb = names.split_suffix(nb)
+            if ca == cb and sa and sb and sa != sb:
+                return False
+    return True
+
+
+def merge_fuzzy(clusters: list[tuple[OrgRef, list[Claim]]], permid=None) -> list[tuple[OrgRef, list[Claim], list[str]]]:
+    """Second pass: merge clusters whose names are similar (>= FUZZY_THRESHOLD)
+    *and* independently corroborated (same register, shared website, same PermID)."""
+    out = [(org, members, []) for org, members in clusters]
+    i = 0
+    while i < len(out):
+        j = i + 1
+        while j < len(out):
+            a, b = out[i][0], out[j][0]
+            score = matching.best_similarity(a.all_names(), b.all_names())
+            reason = None
+            if score >= matching.FUZZY_THRESHOLD and _may_fuzzy_merge(out[i], out[j]):
+                reason = matching.corroboration(a, b, permid)
+            if reason:
+                note = f"'{b.name}' matched to '{a.name}' (name similarity {score:.0f}; {reason})"
+                a.absorb(b)
+                out[i][1].extend(out[j][1])
+                out[i][2].extend(out[j][2] + [note])
+                del out[j]
+            else:
+                j += 1
+        i += 1
+    return out
+
+
+def aggregate(claims: list[Claim], relation: str, permid=None) -> list[Relationship]:
+    clusters = merge_fuzzy(cluster_claims([c for c in claims if c.relation == relation]), permid)
+    rels = []
+    for org, members, notes in clusters:
+        r = decide(relation, org, members)
+        r.match_notes = notes
+        rels.append(r)
+    accepted = [r for r in rels if r.accepted]
+    for r in rels:
+        if r.accepted:
+            continue
+        best = max(((matching.best_similarity(r.org.all_names(), a.org.all_names()), a) for a in accepted),
+                   key=lambda t: t[0], default=(0.0, None))
+        if best[1] is not None and best[0] >= matching.POSSIBLE_THRESHOLD:
+            r.possible_match = (f"{best[1].org.name} (name similarity {best[0]:.0f}; not corroborated by an "
+                                "identifier, the same register or a shared website)")
     rels.sort(key=lambda r: (not r.accepted, r.confidence != "high", r.org.name.lower()))
     return rels
 

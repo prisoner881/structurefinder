@@ -20,6 +20,8 @@ class Config:
     # services whose access policies require one (SEC EDGAR, Wikidata).
     contact: str | None = None
     companies_house_key: str | None = None
+    permid_key: str | None = None
+    max_identifier_lookups: int = 60  # GLEIF exact-name lookups for name-only records
     cache_dir: Path | None = None  # None disables the cache
     cache_ttl_hours: float = 24.0
     timeout: float = 30.0
@@ -45,6 +47,7 @@ class Config:
         cfg = cls(
             contact=os.environ.get("STRUCTUREFINDER_CONTACT") or None,
             companies_house_key=os.environ.get("COMPANIES_HOUSE_API_KEY") or None,
+            permid_key=os.environ.get("STRUCTUREFINDER_PERMID_KEY") or None,
             nic_dir=Path(os.environ["STRUCTUREFINDER_NIC_DIR"]) if os.environ.get("STRUCTUREFINDER_NIC_DIR") else None,
             cache_dir=default_cache_dir(),
         )
