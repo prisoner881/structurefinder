@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.16.1] - 2026-11-28
+
+### Fixed
+- **Reverted the SEC jurisdiction change from 0.16.0.** Filers incorporated outside the US again get no jurisdiction from SEC. Wikidata's country is the head office, so SLB (US head office, incorporated in Curaçao) lost its SEC CIK in identifier vetting, and with it its Exhibit 21 subsidiaries. The same would have hit other US-based companies incorporated in Ireland, Switzerland or Bermuda.
+
 ## [0.16.0] - 2026-11-28
 
 ### Added

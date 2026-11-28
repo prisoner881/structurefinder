@@ -203,12 +203,15 @@ def test_identical_legal_name_is_consistent_across_countries():
     assert not records_consistent(OrgRef("Bunge", jurisdiction="CH"), OrgRef("BUNGE LIMITED", jurisdiction="BM"))
 
 
-def test_sec_foreign_incorporation_jurisdiction():
+
+def test_sec_foreign_incorporation_stays_unknown():
+    # Wikidata's country for SLB is the US (head office); SEC's "Netherlands Antilles" would
+    # make the item and its own SEC record look inconsistent
     from structurefinder.sources.sec import Sec
     s = Sec.__new__(Sec)
-    s.submissions = lambda cik: {"name": "Accenture plc", "stateOfIncorporation": "L2",
-                                 "stateOfIncorporationDescription": "Ireland"}
-    assert s.orgref(1467373).jurisdiction == "IE"
+    s.submissions = lambda cik: {"name": "SLB LIMITED/NV", "stateOfIncorporation": "P8",
+                                 "stateOfIncorporationDescription": "Netherlands Antilles"}
+    assert s.orgref(87347).jurisdiction is None
     s.submissions = lambda cik: {"name": "Acme Inc", "stateOfIncorporation": "DE",
                                  "stateOfIncorporationDescription": "DE"}
     assert s.orgref(1).jurisdiction == "US-DE"
