@@ -62,6 +62,16 @@ class DomainVerifier:
             if names.is_distinctive(c) and (len(c.split()) >= 2 or len(c) >= 6):
                 self.entity_cores.add(c)
 
+    def add_group_domains(self, domains: list[str], max_tenants: int = 25) -> None:
+        """Use further domains known to be the entity's own (e.g. from
+        domainfinder) as reference points for redirects and Entra tenants."""
+        new = [d for d in domains if d not in self.entity_domains]
+        self.entity_domains.update(new)
+        for d in new[:max_tenants]:
+            t = self.svc.entra.tenant_id(d)
+            if t:
+                self.entity_tenants.add(t)
+
     # -- individual checks ---------------------------------------------------
     def is_entity_name(self, name: str) -> bool:
         return names.any_names_match([name], self.entity_names)

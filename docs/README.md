@@ -11,7 +11,7 @@ It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Co
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
-Version: **0.3.1**. See the [changelog](CHANGELOG.md).
+Version: **0.4.0**. See the [changelog](CHANGELOG.md).
 
 ## Installation
 
@@ -88,6 +88,20 @@ Entity: Meta Platforms, Inc. [US-DE]
    ...
 ```
 
+### Related domains from domainfinder (and other lists)
+
+If you have already mapped the company's domains, pass them in. structurefinder doesn't re-check ownership. It works out which legal entity runs each domain, and uses domains registered to unfamiliar organisations as leads for subsidiaries. The intended pipeline:
+
+1. domainfinder on the root domain (plus any attested domains);
+2. Hypermass on domainfinder's results; its "other domains" go back through domainfinder as candidates;
+3. structurefinder with both domainfinder result files:
+
+```bash
+structurefinder --domain truist.com --domainfinder df_run1.json --domainfinder df_run2.json -f text
+```
+
+Only domainfinder's **owned** domains are used (`needs_review` is ignored). Plain lists work too (`--related-domains FILE`, `--related-domain a.com,b.com`), with registrants looked up via RDAP. A domain registered to an organisation that no other source confirms as a subsidiary stays in the *unconfirmed* list: domain ownership counts as one weaker (tier-B) source, never as proof on its own.
+
 ### Options
 
 | Option | Meaning |
@@ -101,6 +115,9 @@ Entity: Meta Platforms, Inc. [US-DE]
 | `--max-domain-lookups N` | Limit domain guessing to N organisations (default 250). Any beyond the limit are reported with a "not attempted" notice. |
 | `--no-brand-domains` | Skip the search for brand/product domains operated by the company itself |
 | `--max-brand-lookups N` | Verify at most N candidate brand domains (default 100) |
+| `--domainfinder FILE` | domainfinder JSON output (`-o results.json`); repeatable |
+| `--related-domains FILE` / `--related-domain LIST` | Plain lists of the group's domains; repeatable |
+| `--max-related-lookups N` / `--max-related-orgs N` | Limits for RDAP lookups on plain-list domains (300) and GLEIF checks of organisations named on them (40) |
 | `--nic-dir DIR` | Read Federal Reserve NIC bulk files from DIR (see Configuration) |
 | `--no-reverse-sec` | Skip the SEC full-text search for registrants that list the company as a subsidiary |
 | `--workers N` | Parallel workers for domain verification (default 12) |

@@ -37,6 +37,21 @@ def to_dict(result: Result, show_unconfirmed: bool = False) -> dict:
             "unconfirmed_claims_rejected": sum(1 for r in result.parents + result.subsidiaries if not r.accepted),
             "unconfirmed_brand_domains": len(result.brand_domains_unconfirmed),
         }
+        if result.related is not None:
+            counts: dict[str, int] = {}
+            for a in result.attributions:
+                counts[a.attributed_to] = counts.get(a.attributed_to, 0) + 1
+            out["related_domains"] = {
+                "inputs": {
+                    "domainfinder": [{"file": r.path, "seed": r.seed, "owned_used": r.owned,
+                                      "needs_review_ignored": r.ignored_review} for r in result.related.runs],
+                    "lists": result.related.lists,
+                },
+                "total": len(result.related.domains),
+                "by_attribution": counts,
+                "attribution": [a.to_dict() for a in result.attributions],
+            }
+            out["summary"]["related_domains"] = len(result.related.domains)
         if show_unconfirmed:
             out["unconfirmed"] = {
                 "parents": [p.to_dict() for p in result.parents if not p.accepted],
@@ -105,6 +120,8 @@ def to_text(result: Result, show_unconfirmed: bool = False) -> str:
         for b in brands:
             w(f"   - {b.domain}  ({', '.join(b.brands) or '-'}; confidence {b.confidence})")
             w(f"       verified by: {'; '.join(b.signals)}")
+        if result.related is not None:
+            _related_text(w, result)
         if show_unconfirmed:
             rejected = [r for r in result.parents + result.subsidiaries if not r.accepted]
             if rejected:
@@ -125,6 +142,24 @@ def to_text(result: Result, show_unconfirmed: bool = False) -> str:
     w("")
     w("Sources: " + ", ".join(f"{k}={v}" for k, v in result.sources.items()))
     return "\n".join(lines) + "\n"
+
+
+def _related_text(w, result: Result) -> None:
+    attrs = result.attributions
+    w("")
+    w(f"4. Related domains supplied: {len(result.related.domains)}")
+    labels = [("entity", "operated by the entity itself"), ("subsidiary", "operated by a subsidiary"),
+              ("parent", "operated by a parent"),
+              ("unconfirmed-organisation", "operated by an organisation not confirmed as part of the group"),
+              ("undetermined", "operating entity not determined")]
+    for key, text in labels:
+        group = [a for a in attrs if a.attributed_to == key]
+        if not group:
+            continue
+        w(f"   {text}: {len(group)}")
+        for a in group:
+            org = f" -> {a.organisation}" if a.organisation and key != "entity" else ""
+            w(f"     - {a.domain}{org}  ({a.basis})")
 
 
 def _rel_text(w, r: Relationship) -> None:
@@ -166,6 +201,16 @@ def to_csv(result: Result, show_unconfirmed: bool = False) -> str:
             "fdic_cert": ids.get("fdic_cert", ""),
             "evidence_sources": " ".join(sorted({f"{e.source}:{e.tier}" for e in r.evidence})),
             "evidence_urls": " ".join(dict.fromkeys(e.url for e in r.evidence if e.url)),
+        })
+    for a in result.attributions:
+        writer.writerow({
+            "relation": f"related-domain:{a.attributed_to}",
+            "name": a.organisation or "",
+            "domain": a.domain,
+            "all_domains": a.domain,
+            "domain_status": a.attributed_to,
+            "domain_notice": a.basis,
+            "evidence_sources": "; ".join(a.related.sources),
         })
     for b in result.brand_domains + (result.brand_domains_unconfirmed if show_unconfirmed else []):
         writer.writerow({

@@ -40,6 +40,17 @@
     "unconfirmed_claims_rejected": 36,
     "unconfirmed_brand_domains": 5
   },
+  "related_domains": {                         // only when related domains were supplied
+    "inputs": {"domainfinder": [{"file": "df_run1.json", "seed": "truist.com", "owned_used": 42,
+                                 "needs_review_ignored": 7}], "lists": []},
+    "total": 42,
+    "by_attribution": {"entity": 20, "subsidiary": 9, "unconfirmed-organisation": 3, "undetermined": 10},
+    "attribution": [
+      {"domain": "truistsecurities.com", "attributed_to": "subsidiary", "organisation": "Truist Securities, Inc.",
+       "basis": "registrant names Truist Securities, Inc.", "sources": ["domainfinder df_run1.json (score 95)"],
+       "domainfinder_score": 95}
+    ]
+  },
   "unconfirmed": {"parents": [...], "subsidiaries": [...], "brand_domains": [...]},   // only with --show-unconfirmed
 
   "warnings": [],
@@ -102,11 +113,11 @@ Domain `method` values:
 
 ## Text
 
-A human-readable summary: the entity, then "1. Is it a subsidiary?", "2. Is it a parent?" (each relationship with its domain or the notice, and evidence tiers) and "3. Brand/product domains" (each domain with its brands, confidence and verification), followed by warnings and source status.
+A human-readable summary: the entity, then "1. Is it a subsidiary?", "2. Is it a parent?" (each relationship with its domain or the notice, and evidence tiers), "3. Brand/product domains" (each domain with its brands, confidence and verification) and, when related domains were supplied, "4. Related domains" (grouped by attribution), followed by warnings and source status.
 
 ## CSV
 
-One row per accepted parent/subsidiary (`relation` = `parent` / `subsidiary`), then one per confirmed brand domain (`relation` = `brand-domain`; `name` lists the brands). With `--show-unconfirmed`, `unconfirmed-*` rows are added. Columns:
+One row per accepted parent/subsidiary (`relation` = `parent` / `subsidiary`), then one per related domain (`relation` = `related-domain:<attribution>`, `name` = operating organisation, `domain_notice` = basis), then one per confirmed brand domain (`relation` = `brand-domain`; `name` lists the brands). With `--show-unconfirmed`, `unconfirmed-*` rows are added. Columns:
 
 `relation, name, jurisdiction, relationship, confidence, domain, all_domains, domain_status, domain_notice, lei, cik, wikidata, uk_company_number, rssd, fdic_cert, evidence_sources, evidence_urls`
 

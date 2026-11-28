@@ -72,3 +72,22 @@ def test_brand_domains_in_reports():
     assert "3. Brand/product domains" in text and "acmeapp.com" in text and "acmeold.com" not in text
     rows = list(csv.DictReader(io.StringIO(report.to_csv(make_result()))))
     assert rows[-1]["relation"] == "brand-domain" and rows[-1]["domain"] == "acmeapp.com"
+
+
+def test_related_domains_in_reports():
+    from structurefinder.attribution import Attribution
+    from structurefinder.related import RelatedDomain, RelatedInput
+    res = make_result()
+    ri = RelatedInput()
+    rd = RelatedDomain("acme-old.com", sources=["domainfinder df.json (score 90)"], registrant_org="Acme Parent, Inc.",
+                       score=90)
+    ri.add(rd)
+    res.related = ri
+    res.attributions = [Attribution("acme-old.com", "entity", "Acme Parent, Inc.",
+                                    "registrant names the entity (Acme Parent, Inc.)", rd)]
+    d = json.loads(report.to_json(res))
+    assert d["related_domains"]["total"] == 1 and d["related_domains"]["by_attribution"] == {"entity": 1}
+    assert d["related_domains"]["attribution"][0]["domainfinder_score"] == 90
+    assert "4. Related domains supplied: 1" in report.to_text(res)
+    rows = list(csv.DictReader(io.StringIO(report.to_csv(res))))
+    assert any(r["relation"] == "related-domain:entity" and r["domain"] == "acme-old.com" for r in rows)

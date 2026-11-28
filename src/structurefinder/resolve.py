@@ -303,13 +303,21 @@ class Resolver:
                 c.anchors.add("name:core")
 
     # -- main entry point ------------------------------------------------------
-    def resolve(self, name: str | None, domain: str | None) -> Resolution:
+    def resolve(self, name: str | None, domain: str | None, hint_leis: list[str] | None = None) -> Resolution:
         notes: list[str] = []
         cands: list[Candidate] = []
         site = None
         if domain:
             dc, site = self._domain_candidates(domain, notes)
             cands += dc
+            # domainfinder's GLEIF match for the same seed domain (a weak anchor,
+            # like a legal name stated on the website)
+            for lei in dict.fromkeys(hint_leis or []):
+                rec = self.svc.gleif.record(lei)
+                if rec and gleif_mod.record_is_live(rec):
+                    c = self._from_gleif(rec, "domain:domainfinder-gleif")
+                    c.domains.insert(0, domain)
+                    cands.append(c)
         if name:
             cands += self._name_candidates(name)
         self._vet_wikidata_ids(cands, notes)
@@ -388,7 +396,8 @@ class Resolver:
                 pool = strong
             else:
                 pool = [c for c in pool
-                        if c.name_anchors or (not name and "domain:website-legal-name:jsonld-legalName" in c.anchors)]
+                        if c.name_anchors or (not name and c.anchors & {"domain:website-legal-name:jsonld-legalName",
+                                                                       "domain:domainfinder-gleif"})]
             if len(pool) > 1:
                 # Tie-break: exactly one candidate whose name *is* the domain label
                 # (instagram.com -> "Instagram").  Guards against Wikidata items that

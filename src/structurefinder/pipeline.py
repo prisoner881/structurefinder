@@ -9,12 +9,14 @@ from datetime import datetime, timezone
 from . import __version__
 from . import domains as dom
 from .aggregate import aggregate, parent_status
+from .attribution import Attribution, RelatedAnalyzer
 from .brands import BrandDomainFinder
 from .collect import Collector
 from .config import Config
 from .context import Context
 from .domainfind import DomainFinder
 from .models import PARENT, SUBSIDIARY, BrandDomain, Relationship
+from .related import RelatedInput, load_inputs
 from .resolve import Resolution, Resolver
 from .services import Services
 from .verify import DomainVerifier
@@ -30,6 +32,8 @@ class Result:
     subsidiaries: list[Relationship] = field(default_factory=list)
     brand_domains: list[BrandDomain] = field(default_factory=list)
     brand_domains_unconfirmed: list[BrandDomain] = field(default_factory=list)
+    related: RelatedInput | None = None
+    attributions: list[Attribution] = field(default_factory=list)
     parent_status: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     sources: dict = field(default_factory=dict)
@@ -59,30 +63,54 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
     result = Result(input={"name": name, "domain": norm_domain},
                     resolution=Resolution(status="unresolved"),
                     generated_at=datetime.now(timezone.utc).replace(microsecond=0).isoformat())
+    related = RelatedInput()
+    if config.domainfinder_files or config.related_lists or config.related_inline:
+        try:
+            related = load_inputs(config.domainfinder_files, config.related_lists, config.related_inline)
+        except (OSError, ValueError) as exc:
+            ctx.warn(f"Could not read related domains: {exc}")
+        result.related = related
+        log.info("loaded %d related domains", len(related.domains))
     if not name and not norm_domain:
         ctx.warn("Nothing to look up: provide a company name and/or a domain.")
     else:
         log.info("resolving entity")
-        result.resolution = Resolver(svc).resolve(name, norm_domain)
+        hint_leis = [r.gleif["entity"]["lei"] for r in related.runs
+                     if r.gleif and isinstance(r.gleif.get("entity"), dict) and r.gleif["entity"].get("lei")
+                     and r.seed and r.seed == norm_domain]
+        result.resolution = Resolver(svc).resolve(name, norm_domain, hint_leis=hint_leis)
         entity = result.resolution.entity
         if entity:
             log.info("resolved to %s %s", entity.org.name, entity.org.identifiers())
             collector = Collector(svc, entity, result.resolution.site)
             claims, parent_info = collector.run()
+            analyzer = RelatedAnalyzer(svc, entity, related) if related else None
+            if analyzer:
+                for w in analyzer.warnings():
+                    ctx.warn(w)
+                analyzer.enrich_from_rdap()
+                claims += analyzer.claims(claims)
             result.parents = aggregate(claims, PARENT)
             result.subsidiaries = aggregate(claims, SUBSIDIARY)
             result.parent_status = parent_status(result.parents, parent_info)
             log.info("finding domains for %d accepted relationships",
                      len(result.accepted_parents) + len(result.accepted_subsidiaries))
             verifier = DomainVerifier(svc, entity)
+            if analyzer:
+                verifier.add_group_domains(analyzer.entity_domains())
             accepted = result.accepted_parents + result.accepted_subsidiaries
             DomainFinder(svc, entity, verifier).run(accepted)
+            if analyzer:
+                result.attributions = analyzer.attribute(result.parents, result.subsidiaries)
             if config.brand_domains:
                 log.info("looking for brand/product domains")
-                exclude = {f.domain for r in accepted for f in r.domains}
+                exclude = {f.domain for r in accepted for f in r.domains} | set(related.domains)
                 rejected = [r for r in result.subsidiaries if not r.accepted]
                 result.brand_domains, result.brand_domains_unconfirmed = BrandDomainFinder(
                     svc, entity, verifier, exclude).run(rejected, collector.brand_hints)
+            if analyzer:
+                result.brand_domains = sorted(RelatedAnalyzer.brand_domains(result.attributions) + result.brand_domains,
+                                              key=lambda b: (b.confidence != "high", b.domain))
 
     result.warnings = list(ctx.warnings)
     result.sources = dict(sorted(ctx.source_status.items()))

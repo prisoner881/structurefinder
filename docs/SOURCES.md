@@ -91,6 +91,12 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Used for:** verifying that a domain belongs to the analysed company. The registrant *organisation* must match the company's name (e.g. facebook.com → "Meta Platforms, Inc."). Never used to create a parent/subsidiary relationship.
 - **Limits:** since GDPR most personal registrant data is redacted, but corporate registrants' organisation names are often still published. Privacy/proxy services ("Domains By Proxy", "REDACTED FOR PRIVACY", …) are recognised and ignored. Some ccTLDs (e.g. .de) have no public RDAP service.
 
+## User-supplied related domains (domainfinder)
+
+- **Inputs:** domainfinder's JSON output (`--domainfinder`, only `owned` domains, with their RDAP registrant and certificate organisation), and plain domain lists (`--related-domains`, `--related-domain`).
+- **Trust:** the domains are taken as belonging to the group without re-verification. The organisation names on them are evidence only through the rules in METHODOLOGY section 7: tier B for subsidiary claims, and attribution of domains.
+- **Lookups:** RDAP registrant for plain-list domains (capped), and GLEIF name searches for organisations named on related domains (capped).
+
 ## Sources deliberately not used
 
 - LinkedIn, Crunchbase, D&B, Bloomberg and search-engine result pages: terms of service forbid scraping, or the data is paywalled.

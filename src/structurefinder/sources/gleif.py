@@ -113,10 +113,13 @@ class Gleif:
         data = self._get(f"/lei-records/{lei}")
         return data.get("data") if data else None
 
-    def search_by_name(self, name: str, limit: int = 30) -> list[dict]:
-        """Live LEI records whose legal or other name matches ``name``."""
+    def search_by_name(self, name: str, limit: int = 30, quick: bool = False) -> list[dict]:
+        """Live LEI records whose legal or other name matches ``name``
+        (``quick``: legal-name filter only, one request)."""
         found: dict[str, dict] = {}
-        for flt in ("filter[entity.legalName]", "filter[entity.names]", "filter[fulltext]"):
+        filters = ("filter[entity.legalName]",) if quick else (
+            "filter[entity.legalName]", "filter[entity.names]", "filter[fulltext]")
+        for flt in filters:
             data = self._get("/lei-records", {flt: name, "page[size]": limit})
             for rec in (data or {}).get("data", []):
                 found.setdefault(rec["id"], rec)

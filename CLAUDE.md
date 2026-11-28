@@ -19,6 +19,7 @@
   - `domainfind.py`: subsidiary/parent domains
   - `brands.py`: brand/product domains operated by the entity itself
   - `verify.py`: shared domain-ownership verification signals
+  - `related.py` / `attribution.py`: user-supplied related domains (domainfinder JSON, lists) and their attribution to legal entities
   - `sources/`: adapters (GLEIF, SEC + Exhibit 21 parser, Wikidata, Companies House, FDIC, Fed NIC, website, Entra, RDAP)
   - `names.py` / `jurisdictions.py` / `domains.py`: matching helpers
   - `httpclient.py`: rate limiting, retries, disk cache

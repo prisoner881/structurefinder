@@ -41,6 +41,18 @@ def build_parser() -> argparse.ArgumentParser:
                    help="maximum number of candidate brand domains to verify (default: 100)")
     p.add_argument("--nic-dir", help="directory holding Federal Reserve NIC bulk CSV files "
                                      "(CSV_ATTRIBUTES_ACTIVE, CSV_RELATIONSHIPS; env: STRUCTUREFINDER_NIC_DIR)")
+    p.add_argument("--domainfinder", action="append", default=[], metavar="FILE",
+                   help="domainfinder JSON output (-o results.json); its 'owned' domains are attributed to legal "
+                        "entities and used as subsidiary leads (repeatable; 'needs review' is ignored)")
+    p.add_argument("--related-domains", action="append", default=[], metavar="FILE",
+                   help="file of domains known to belong to the group, one per line or comma-separated "
+                        "('#' comments; '-' reads stdin; repeatable)")
+    p.add_argument("--related-domain", action="append", default=[], metavar="DOMAINS",
+                   help="comma-separated domains known to belong to the group (repeatable)")
+    p.add_argument("--max-related-lookups", type=int, default=None,
+                   help="maximum registrant (RDAP) lookups for related domains from plain lists (default: 300)")
+    p.add_argument("--max-related-orgs", type=int, default=None,
+                   help="maximum GLEIF checks for organisations named on related domains (default: 40)")
     p.add_argument("--no-reverse-sec", action="store_true",
                    help="skip the SEC full-text search for registrants listing the company as a subsidiary")
     p.add_argument("--show-unconfirmed", action="store_true",
@@ -72,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
         companies_house_key=args.companies_house_key,
         max_domain_lookups=args.max_domain_lookups,
         max_brand_lookups=args.max_brand_lookups,
+        max_related_lookups=args.max_related_lookups,
+        max_related_orgs=args.max_related_orgs,
         cache_ttl_hours=args.cache_ttl,
         workers=args.workers,
     )
@@ -81,6 +95,9 @@ def main(argv: list[str] | None = None) -> int:
         config.cache_dir = None
     if args.no_domain_guessing:
         config.domain_guessing = False
+    config.domainfinder_files = list(args.domainfinder)
+    config.related_lists = list(args.related_domains)
+    config.related_inline = list(args.related_domain)
     if args.nic_dir:
         config.nic_dir = Path(args.nic_dir)
     if args.no_brand_domains:

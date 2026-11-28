@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-11-28
+
+### Added
+- **Related-domain input** from the user's domain-discovery pipeline, typically domainfinder run on the root domain, then again on Hypermass's "other domains":
+  - `--domainfinder FILE`: domainfinder JSON output (`-o results.json`), repeatable. Only the `owned` section is used; `needs_review` and `rejected` are ignored.
+  - `--related-domains FILE` (repeatable; `-` reads stdin) and `--related-domain a.com,b.com` take plain lists. For these, the registrant is looked up with RDAP (`--max-related-lookups`, default 300).
+- **Attribution of each related domain** to the legal entity operating it, based on its registrant or, failing that, its certificate organisation. Registrars, privacy proxies and infrastructure providers are ignored unless they are the analysed company. Outcomes:
+  - the analysed entity itself → reported as a brand domain;
+  - an accepted subsidiary or parent → attached to that organisation. A related domain whose name equals an accepted subsidiary's name is attached to it too;
+  - an organisation not confirmed as part of the group;
+  - not determined.
+
+  Output: a JSON `related_domains` section, text section "4. Related domains", and CSV rows `related-domain:<attribution>`.
+- **New evidence family `domain_ownership` (tier B).** "A domain supplied as the group's is registered to organisation X" counts as one weaker source that X is a subsidiary. A second independent source is still required, so X is accepted with medium confidence only together with, e.g., Wikidata or a GLEIF entity-supplied relationship. Domains registered to the entity's known parent never create subsidiary claims.
+- **GLEIF upward check** for organisations named on related domains (`--max-related-orgs`, default 40). If GLEIF shows the organisation's direct or ultimate parent is the analysed entity, that is a tier-A relationship.
+- Related domains operated by the entity are added to domain verification as reference points (redirects, Entra tenants).
+- domainfinder's GLEIF match for the same seed domain is a weak anchor for entity resolution. Its root and parent warnings are repeated in the warnings.
+
 ## [0.3.1] - 2026-11-28
 
 ### Fixed

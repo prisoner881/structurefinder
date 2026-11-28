@@ -57,7 +57,7 @@ Selection rules:
 | Tier | Meaning | Sources |
 |---|---|---|
 | **A** | authoritative, sufficient alone | GLEIF relationship with corroboration level `FULLY_CORROBORATED` or `PARTIALLY_CORROBORATED`; SEC Exhibit 21 of the entity's own latest annual report; SEC Exhibit 21 of another registrant listing the entity's exact legal name in the same register; Companies House corporate PSC with majority control; FDIC regulatory high holder; Federal Reserve NIC controlling relationship |
-| **B** | credible but noisy, needs a second independent source | GLEIF `ENTITY_SUPPLIED_ONLY` relationships; Wikidata P749/P355 statements and P127 statements that indicate control (section 1); website statements and schema.org data; SEC Exhibit 21 matches that rest on the name only |
+| **B** | credible but noisy, needs a second independent source | a domain supplied as the group's (domainfinder) that is registered to the organisation; GLEIF `ENTITY_SUPPLIED_ONLY` relationships; Wikidata P749/P355 statements and P127 statements that indicate control (section 1); website statements and schema.org data; SEC Exhibit 21 matches that rest on the name only |
 | **C** | hint only, never counted | Entra tenant matches and RDAP registrants (used only to verify *domains*) |
 
 GLEIF records are discarded if the relationship is not `ACTIVE`, its relationship period has ended, or the record is retired/annulled/duplicate. A lapsed record that hasn't been updated for more than two years is downgraded one tier. Wikidata statements are discarded if deprecated, if they have an end time (P582), or if the organisation has a dissolution date (P576). Exhibit 21s older than about three years are ignored.
@@ -67,7 +67,7 @@ GLEIF records are discarded if the relationship is not `ACTIVE`, its relationshi
 Claims from all sources are clustered by counterparty. Clustering uses shared identifiers, or matching names (exact, or equal apart from a missing legal form) with compatible jurisdictions and no conflicting identifiers. For each cluster:
 
 - **accepted, confidence `high`**: at least one tier-A source;
-- **accepted, confidence `medium`**: at least two **independent source families** at tier B or better. The families are `gleif`, `sec`, `wikidata`, `companies_house`, `fdic`, `fed_nic` and `website`, and two claims from the same family count once;
+- **accepted, confidence `medium`**: at least two **independent source families** at tier B or better. The families are `gleif`, `sec`, `wikidata`, `companies_house`, `fdic`, `fed_nic`, `website` and `domain_ownership`, and two claims from the same family count once;
 - **rejected** otherwise. Rejected claims are visible only with `--show-unconfirmed`, together with the reason.
 
 A claim that refers to the entity itself is ignored.
@@ -150,7 +150,28 @@ At most `--max-brand-lookups` candidates (default 100) are verified. Stated webs
 
 A confirmed brand domain means the domain is administered or registered by the company. It does not mean the product is current: Meta still holds parse.com and privatecore.com from earlier acquisitions. For attack-surface purposes those domains still belong to the company.
 
-## 7. Known failure modes
+## 7. Related domains (domainfinder input)
+
+Domains supplied with `--domainfinder` (only the **owned** section) or as plain lists are taken to belong to the analysed company's group. domainfinder has already verified them on strong evidence, so structurefinder does not re-verify ownership. For each domain, it works out which legal entity operates it.
+
+**Operating organisation.** The RDAP registrant organisation is used. If there is none, the TLS certificate's organisation is used instead, since certificates can belong to a hosting vendor. Registrars, brand-protection services, privacy proxies and infrastructure providers (CDNs, certificate authorities, cloud hosts) are not operators, unless they are the analysed company. For plain lists, the registrant is looked up with RDAP.
+
+**Attribution:**
+
+| Outcome | Rule |
+|---|---|
+| entity | the entity's own domain, or the operator is the analysed entity. Reported as a brand domain: *high* confidence, or *medium* if only the domain name matches the entity's name |
+| subsidiary / parent | the domain belongs to an accepted relationship, or its operator matches one; or the domain name equals an accepted subsidiary's name (attached to it) |
+| unconfirmed-organisation | the operator is an organisation that no other source confirms as part of the group |
+| undetermined | no operator could be identified |
+
+**Domains as subsidiary leads.** A domain operated by an organisation X that isn't the entity or its known parent creates a **tier-B** claim (`domain_ownership` family) that X is a subsidiary. Under the acceptance rules this needs a second independent source, e.g. Wikidata or a GLEIF entity-supplied relationship, before X is reported. X is also looked up in GLEIF (exact legal name, unique): if its direct or ultimate parent is the analysed entity, that is a tier-A relationship.
+
+Domains registered to a sister company (same parent) will normally stay unconfirmed, because nothing else ties the sister to the entity.
+
+**Reference points.** Related domains operated by the entity are added to domain verification (redirects to them, their Entra tenants).
+
+## 8. Known failure modes
 
 - **Name collisions.** These are handled by requiring identifiers or same-register matches. Name-only evidence is always tier B.
 - **Stale data.** Recent acquisitions or divestitures may not yet be reflected. Old Exhibit 21s are ignored, as are ended Wikidata statements and inactive GLEIF relationships.

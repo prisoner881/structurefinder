@@ -1,0 +1,179 @@
+import json
+
+from structurefinder.aggregate import aggregate
+from structurefinder.attribution import RelatedAnalyzer
+from structurefinder.config import Config
+from structurefinder.context import Context
+from structurefinder.models import (PARENT, SUBSIDIARY, TIER_A, TIER_B, UNSPECIFIED, Claim, DomainFinding, Entity,
+                                    Evidence, OrgRef, Relationship)
+from structurefinder.related import (RelatedDomain, RelatedInput, is_operator_name, load_domainfinder, load_inputs,
+                                     parse_domain_list)
+
+
+def df_item(domain, score=95, registrant="", cert="", final=""):
+    return {"domain": domain, "domain_ascii": domain, "score": score, "classification": "owned",
+            "fingerprint": {"rdap": {"registrant_org": registrant}, "cert": {"subject_org": cert},
+                            "web": {"final_url": final}}}
+
+
+DF = {
+    "tool": "domainfinder 1.7.0", "seed": "truist.com", "seed_ascii": "truist.com",
+    "root_check": {"status": "ok"}, "parent_warning": None,
+    "gleif": {"entity": {"lei": "549300DRQQI75D2JP341", "legal_name": "Truist Financial Corporation"}},
+    "owned": [df_item("suntrust.com", registrant="SunTrust Bank"),
+              df_item("truistsecurities.com", registrant="Truist Securities, Inc."),
+              df_item("bbt.com", registrant="Truist Financial Corporation"),
+              df_item("mystery.com", registrant="Domains By Proxy, LLC", cert="Cloudflare, Inc."),
+              df_item("sterling.com", registrant="Sterling Capital Management LLC"),
+              df_item("https://www.Truist.com/", registrant="Truist Financial Corporation")],
+    "needs_review": [df_item("lookalike.com", score=45)],
+}
+
+
+def write_df(tmp_path, data=DF, name="df.json"):
+    p = tmp_path / name
+    p.write_text(json.dumps(data))
+    return str(p)
+
+
+def test_load_domainfinder_uses_owned_only(tmp_path):
+    ri = RelatedInput()
+    run = load_domainfinder(write_df(tmp_path), ri)
+    assert run.seed == "truist.com" and run.owned == 6 and run.ignored_review == 1
+    assert "lookalike.com" not in ri.domains
+    assert ri.domains["suntrust.com"].registrant_org == "SunTrust Bank"
+    assert "truist.com" in ri.domains  # URLs reduced to registrable domains
+
+
+def test_load_inputs_merges_files_and_lists(tmp_path):
+    lst = tmp_path / "list.txt"
+    lst.write_text("# from hypermass\nsuntrust.com, extra-domain.com\nhttps://www.another.co.uk/x\n10.0.0.1\n")
+    ri = load_inputs([write_df(tmp_path)], [str(lst)], ["inline-one.com,inline-two.com"])
+    assert {"extra-domain.com", "another.co.uk", "inline-one.com", "inline-two.com"} <= set(ri.domains)
+    assert len(ri.domains["suntrust.com"].sources) == 2   # merged
+    assert ri.skipped_entries == ["10.0.0.1"]
+
+
+def test_parse_domain_list_handles_csv_and_comments():
+    found, skipped = parse_domain_list('"a-one.com","b-two.com" # trailing\nheader\n')
+    assert found == ["a-one.com", "b-two.com"] and skipped == ["header"]
+
+
+def test_operator_names():
+    assert not is_operator_name("Domains By Proxy, LLC")
+    assert not is_operator_name("MarkMonitor Inc.")
+    assert not is_operator_name("Microsoft Corporation")
+    assert is_operator_name("Microsoft Corporation", ["Microsoft Corporation"])  # analysing Microsoft itself
+    assert is_operator_name("SunTrust Bank")
+    rd = RelatedDomain("mystery.com", registrant_org="Domains By Proxy, LLC", cert_org="Example Holdings, Inc.")
+    assert rd.operator() == ("Example Holdings, Inc.", "certificate")
+
+
+class _FakeGleif:
+    def __init__(self, records=None, parents=None):
+        self.records = records or {}
+        self.parents = parents or {}
+
+    def search_by_name(self, name, limit=30, quick=False):
+        return [r for r in self.records.values() if r["attributes"]["entity"]["legalName"]["name"] == name]
+
+    def parent(self, lei, level):
+        p = self.parents.get((lei, level))
+        if not p:
+            return None, None, None
+        rel = {"attributes": {"relationship": {"status": "ACTIVE", "periods": []},
+                              "registration": {"status": "PUBLISHED", "corroborationLevel": "FULLY_CORROBORATED"}}}
+        return {"id": p}, rel, None
+
+
+class _FakeSvc:
+    def __init__(self, gleif=None):
+        self.ctx = Context(Config(cache_dir=None))
+        self.gleif = gleif or _FakeGleif()
+        self.rdap = None
+
+
+def rec(lei, name):
+    return {"id": lei, "attributes": {"lei": lei, "entity": {
+        "legalName": {"name": name}, "otherNames": [], "transliteratedOtherNames": [], "jurisdiction": "US-DE",
+        "status": "ACTIVE"}, "registration": {"status": "ISSUED"}}}
+
+
+def make_entity():
+    return Entity(org=OrgRef("Truist Financial Corporation", lei="549300DRQQI75D2JP341", jurisdiction="US-NC"),
+                  domains=["truist.com"], anchors=[], sources=[])
+
+
+def test_claims_tier_b_for_unknown_organisations_and_parent_guard(tmp_path):
+    ri = load_inputs([write_df(tmp_path)], [], [])
+    ri.add(RelatedDomain("parentco.com", registrant_org="Big Parent Holdings Inc."))
+    svc = _FakeSvc(_FakeGleif(
+        records={"L-SEC": rec("L-SEC", "Truist Securities, Inc.")},
+        parents={("L-SEC", "direct"): "549300DRQQI75D2JP341"}))
+    analyzer = RelatedAnalyzer(svc, make_entity(), ri)
+    existing = [Claim(PARENT, UNSPECIFIED, OrgRef("Big Parent Holdings Inc."),
+                      Evidence("wikidata", "x", TIER_B, "parent"))]
+    claims = analyzer.claims(existing)
+    by_name = {}
+    for c in claims:
+        by_name.setdefault(c.org.name, []).append(c)
+    # the entity itself and the known parent never become subsidiary claims
+    assert "Truist Financial Corporation" not in by_name and "Big Parent Holdings Inc." not in by_name
+    # privacy proxy / CDN names are not operators
+    assert not any("Proxy" in n or "Cloudflare" in n for n in by_name)
+    assert all(c.evidence.tier == TIER_B and c.evidence.source == "domain_ownership"
+               for c in by_name["SunTrust Bank"])
+    # GLEIF upward check: Truist Securities' direct parent is the entity -> tier A
+    sec = [c for c in claims if c.evidence.source == "gleif"]
+    assert len(sec) == 1 and sec[0].evidence.tier == TIER_A and sec[0].org.lei == "L-SEC"
+
+
+def test_single_domain_ownership_claim_is_not_enough_but_two_sources_are(tmp_path):
+    ri = load_inputs([write_df(tmp_path)], [], [])
+    analyzer = RelatedAnalyzer(_FakeSvc(), make_entity(), ri)
+    claims = analyzer.claims([])
+    wikidata = Claim(SUBSIDIARY, UNSPECIFIED, OrgRef("Sterling Capital Management LLC"),
+                     Evidence("wikidata", "wikidata:P355", TIER_B, "has subsidiary"))
+    rels = {r.org.name: r for r in aggregate(claims + [wikidata], SUBSIDIARY)}
+    assert not rels["SunTrust Bank"].accepted                     # domain ownership alone
+    assert rels["Sterling Capital Management LLC"].accepted      # + Wikidata -> medium
+    assert rels["Sterling Capital Management LLC"].confidence == "medium"
+
+
+def test_attribution(tmp_path):
+    ri = load_inputs([write_df(tmp_path)], [], ["truistleasing.com"])
+    analyzer = RelatedAnalyzer(_FakeSvc(), make_entity(), ri)
+    ev = Evidence("sec", "sec:exhibit21", TIER_A, "x")
+    securities = Relationship(SUBSIDIARY, OrgRef("Truist Securities, Inc."), ["unspecified"], "high", [ev], True)
+    leasing = Relationship(SUBSIDIARY, OrgRef("Truist Leasing Corp."), ["unspecified"], "high", [ev], True,
+                           domain_status="not_found")
+    attrs = {a.domain: a for a in analyzer.attribute([], [securities, leasing])}
+    assert attrs["truist.com"].attributed_to == "entity"
+    assert attrs["bbt.com"].attributed_to == "entity"
+    assert attrs["truistsecurities.com"].attributed_to == "subsidiary"
+    assert attrs["suntrust.com"].attributed_to == "unconfirmed-organisation"
+    assert attrs["mystery.com"].attributed_to == "undetermined"
+    # domain name matches an accepted subsidiary -> attached to it
+    assert attrs["truistleasing.com"].attributed_to == "subsidiary"
+    assert leasing.domain_status == "found" and leasing.domains[0].domain == "truistleasing.com"
+    brands = {b.domain: b for b in RelatedAnalyzer.brand_domains(list(attrs.values()))}
+    assert set(brands) == {"bbt.com"} and brands["bbt.com"].confidence == "high"
+    assert analyzer.entity_domains() == ["bbt.com"]
+
+
+def test_attribution_uses_domain_found_by_domain_finder(tmp_path):
+    ri = load_inputs([write_df(tmp_path)], [], [])
+    analyzer = RelatedAnalyzer(_FakeSvc(), make_entity(), ri)
+    ev = Evidence("domain_ownership", "x", TIER_B, "x")
+    sterling = Relationship(SUBSIDIARY, OrgRef("Sterling Capital Management LLC"), ["unspecified"], "medium", [ev],
+                            True, domains=[DomainFinding("sterling.com", "stated-website (related domain)")])
+    attrs = {a.domain: a for a in analyzer.attribute([], [sterling])}
+    assert attrs["sterling.com"].attributed_to == "subsidiary"
+    assert attrs["sterling.com"].organisation == "Sterling Capital Management LLC"
+
+
+def test_warnings_for_other_seed_and_parent(tmp_path):
+    data = dict(DF, seed="other.com", seed_ascii="other.com", parent_warning="IT IS ITSELF A SUBSIDIARY OF X")
+    ri = load_inputs([write_df(tmp_path, data)], [], [])
+    w = RelatedAnalyzer(_FakeSvc(), make_entity(), ri).warnings()
+    assert any("seed other.com" in x for x in w) and any("SUBSIDIARY OF X" in x for x in w)
