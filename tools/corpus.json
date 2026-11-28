@@ -1,5 +1,5 @@
 {
- "_comment": "Regression corpus: companies the tool is evaluated on. 'df' names a domainfinder JSON file (looked up in $SF_DF_DIR) if one was used; 'ferc' adds the FERC Form 1 database ($SF_FERC1_DB).",
+ "_comment": "Regression corpus: companies the tool is evaluated on. 'df' names a domainfinder JSON file (looked up in $SF_DF_DIR) if one was used; 'ferc' adds the FERC Form 1 database ($SF_FERC1_DB). Loop 4 is privately held companies; 'expect' lists known subsidiaries/brands (or a known parent) used as an answer key.",
  "companies": [
   {
    "domain": "adp.com",
@@ -1177,6 +1177,260 @@
    "domain": "nyc.gov",
    "sector": "92 Public administration",
    "loop": 3
+  },
+  {
+   "domain": "kochind.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Georgia-Pacific",
+    "Invista",
+    "Molex",
+    "Guardian Industries",
+    "Flint Hills Resources",
+    "Koch Engineered Solutions"
+   ]
+  },
+  {
+   "domain": "mars.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Wrigley",
+    "Royal Canin",
+    "Banfield",
+    "VCA",
+    "Kellanova",
+    "M&M's",
+    "Pedigree"
+   ]
+  },
+  {
+   "domain": "scjohnson.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Ziploc",
+    "Glade",
+    "Raid",
+    "Windex",
+    "Mrs. Meyer's",
+    "Method"
+   ]
+  },
+  {
+   "domain": "hallmark.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Crayola",
+    "Crown Media / Hallmark Media"
+   ]
+  },
+  {
+   "domain": "ferrero.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Ferrara Candy",
+    "Kinder",
+    "Nutella",
+    "WK Kellogg",
+    "Thorntons"
+   ]
+  },
+  {
+   "domain": "lego.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "LEGO A/S (KIRKBI-owned)",
+    "LEGO System A/S"
+   ]
+  },
+  {
+   "domain": "redbull.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Red Bull Media House",
+    "Red Bull Racing",
+    "RB Leipzig"
+   ]
+  },
+  {
+   "domain": "boehringer-ingelheim.com",
+   "sector": "31-33 Manufacturing",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Boehringer Ingelheim Pharmaceuticals, Inc.",
+    "Boehringer Ingelheim Animal Health"
+   ]
+  },
+  {
+   "domain": "enterprisemobility.com",
+   "sector": "53 Real estate",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Enterprise Rent-A-Car",
+    "National Car Rental",
+    "Alamo Rent A Car"
+   ]
+  },
+  {
+   "domain": "fidelity.com",
+   "sector": "52 Finance",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Fidelity Brokerage Services",
+    "Fidelity Management & Research",
+    "National Financial Services",
+    "Fidelity Investments Institutional"
+   ]
+  },
+  {
+   "domain": "bloomberg.com",
+   "sector": "51 Information",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Bloomberg Finance L.P.",
+    "Bloomberg Industry Group (BNA)"
+   ]
+  },
+  {
+   "domain": "coxenterprises.com",
+   "sector": "51 Information",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Cox Communications",
+    "Cox Automotive",
+    "Autotrader",
+    "Kelley Blue Book",
+    "Manheim"
+   ]
+  },
+  {
+   "domain": "hearst.com",
+   "sector": "51 Information",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Hearst Magazines",
+    "Fitch Group",
+    "Hearst Television",
+    "First Databank"
+   ]
+  },
+  {
+   "domain": "bertelsmann.com",
+   "sector": "51 Information",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "RTL Group",
+    "Penguin Random House",
+    "Arvato",
+    "BMG"
+   ]
+  },
+  {
+   "domain": "heb.com",
+   "sector": "44-45 Retail",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Central Market",
+    "Favor Delivery",
+    "Joe V's Smart Shop"
+   ]
+  },
+  {
+   "domain": "pilotcompany.com",
+   "sector": "44-45 Retail",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Pilot Flying J",
+    "parent: Berkshire Hathaway"
+   ]
+  },
+  {
+   "domain": "loves.com",
+   "sector": "44-45 Retail",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Love's Travel Stops & Country Stores",
+    "Speedco",
+    "Trillium",
+    "Musket"
+   ]
+  },
+  {
+   "domain": "gruppe.schwarz",
+   "sector": "44-45 Retail",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Lidl",
+    "Kaufland",
+    "PreZero",
+    "Schwarz Digits"
+   ]
+  },
+  {
+   "domain": "staples.com",
+   "sector": "44-45 Retail",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Staples, Inc. (Sycamore Partners-owned)",
+    "Quill"
+   ]
+  },
+  {
+   "domain": "reyesholdings.com",
+   "sector": "42 Wholesale trade",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Reyes Beverage Group",
+    "Martin-Brower",
+    "Reyes Coca-Cola Bottling"
+   ]
+  },
+  {
+   "domain": "jmfamily.com",
+   "sector": "42 Wholesale trade",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Southeast Toyota Distributors",
+    "World Omni Financial",
+    "JM&A Group"
+   ]
+  },
+  {
+   "domain": "chick-fil-a.com",
+   "sector": "72 Accommodation & food",
+   "loop": 4,
+   "ownership": "private",
+   "expect": [
+    "Chick-fil-A, Inc.",
+    "CFA Properties"
+   ]
   }
  ]
 }

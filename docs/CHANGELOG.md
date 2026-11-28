@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Evaluation corpus loop 4: 22 privately held companies (Koch, Mars, SC Johnson, Cox, Hearst, Bertelsmann, LEGO, Red Bull, Schwarz Group and others). These are harder cases: little or no SEC data, and brands that are often divisions rather than subsidiaries. Each entry carries an `expect` answer key of known subsidiaries, brands or a known parent.
+
 ## [0.16.1] - 2026-11-28
 
 ### Fixed
