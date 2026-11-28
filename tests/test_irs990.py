@@ -158,6 +158,20 @@ def test_find_ein_requires_unique_exact_match():
     assert Irs990(ctx).find_ein(["Example Foundation"], "US-OH") is None
 
 
+def test_find_ein_no_results_is_not_an_error():
+    ctx = Context(Config(cache_dir=None))
+
+    class NotFound:
+        def get(self, url, params=None, **kw):
+            class R:
+                status = 404
+                ok = False
+            return R()
+    ctx.http = NotFound()
+    assert Irs990(ctx).find_ein(["King & Spalding LLP"], "US-GA") is None
+    assert ctx.source_status["irs990"] == "ok"
+
+
 def test_schedule_r_needs_cache():
     ctx = Context(Config(cache_dir=None))
     assert Irs990(ctx).schedule_r("1") is None

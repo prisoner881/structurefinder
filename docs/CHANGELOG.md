@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.10.2] - 2026-11-28
+
+### Fixed
+- ProPublica's "no organisation found" answer (HTTP 404) is no longer reported as an `irs990` source error (seen for King & Spalding).
+
 ## [0.10.1] - 2026-11-28
 
 ### Fixed

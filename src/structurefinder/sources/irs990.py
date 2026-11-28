@@ -213,6 +213,9 @@ class Irs990:
         found: dict[str, str] = {}
         for n in entity_names:
             resp = self.ctx.http.get(PROPUBLICA_SEARCH, params={"q": n}, retries=2)
+            if resp.status == 404:  # ProPublica answers 404 when nothing matches
+                self.ctx.mark(self.family, "ok")
+                continue
             if not resp.ok:
                 self.ctx.error(self.family, f"ProPublica search: {resp.describe()}")
                 continue
