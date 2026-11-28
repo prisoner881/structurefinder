@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.6] - 2026-11-28
+
+Found by a batch of large organisations (Oracle, Amazon, Wells Fargo, JPMorgan Chase, Bank of America).
+
+### Fixed
+- **SEC filer names with a disambiguation tag** ("WELLS FARGO & COMPANY/MN", "… /CA/", "… /NEW/") are compared without the tag. The tag had made the SEC CIK on Wells Fargo's Wikidata item look inconsistent, so it was discarded and the company's Exhibit 21 never read. Wells Fargo now has 17 subsidiaries instead of 6.
+- "Domain Licenses" (a domain-licensing service) is ignored as a domain operator.
+
 ## [0.4.5] - 2026-11-28
 
 Tuning from a 10-organisation batch (ADP, DocuSign, Jamf, Robert Morris University, Global Payments, Fiserv, Dell, Informa D&B, Extreme Networks, Truist), each run through domainfinder and then structurefinder.

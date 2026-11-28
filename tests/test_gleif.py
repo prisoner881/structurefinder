@@ -44,3 +44,12 @@ def test_orgref_from_record_maps_companies_house_number():
     assert record_is_live(rec)
     rec["attributes"]["registration"]["status"] = "MERGED"
     assert not record_is_live(rec)
+
+
+def test_clean_sec_name():
+    from structurefinder.sources.sec import clean_sec_name
+    assert clean_sec_name("WELLS FARGO & COMPANY/MN") == "WELLS FARGO & COMPANY"
+    assert clean_sec_name("BROADCOM CORP /CA/") == "BROADCOM CORP"
+    assert clean_sec_name("XYZ HOLDINGS INC /NEW/") == "XYZ HOLDINGS INC"
+    assert clean_sec_name("Meta Platforms, Inc.") == "Meta Platforms, Inc."
+    assert clean_sec_name("AT&T INC.") == "AT&T INC."

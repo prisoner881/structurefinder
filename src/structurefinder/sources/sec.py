@@ -27,6 +27,15 @@ EFTS_URL = "https://efts.sec.gov/LATEST/search-index"
 ANNUAL_FORMS = ("10-K", "10-K405", "10-KT", "20-F", "10-K/A", "20-F/A")
 MAX_EXHIBIT_AGE = timedelta(days=3 * 365 + 60)
 
+# SEC appends a disambiguating tag to some filer names: "WELLS FARGO & COMPANY/MN",
+# "BROADCOM CORP /CA/", "XYZ INC /NEW/", "ABC PLC \\ADR\\"
+_SEC_NAME_TAG = re.compile(r"\s*[/\\]\s*[A-Z]{2,4}\s*[/\\]?\s*$")
+
+
+def clean_sec_name(name: str | None) -> str:
+    """A filer name without SEC's trailing disambiguation tag."""
+    return _SEC_NAME_TAG.sub("", (name or "").strip()).strip()
+
 
 @dataclass
 class SubsidiaryList:
@@ -83,7 +92,7 @@ class Sec:
         """Exchange-listed SEC registrants whose name matches (deduplicated by CIK)."""
         out: dict[int, dict] = {}
         for t in self.tickers():
-            if names.names_match(name, t.get("title")):
+            if names.names_match(name, clean_sec_name(t.get("title"))):
                 out.setdefault(int(t["cik_str"]), t)
         return list(out.values())
 
@@ -99,10 +108,10 @@ class Sec:
         state = (sub.get("stateOfIncorporation") or "").strip().upper()
         juris = f"US-{state}" if len(state) == 2 and state.isalpha() else None
         return OrgRef(
-            name=sub.get("name") or "",
+            name=clean_sec_name(sub.get("name")),
             cik=f"{int(cik):010d}",
             jurisdiction=juris,
-            other_names=[f.get("name") for f in sub.get("formerNames", []) if f.get("name")],
+            other_names=[clean_sec_name(f.get("name")) for f in sub.get("formerNames", []) if f.get("name")],
             websites=[w for w in (sub.get("website"),) if w],
         )
 
@@ -152,7 +161,8 @@ class Sec:
         result = None
         sub = self.submissions(cik)
         if sub:
-            filer_names = [sub.get("name") or ""] + [f.get("name") for f in sub.get("formerNames", [])]
+            filer_names = [clean_sec_name(sub.get("name"))] + [clean_sec_name(f.get("name"))
+                                                               for f in sub.get("formerNames", [])]
             for filing in self._annual_filings(sub)[:4]:
                 try:
                     filed = date.fromisoformat(filing["filing_date"])
@@ -169,7 +179,7 @@ class Sec:
                     continue
                 entries = parse_exhibit(resp.text, filer_names)
                 result = SubsidiaryList(
-                    cik=f"{int(cik):010d}", filer_name=sub.get("name") or "", form=filing["form"],
+                    cik=f"{int(cik):010d}", filer_name=clean_sec_name(sub.get("name")), form=filing["form"],
                     accession=filing["accession"], filing_date=filing["filing_date"],
                     report_date=filing["report_date"], exhibit_type=ex_type, url=url, entries=entries)
                 break

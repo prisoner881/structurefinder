@@ -24,6 +24,7 @@ from . import jurisdictions, names
 from .models import Entity, OrgRef
 from .services import Services
 from .sources import gleif as gleif_mod
+from .sources import sec as sec_mod
 from .sources.website import SiteInfo, fetch_site
 
 STRONG_DOMAIN_ANCHORS = {"domain:wikidata-website", "domain:website-jsonld-sameas",
@@ -210,7 +211,7 @@ class Resolver:
                 if any(names.canonical(n) == key for n in gleif_mod.orgref_from_record(rec).all_names()):
                     cands.append(self._from_gleif(rec, anchor))
             for t in self.svc.sec.search_by_name(lname):
-                if names.canonical(t.get("title")) == key:
+                if names.canonical(sec_mod.clean_sec_name(t.get("title"))) == key:
                     c = self._from_sec(str(t["cik_str"]), anchor)
                     if c:
                         cands.append(c)

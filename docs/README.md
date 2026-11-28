@@ -11,7 +11,7 @@ It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Co
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
-Version: **0.4.5**. See the [changelog](CHANGELOG.md).
+Version: **0.4.6**. See the [changelog](CHANGELOG.md).
 
 ## Installation
 

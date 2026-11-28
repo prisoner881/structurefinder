@@ -40,7 +40,7 @@ log = logging.getLogger(__name__)
 _NOT_OPERATORS = re.compile(
     r"\b(?:markmonitor|csc corporate domains|corporation service company|safenames|com laude|"
     r"brandsight|clarivate|domain(?:s)? by proxy|whoisguard|contact privacy|perfect privacy|"
-    r"dnstination|domain(?:s)? under protection|domain protection services|privacy ?guardian|"
+    r"dnstination|domain(?:s)? under protection|domain protection services|privacy ?guardian|domain licenses|"
     r"whois privacy|proxy protection|super privacy|identity shield|registration private|"
     r"privacy service|redacted|withheld|data protected|identity protection|registrar|"
     r"cloudflare|akamai|fastly|amazon(?:\.com)?(?: web services)?|google (?:llc|trust services)|"
