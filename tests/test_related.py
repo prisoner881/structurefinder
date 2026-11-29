@@ -259,3 +259,52 @@ def test_trim_org_name():
     assert trim_org_name("ADP Brasil LTDA - Sede ADP Labs") == "ADP Brasil LTDA"
     assert trim_org_name("Acme Widgets, Inc. (Legal Department)") == "Acme Widgets, Inc."
     assert trim_org_name("Smith - Jones Partners") == "Smith - Jones Partners"   # no legal name before the dash
+
+
+def test_centrally_registered_domain_goes_to_its_subsidiary(tmp_path):
+    # the group registers its subsidiaries' domains: registrant = the entity
+    ri = RelatedInput()
+    for d in ("truistlogistics.com", "truistpay.com", "truist-online.com", "bbt.com"):
+        ri.add(RelatedDomain(d, registrant_org="Truist Financial Corporation"))
+    analyzer = RelatedAnalyzer(_FakeSvc(), make_entity(), ri)
+    ev = Evidence("sec", "sec:exhibit21", TIER_A, "x")
+    logistics = Relationship(SUBSIDIARY, OrgRef("Truist Logistics, Inc."), ["unspecified"], "high", [ev], True,
+                             domain_status="not_found")
+    pay = Relationship(SUBSIDIARY, OrgRef("Paymentco LLC"), ["unspecified"], "high", [ev], True,
+                       domains=[DomainFinding("truistpay.com", "guessed-and-verified")])
+    attrs = {a.domain: a for a in analyzer.attribute([], [logistics, pay])}
+    # named after exactly one subsidiary
+    assert attrs["truistlogistics.com"].attributed_to == "subsidiary"
+    assert logistics.domains[0].domain == "truistlogistics.com"
+    # found for a subsidiary by domain discovery
+    assert attrs["truistpay.com"].attributed_to == "subsidiary"
+    assert attrs["truistpay.com"].organisation == "Paymentco LLC"
+    # otherwise the registrant decides: the entity's own (brand) domain
+    assert attrs["truist-online.com"].attributed_to == "entity"
+    assert attrs["bbt.com"].attributed_to == "entity"
+
+
+def test_related_domains_do_not_block_subsidiary_domain_discovery():
+    from structurefinder.domainfind import DomainFinder
+    from structurefinder.verify import DomainVerifier
+
+    class _Entra:
+        def tenant_id(self, d):
+            return None
+
+    svc = type("Svc", (), {"ctx": Context(Config(cache_dir=None)), "entra": _Entra()})()
+    v = DomainVerifier(svc, make_entity())
+    v.add_group_domains(["truistlogistics.com"], own=False)   # from domainfinder
+    v.add_group_domains(["truistgroup.com"])                   # the group top's domain
+    assert "truistlogistics.com" in v.entity_domains and "truistlogistics.com" not in v.own_domains
+    finder = DomainFinder(svc, make_entity(), v)
+    finder.verify_guess = lambda cand, org: ["domain registered to Truist Financial Corporation (RDAP)"]
+    import structurefinder.domainfind as df_mod
+    orig = df_mod.guess_candidates
+    try:
+        df_mod.guess_candidates = lambda org: ["truistgroup.com", "truistlogistics.com"]
+        r = Relationship(SUBSIDIARY, OrgRef("Truist Logistics, Inc."), ["unspecified"], "high", [], True)
+        finder._guess_one(r)
+    finally:
+        df_mod.guess_candidates = orig
+    assert [f.domain for f in r.domains] == ["truistlogistics.com"]

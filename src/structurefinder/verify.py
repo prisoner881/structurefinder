@@ -52,7 +52,11 @@ class DomainVerifier:
         self.svc = svc
         self.ctx = svc.ctx
         self.entity = entity
-        self.entity_domains = set(entity.domains)
+        self.entity_domains = set(entity.domains)  # reference points (redirect targets, Entra tenants)
+        # the entity's (and its group top's) own domains: never another organisation's domain.
+        # Related domains (domainfinder) are reference points only: a group often registers its
+        # subsidiaries' domains centrally, so such a domain may still be a subsidiary's.
+        self.own_domains = set(entity.domains)
         self.entity_tenants = {t for t in (svc.entra.tenant_id(d) for d in entity.domains[:5]) if t}
         self.entity_names = entity.org.all_names()
         # loose mentions of the entity: distinctive multi-word or long cores
@@ -71,11 +75,14 @@ class DomainVerifier:
                 if names.is_distinctive(c) and (len(c.split()) >= 2 or len(c) >= 6):
                     self.entity_cores.add(c)
 
-    def add_group_domains(self, domains: list[str], max_tenants: int = 25) -> None:
-        """Use further domains known to be the entity's own (e.g. from
-        domainfinder) as reference points for redirects and Entra tenants."""
+    def add_group_domains(self, domains: list[str], max_tenants: int = 25, *, own: bool = True) -> None:
+        """Use further domains known to be the entity's group's (the group top's domains;
+        related domains from domainfinder with ``own=False``) as reference points for
+        redirects and Entra tenants."""
         new = [d for d in domains if d not in self.entity_domains]
         self.entity_domains.update(new)
+        if own:
+            self.own_domains.update(domains)
         for d in new[:max_tenants]:
             t = self.svc.entra.tenant_id(d)
             if t:

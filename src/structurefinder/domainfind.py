@@ -63,6 +63,7 @@ class DomainFinder:
         self.entity = entity
         self.verifier = verifier or DomainVerifier(svc, entity)
         self.entity_domains = self.verifier.entity_domains
+        self.own_domains = self.verifier.own_domains
 
     def verify_guess(self, domain: str, org: OrgRef) -> list[str]:
         """Signals for a guessed domain; empty if it should not be used.
@@ -94,7 +95,7 @@ class DomainFinder:
                 if d and d not in seen:
                     seen.append(d)
             for d in seen:
-                note = "same domain as the analysed entity" if d in self.entity_domains else None
+                note = "same domain as the analysed entity" if d in self.own_domains else None
                 srcs = sorted({r.org.website_sources.get(u, "Wikidata") for u in urls if dom.website_domain(u) == d})
                 r.domains.append(DomainFinding(domain=d, method=f"stated-website ({', '.join(srcs)})", note=note))
 
@@ -110,7 +111,7 @@ class DomainFinder:
 
     def _guess_one(self, r: Relationship) -> None:
         for cand in guess_candidates(r.org):
-            if cand in self.entity_domains:
+            if cand in self.own_domains:
                 continue
             signals = self.verify_guess(cand, r.org)
             if signals:
@@ -125,7 +126,7 @@ class DomainFinder:
         # cheap extra corroboration for stated domains (no site fetch)
         def corroborate(r: Relationship) -> None:
             for f in r.domains:
-                if f.domain not in self.entity_domains:
+                if f.domain not in self.own_domains:
                     f.signals.extend(self.verifier.verify(f.domain, r.org, fetch=False,
                                                           stop_at_strong=False).texts())
         with ThreadPoolExecutor(max_workers=max(1, self.ctx.config.workers)) as pool:

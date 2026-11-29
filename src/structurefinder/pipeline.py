@@ -126,7 +126,7 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
                 verifier.add_group_names(result.group.top.org.all_names())
                 verifier.add_group_domains(result.group.top.domains)
             if analyzer:
-                verifier.add_group_domains(analyzer.entity_domains())
+                verifier.add_group_domains(analyzer.entity_domains(), own=False)
             accepted = result.accepted_parents + result.accepted_subsidiaries
             finder = DomainFinder(svc, entity, verifier)
             finder.run(accepted)

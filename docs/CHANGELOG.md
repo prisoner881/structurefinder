@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - README brought up to date: version line (it still said 0.6.0), domainfinder first in the usage examples, group context, current resolution and acceptance rules, tier-A/B sources, limitations for large private companies and image-only Exhibit 21s. The README's version line is now kept in step with each release (CLAUDE.md).
 - The README no longer names specific companies: examples use industry descriptors, reserved example domains and placeholder names and identifiers.
 
+## [0.17.5] - 2026-11-29
+
+### Fixed
+- **Subsidiary domains registered centrally by the parent.** With domainfinder input, domains registered to the entity were all attributed to the entity as brand domains, even when named after one specific subsidiary, and domain discovery no longer offered them to subsidiaries (ADM lost the domains of nine subsidiaries, such as admlogistics.com for ADM Logistics, Inc.). Such a domain now goes to the subsidiary it was found for, or to the only subsidiary whose name it is. Related domains still serve as verification reference points.
+
 ## [0.17.4] - 2026-11-29
 
 ### Removed

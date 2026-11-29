@@ -237,7 +237,15 @@ class RelatedAnalyzer:
                 key = names.canonical(name)
                 exact_rel = next((r for r in accepted
                                   if key in {names.canonical(n) for n in r.org.all_names()}), None)
-                if key in entity_canon:
+                central = key in entity_canon or self._is_entity(name)
+                sub_rel = self._central_registration_sub(d, by_domain, accepted, group_ids) if central else None
+                if sub_rel is not None:
+                    # a group registers its subsidiaries' domains centrally: a domain found for
+                    # a subsidiary, or named after exactly one subsidiary, is that subsidiary's
+                    to_rel(d, rd, sub_rel, f"{said} (central registration); "
+                                           + ("domain of this subsidiary" if by_domain.get(d) is sub_rel
+                                              else "domain name matches the subsidiary's name"))
+                elif key in entity_canon:
                     to_entity(d, rd, f"{basis} names the entity ({name})")
                 elif exact_rel:
                     to_rel(d, rd, exact_rel, said)
@@ -291,6 +299,27 @@ class RelatedAnalyzer:
                                        "no operating organisation could be identified (registrant hidden or "
                                        "absent, no organisation certificate, no redirect to a known domain)", rd))
         return out
+
+    def _central_registration_sub(self, d: str, by_domain: dict, accepted: list[Relationship],
+                                  group_ids: set[int]) -> Relationship | None:
+        """The subsidiary a domain registered to the entity belongs to: the subsidiary it was
+        found for, or the only subsidiary whose name the domain name is (and not the entity's)."""
+        r = by_domain.get(d)
+        if r is not None and r.relation == SUBSIDIARY and id(r) not in group_ids:
+            return r
+        label = _label(d)
+        if len(label) < 4:
+            return None
+
+        def named(org_names: list[str]) -> bool:
+            return any(label in (names.core(n).replace(" ", ""), names.brand_core(n).replace(" ", ""))
+                       for n in org_names)
+
+        if named(self.entity_names):
+            return None
+        subs = {id(r): r for r in accepted
+                if r.relation == SUBSIDIARY and id(r) not in group_ids and named(r.org.all_names())}
+        return next(iter(subs.values())) if len(subs) == 1 else None
 
     @staticmethod
     def _attach(rel: Relationship, domain: str, note: str) -> None:
