@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Regression harness
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
+- Corpus: three entries used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong): now `kochinc.com`, `global.toyota` and `tva.com`, so domainfinder runs on the real root. The redirect-resolution path they used to exercise stays covered by unit tests.
 
 ## [0.17.5] - 2026-11-29
 

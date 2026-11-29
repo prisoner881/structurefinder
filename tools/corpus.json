@@ -116,7 +116,7 @@
    "loop": 0
   },
   {
-   "domain": "tva.gov",
+   "domain": "tva.com",
    "sector": "22 Utilities",
    "ferc": true,
    "loop": 0
@@ -599,7 +599,7 @@
    "loop": 2
   },
   {
-   "domain": "toyota-global.com",
+   "domain": "global.toyota",
    "sector": "31-33 Manufacturing",
    "loop": 2
   },
@@ -1179,7 +1179,7 @@
    "loop": 3
   },
   {
-   "domain": "kochind.com",
+   "domain": "kochinc.com",
    "sector": "31-33 Manufacturing",
    "loop": 4,
    "ownership": "private",
