@@ -221,3 +221,31 @@ def test_broad_label_match_is_a_last_resort():
     tra = Candidate(OrgRef("Tracinda Corporation", wikidata="Q7"), {"wikidata"}, set(WD))
     chosen, status, _ = _resolver()._select([mgm, tra], None, "mgmresorts.com", [])
     assert status == "resolved" and chosen[0] is mgm
+
+
+def test_redirect_target_operator_joins_ambiguous_candidates():
+    from structurefinder.sources.website import SiteInfo
+    r = _resolver()
+    subs = [Candidate(OrgRef("Koch (Switzerland)", wikidata="Q1"), {"wikidata"}, set(WD)),
+            Candidate(OrgRef("Koch Industries (United Kingdom)", wikidata="Q2"), {"wikidata"}, set(WD)),
+            Candidate(OrgRef("Koch Government Affairs, LLC", wikidata="Q3"), {"wikidata"}, set(WD))]
+    koch = Candidate(OrgRef("Koch, Inc.", wikidata="Q9", lei="L9"), {"wikidata"},
+                     {"domain:wikidata-website-of-redirect-target"})
+    r._wikidata_by_domain = lambda d, anchor, names_=None: [koch] if d == "kochinc.com" else []
+    r._vet_wikidata_ids = lambda cands, notes, domain=None: None
+    r._enrich = lambda cands, notes: cands
+    site = SiteInfo(domain="kochind.com", reachable=True, final_domain="kochinc.com")
+    assert site.redirected_offsite
+    notes = ["More than one organisation is linked to the domain."]
+    top = r._top_with_redirect_target(subs, site, "kochind.com", notes)
+    assert top is koch and "kochind.com" in koch.domains
+    assert "More than one organisation is linked to the domain." not in notes
+    # no redirect: nothing changes
+    site.final_domain = "kochind.com"
+    assert r._top_with_redirect_target(subs, site, "kochind.com", []) is None
+    # the redirect target's operator must become the top (here an unrelated company)
+    site.final_domain = "kochinc.com"
+    other = Candidate(OrgRef("Globex Corporation", wikidata="Q8", lei="L8"), {"wikidata"},
+                      {"domain:wikidata-website-of-redirect-target"})
+    r._wikidata_by_domain = lambda d, anchor, names_=None: [other]
+    assert r._top_with_redirect_target(subs, site, "kochind.com", []) is None

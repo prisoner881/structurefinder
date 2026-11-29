@@ -28,7 +28,7 @@ Candidates are collected from Wikidata, GLEIF, SEC and Companies House. Wikidata
 - through the single operator/owner/developer (P137/P127/P178) of a product or service item that lists the domain: the streaming service Netflix → Netflix, Inc.;
 - if nothing was found, by the name the website gives itself (og:site_name, application-name, schema.org name), keeping only items whose website is on the domain.
 
-If no item lists the domain and the whole site redirects to another domain (kp.org → kaiserpermanente.org), the same searches are made for the redirect target.
+If no item lists the domain and the whole site redirects to another domain (kp.org → kaiserpermanente.org), the same searches are made for the redirect target. If items list the domain but the result is ambiguous and the site redirects, the organisations listing the redirect target join the candidates and the top-of-group rule (below) is tried once more; it must choose one of them (anchor `domain:top-of-group-with-redirect-target`; kochind.com → kochinc.com → Koch, Inc.).
 
 **Identifiers taken from Wikidata are vetted before use.** A Wikidata item sometimes conflates a group with its national subsidiaries. For example, the item "Siemens" has carried the LEI and UK company number of Siemens plc, and trusting those would make siemens.com look like a subsidiary of Siemens AG. Therefore:
 

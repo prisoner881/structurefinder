@@ -113,12 +113,17 @@ def parse_line(line: str, excluded: list[str]) -> Ex21Entry | None:
 
 
 _ROW_NUMBER = re.compile(r"^\(?\d{1,4}[.)]?$")
-# section headings of entities that are not subsidiaries ("Joint ventures and
-# associates", "Equity-accounted investments") and of subsidiaries
+# Section headings of entities that are not subsidiaries ("Joint ventures and
+# associates", "Equity method investees", "Other unconsolidated investments"): the
+# heading starts with the keyword, optionally after a qualifier, and uses its plural or
+# heading form, so entries such as "Columbia Midtown Joint Venture" or "P&L Associates"
+# are not headings.
 _NOT_SUBSIDIARY_HEADING = re.compile(
-    r"\b(joint(ly controlled)? (ventures?|operations?|arrangements?|entit(y|ies))|associates?|"
-    r"equity[- ]accounted|equity method|unconsolidated|non-?consolidated|minority (interests?|investments?))\b",
-    re.I)
+    r"^(?:(?:list of|other|investments? in|interests? in|significant|principal|material|"
+    r"unconsolidated|non-?consolidated)\s+)*"
+    r"(?:joint(?:ly controlled)?\s+(?:ventures|operations|arrangements|entities)|associates\b|"
+    r"associated (?:companies|undertakings|entities)|equity[- ]accounted|equity[- ]method|"
+    r"unconsolidated|non-?consolidated)", re.I)
 _SUBSIDIARY_HEADING = re.compile(r"\bsubsidiar(y|ies)\b", re.I)
 
 
@@ -131,10 +136,10 @@ def section_heading(text: str) -> str | None:
     entry = parse_line(text, [])
     if entry and names.has_legal_suffix(entry.name):
         return None  # an entry ("Smith Associates, Inc. (Delaware)"), not a heading
-    if _NOT_SUBSIDIARY_HEADING.search(text):
-        return "skip"
     if _SUBSIDIARY_HEADING.search(text):
-        return "keep"
+        return "keep"  # also "Subsidiaries, Joint Ventures and Affiliates": all listed together
+    if len(text.split()) >= 2 and _NOT_SUBSIDIARY_HEADING.match(text):
+        return "skip"
     return None
 
 

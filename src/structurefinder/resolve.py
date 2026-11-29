@@ -430,6 +430,10 @@ class Resolver:
         self._apply_name_anchors(relevant, name)
 
         chosen, status, how = self._select(relevant, name, domain, notes)
+        if status == "ambiguous" and domain and site is not None:
+            top = self._top_with_redirect_target(chosen, site, domain, notes)
+            if top is not None:
+                chosen, status, how = [top], "resolved", "domain:top-of-group-with-redirect-target"
         if status == "resolved" and domain:
             chosen = [self._absorb_consistent(chosen[0], relevant, name, notes)]
         notes[:] = list(dict.fromkeys(notes))
@@ -747,6 +751,34 @@ class Resolver:
             notes.append("Set aside (LEI record retired in GLEIF): "
                          + ", ".join(f"{c.org.name} ({c.org.lei})" for c in retired) + ".")
         return t
+
+    def _top_with_redirect_target(self, pool: list[Candidate], site: SiteInfo, domain: str,
+                                  notes: list[str]) -> Candidate | None:
+        """The domain redirects to another site, and several companies list the domain
+        itself (kochind.com -> kochinc.com: only Koch subsidiaries list kochind.com).  The
+        organisations listing the redirect target join the candidates and the top-of-group
+        rule is tried again; it must pick one of them."""
+        if not (site.redirected_offsite and site.final_domain and site.final_domain != domain):
+            return None
+        extra = self._wikidata_by_domain(site.final_domain, "domain:wikidata-website-of-redirect-target",
+                                         site.site_names)
+        if not extra:
+            return None
+        self._vet_wikidata_ids(extra, notes, site.final_domain)
+        extra = self._enrich(merge_candidates(extra), notes)
+        for c in extra:
+            if domain not in c.domains:
+                c.domains.insert(0, domain)
+        combined = merge_candidates(list(pool) + extra)
+        attempt: list[str] = []
+        top = self._group_top(combined, attempt)
+        if top is None or not any(top is c or top.org.id_pairs() & c.org.id_pairs() for c in extra):
+            return None
+        notes[:] = [n for n in notes if n != "More than one organisation is linked to the domain."]
+        notes.append(f"{domain} redirects to {site.final_domain}, whose operator {top.org.name} was added "
+                     "to the candidates.")
+        notes.extend(attempt)
+        return top
 
     def _lei_retired(self, lei: str) -> bool:
         rec = self.svc.gleif.record(lei)

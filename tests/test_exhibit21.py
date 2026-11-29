@@ -147,3 +147,15 @@ def test_numbered_rows_and_non_subsidiary_sections():
     assert [e.name for e in parse_exhibit(text)] == ["Acme Widgets Inc."]
     # an entry named "... Associates, Inc." is not a heading
     assert [e.name for e in parse_exhibit("Smith Associates, Inc. (Delaware)\n")] == ["Smith Associates, Inc."]
+
+
+def test_entries_named_like_headings_are_kept():
+    from structurefinder.sources.exhibit21 import section_heading
+    for entry in ("Columbia Midtown Joint Venture", "Doctors Hospital Columbus GA-Joint Venture",
+                  "P&L Associates", "Arlington Pathology Associates", "ASSOCIATES", "Associates"):
+        assert section_heading(entry) is None, entry
+    assert section_heading("Subsidiaries, Joint Ventures and Affiliates") == "keep"
+    for heading in ("Joint ventures and associates", "Joint operations", "Equity method investees",
+                    "Other unconsolidated investments", "Associates and joint ventures",
+                    "JOINT VENTURES"):
+        assert section_heading(heading) == "skip", heading

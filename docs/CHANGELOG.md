@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.17.2] - 2026-11-29
+
+### Fixed
+- **Exhibit 21 section headings** are recognised only when they start with the keyword in its heading form and have at least two words ("Joint ventures and associates", "Equity method investees"). In 0.17.1 entries such as "Columbia Midtown Joint Venture" or "P&L Associates" were taken for headings, and HCA, MetLife, CVS Health and Quest Diagnostics lost the subsidiaries listed after them. A heading that also names subsidiaries ("Subsidiaries, Joint Ventures and Affiliates") keeps its entries.
+
+### Changed
+- **Redirected domains:** if several companies list the domain itself and the domain redirects to another site, the organisations listing the redirect target join the candidates and the top-of-group rule is tried again. It must choose one of them (kochind.com → kochinc.com: Koch, Inc. above the Koch subsidiaries that still list kochind.com).
+
 ## [0.17.1] - 2026-11-29
 
 ### Fixed
