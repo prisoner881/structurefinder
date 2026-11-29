@@ -8,6 +8,7 @@
   - each **minor bug fix** → increment the third number (0.2.0 → 0.2.1);
   - **never change the first number** unless the project owner explicitly says so.
 - **Conservative by design.** Never loosen acceptance or resolution rules without updating `docs/METHODOLOGY.md` and adding tests. Omitting a real relationship is preferable to reporting a false one.
+- **Every company goes through domainfinder first.** Run domainfinder on the company's root domain and pass its JSON output to structurefinder (`--domainfinder`) for every run, including tests on single companies. `tools/regress.py run` enforces this.
 - Only free, publicly available sources. Respect each source's rate limits and access policy (see `docs/SOURCES.md`).
 
 ## Layout

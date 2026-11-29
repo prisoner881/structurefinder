@@ -5,8 +5,12 @@
     python tools/regress.py diff OLD_OUTDIR NEW_OUTDIR
     python tools/regress.py report OUTDIR
 
-Environment: STRUCTUREFINDER_CONTACT (required by SEC), SF_CACHE_DIR, SF_DF_DIR (domainfinder JSON
-files named in the corpus), SF_FERC1_DB.  A snapshot keeps what matters for regressions: the
+Every company goes through domainfinder first (project rule): `run` first produces any missing
+domainfinder output, one company at a time, and skips a company for which none can be produced.
+
+Environment: STRUCTUREFINDER_CONTACT (required by SEC), SF_DF_DIR (required: domainfinder JSON files,
+named in the corpus or df_<domain>.json), SF_DOMAINFINDER (domainfinder executable, default
+"domainfinder"), SF_CACHE_DIR, SF_FERC1_DB.  A snapshot keeps what matters for regressions: the
 resolved entity, accepted parents and subsidiaries (names), group, and domain counts.
 """
 
@@ -49,21 +53,48 @@ def snapshot(d: dict) -> dict:
     return snap
 
 
+def df_path(df_dir: Path, c: dict) -> Path:
+    return df_dir / (c.get("df") or f"df_{c['domain'].replace('.', '_')}.json")
+
+
+def ensure_domainfinder(df_dir: Path, jobs: list[dict]) -> None:
+    """Run domainfinder for every company that has no domainfinder output yet (serially, so
+    that domainfinder's own sources are not hit in parallel)."""
+    exe = os.environ.get("SF_DOMAINFINDER", "domainfinder")
+    df_dir.mkdir(parents=True, exist_ok=True)
+    for c in jobs:
+        path = df_path(df_dir, c)
+        if path.exists():
+            continue
+        t = time.time()
+        try:
+            rc = subprocess.call([exe, c["domain"], "--json", "-o", str(path)], stdout=subprocess.DEVNULL,
+                                 stderr=open(df_dir / f"{path.stem}.err", "w"), timeout=3600)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            rc = type(exc).__name__
+        print(time.strftime("%H:%M:%S"), f"domainfinder {c['domain']}: {rc}, {round(time.time() - t)}s,",
+              "ok" if path.exists() else "NO OUTPUT", flush=True)
+
+
 def run(outdir: Path, only: set[str] | None, workers: int, extra: list[str]) -> None:
     outdir.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, STRUCTUREFINDER_RATE_SHARE=str(workers))  # stay within each host's limit overall
     cache = env.get("SF_CACHE_DIR")
-    df_dir = Path(env["SF_DF_DIR"]) if env.get("SF_DF_DIR") else None
+    if not env.get("SF_DF_DIR"):
+        sys.exit("SF_DF_DIR is required: every company goes through domainfinder first.")
+    df_dir = Path(env["SF_DF_DIR"])
     ferc = env.get("SF_FERC1_DB")
     jobs = [c for c in corpus() if not only or c["domain"] in only]
+    ensure_domainfinder(df_dir, jobs)
 
     def one(c: dict) -> str:
         tag = c["domain"].replace(".", "_")
         args = ["structurefinder", "-d", c["domain"], "--show-unconfirmed"] + (["-n", c["name"]] if c.get("name") else [])
         if cache:
             args += ["--cache-dir", cache]
-        if c.get("df") and df_dir and (df_dir / c["df"]).exists():
-            args += ["--domainfinder", str(df_dir / c["df"])]
+        if not df_path(df_dir, c).exists():
+            return f"{c['domain']}: SKIPPED, no domainfinder output"
+        args += ["--domainfinder", str(df_path(df_dir, c))]
         if c.get("ferc") and ferc:
             args += ["--ferc1-db", ferc]
         args += extra

@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.17.3] - 2026-11-29
+
+### Changed
+- **Every company goes through domainfinder first** (project rule). structurefinder warns when it is run on a domain without domainfinder output (`--domainfinder`). The regression harness requires `SF_DF_DIR`, produces any missing domainfinder output (one company at a time, `SF_DOMAINFINDER` names the executable) before running structurefinder, and skips a company without it.
+
+### Added
+- Evaluation corpus loop 5: telecoms and hosting providers, US and non-US (Vodafone, Deutsche Telekom, Orange, BT, Telefónica, América Movil, Lumen, Charter, GoDaddy, Akamai, Cloudflare, Rackspace, DigitalOcean, IONOS, OVHcloud, Newfold Digital, Hetzner), plus Worldpay.
+
 ## [0.17.2] - 2026-11-29
 
 ### Fixed

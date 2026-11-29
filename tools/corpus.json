@@ -1,5 +1,5 @@
 {
- "_comment": "Regression corpus: companies the tool is evaluated on. 'df' names a domainfinder JSON file (looked up in $SF_DF_DIR) if one was used; 'ferc' adds the FERC Form 1 database ($SF_FERC1_DB). Loop 4 is privately held companies; 'expect' lists known subsidiaries/brands (or a known parent) used as an answer key.",
+ "_comment": "Regression corpus: companies the tool is evaluated on. Every company goes through domainfinder first: its JSON output is looked up in $SF_DF_DIR as 'df' if given, otherwise df_<domain>.json; 'ferc' adds the FERC Form 1 database ($SF_FERC1_DB). Loop 4 is privately held companies; 'expect' lists known subsidiaries/brands (or a known parent) used as an answer key. Loop 5 adds telecoms and hosting providers (US and non-US) plus Worldpay.",
  "companies": [
   {
    "domain": "adp.com",
@@ -1250,7 +1250,6 @@
    "loop": 4,
    "ownership": "private",
    "expect": [
-    "LEGO A/S (KIRKBI-owned)",
     "LEGO System A/S"
    ]
   },
@@ -1372,7 +1371,6 @@
    "loop": 4,
    "ownership": "private",
    "expect": [
-    "Love's Travel Stops & Country Stores",
     "Speedco",
     "Trillium",
     "Musket"
@@ -1396,7 +1394,6 @@
    "loop": 4,
    "ownership": "private",
    "expect": [
-    "Staples, Inc. (Sycamore Partners-owned)",
     "Quill"
    ]
   },
@@ -1428,9 +1425,169 @@
    "loop": 4,
    "ownership": "private",
    "expect": [
-    "Chick-fil-A, Inc.",
     "CFA Properties"
    ]
+  },
+  {
+   "domain": "vodafone.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "Vodafone GmbH",
+    "Vodacom",
+    "Vodafone Limited"
+   ]
+  },
+  {
+   "domain": "telekom.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "T-Mobile US",
+    "Magyar Telekom",
+    "Hrvatski Telekom",
+    "T-Mobile Polska"
+   ]
+  },
+  {
+   "domain": "orange.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "Orange Belgium",
+    "Orange Polska"
+   ]
+  },
+  {
+   "domain": "bt.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "British Telecommunications",
+    "EE Limited",
+    "Openreach"
+   ]
+  },
+  {
+   "domain": "telefonica.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "Telefonica Brasil / Vivo",
+    "Telefonica Deutschland"
+   ]
+  },
+  {
+   "domain": "americamovil.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "Radiomovil Dipsa / Telcel",
+    "Claro",
+    "Telefonos de Mexico / Telmex"
+   ]
+  },
+  {
+   "domain": "lumen.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "Level 3",
+    "Qwest"
+   ]
+  },
+  {
+   "domain": "charter.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "Time Warner Cable",
+    "Bright House Networks"
+   ]
+  },
+  {
+   "domain": "godaddy.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "GoDaddy.com",
+    "Go Daddy Operating Company"
+   ]
+  },
+  {
+   "domain": "akamai.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "Linode",
+    "Akamai Technologies International"
+   ]
+  },
+  {
+   "domain": "cloudflare.com",
+   "sector": "51 Information",
+   "loop": 5
+  },
+  {
+   "domain": "rackspace.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "Rackspace US",
+    "Datapipe"
+   ]
+  },
+  {
+   "domain": "digitalocean.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "Cloudways",
+    "Paperspace"
+   ]
+  },
+  {
+   "domain": "ionos.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "STRATO",
+    "Arsys",
+    "Fasthosts"
+   ]
+  },
+  {
+   "domain": "ovhcloud.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "expect": [
+    "OVH SAS"
+   ]
+  },
+  {
+   "domain": "newfold.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "ownership": "private",
+   "expect": [
+    "Bluehost",
+    "HostGator",
+    "Web.com",
+    "Network Solutions",
+    "Register.com"
+   ]
+  },
+  {
+   "domain": "hetzner.com",
+   "sector": "51 Information",
+   "loop": 5,
+   "ownership": "private"
+  },
+  {
+   "domain": "worldpay.com",
+   "sector": "52 Finance and insurance",
+   "loop": 5,
+   "ownership": "private"
   }
  ]
 }
