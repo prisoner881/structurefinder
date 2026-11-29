@@ -164,10 +164,11 @@ Domain verification is shared by subsidiary domains and brand domains (`src/stru
 | medium | the site **states** that it is part of / a subsidiary of the analysed entity |
 | medium | the site names the analysed entity as its **operator** (schema.org `legalName` or copyright line, with legal form) |
 | medium | subsidiaries only: the site shows the subsidiary's **full legal name with legal form** *and* names the analysed entity |
+| medium | a **technical contact's e-mail address** is at one of the analysed entity's domains (technical contacts are often the DNS or hosting provider, hence medium only) |
 | medium | a registration contact's **phone number** is the entity's business phone (SEC), allowing for a missing country code |
 | medium | a registration contact's **postal address** is the entity's head-office address (SEC business address, GLEIF headquarters address): same postcode, same house number and a distinctive word of the street name |
 
-**Registration contacts** (`src/structurefinder/contacts.py`). Only registrant and administrative contacts are used; technical contacts are often the DNS or hosting provider. They are ignored when:
+**Registration contacts** (`src/structurefinder/contacts.py`). Registrant and administrative contacts are used in full. For technical contacts, which are often the DNS or hosting provider, only an e-mail address at the entity's own domain counts (medium), and not at all when the analysed entity is itself an infrastructure provider (CDN, cloud host, registrar…), which may be the technical contact for its customers. Contacts are ignored when:
 - the contact belongs to a privacy or proxy service, a registrar, or a brand-protection or corporate domain-management service (by organisation name or e-mail domain), or the phone number is the registrar's own;
 - the analysed entity is itself the domain's registrar or reseller (a registrar or hosting company acting for a customer);
 - the RDAP registrant is a named organisation other than the entity (or the subsidiary being checked): the registrant name takes precedence.

@@ -10,13 +10,16 @@ strong
     own domains (``domains@acme.example`` on ``acme-brand.example``): the entity
     administers the registration.
 medium
+  * a technical contact's e-mail address at one of the entity's own domains;
   * a contact phone number equal to the entity's business phone (SEC);
   * a contact postal address equal to the entity's head-office address (SEC
     business address, GLEIF headquarters address): same postcode, same house
     number and a distinctive word of the street name.
 
-Only registrant and administrative contacts are used (technical contacts are
-often the DNS or hosting provider).  Contacts that belong to a privacy or proxy
+Registrant and administrative contacts are used in full.  Technical contacts are
+often the DNS or hosting provider, so for them only an e-mail address at the
+entity's own domain counts, as medium evidence, and not at all when the entity is
+itself an infrastructure provider (CDN, cloud host, registrar, ...).  Contacts that belong to a privacy or proxy
 service, a registrar or a brand-protection / corporate domain-management service
 are ignored, as are head-office addresses that are a registered agent's address
 (GLEIF legal addresses often are, which is why only the headquarters address is
@@ -39,6 +42,7 @@ from . import domains as dom
 from . import names
 
 ROLES = ("registrant", "administrative")
+TECHNICAL = "technical"
 
 # e-mail domains of privacy/proxy services, registrars and brand-protection or corporate
 # domain-management services: a contact at one of these says nothing about the operator.
@@ -198,7 +202,7 @@ def contacts_from_rdap(record: dict) -> DomainContacts:
             out.service_phones |= {phone_digits(t) for t in tels if phone_digits(t)}
             continue
         for role in roles:
-            if role not in ROLES:
+            if role not in ROLES and role != TECHNICAL:
                 continue
             adr = []
             for p in _vcard_props(ent, "adr"):
@@ -279,6 +283,8 @@ def signals(dc: DomainContacts | None, profile: ContactProfile | None,
     if any(names.any_names_match([n], profile.entity_names) for n in dc.service_names):
         return []    # the entity is this domain's registrar or reseller
     own = profile.domains | (reference_domains or set())
+    from .related import _NOT_OPERATORS   # (related imports this module)
+    infrastructure = any(_NOT_OPERATORS.search(n) for n in profile.entity_names)
     out: list[tuple[str, str]] = []
     seen = set()
 
@@ -288,7 +294,17 @@ def signals(dc: DomainContacts | None, profile: ContactProfile | None,
             out.append((strength, text))
 
     for c in dc.contacts:
-        if c.role not in ROLES or (c.org and _SERVICE_ORGS.search(c.org)):
+        if c.org and _SERVICE_ORGS.search(c.org):
+            continue
+        if c.role == TECHNICAL:
+            # technical contacts are often the DNS or hosting provider: only an e-mail address at
+            # the entity's own domain counts, as medium evidence, and not when the entity is itself
+            # an infrastructure provider (it may be the technical contact for its customers)
+            edom = email_domain(c.email)
+            if edom and edom in own and not infrastructure:
+                add("medium", f"technical contact e-mail address at the entity's domain {edom} (RDAP)")
+            continue
+        if c.role not in ROLES:
             continue
         edom = email_domain(c.email)
         if edom and edom in own:

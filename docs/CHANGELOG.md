@@ -12,6 +12,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.18.1] - 2026-11-29
+
+### Changed
+- **Technical contacts.** Many country-code registries publish only a domain's technical contact, so 0.18.0's registrant/administrative-only rule placed almost none of the domains with a hidden registrant (one of over 260 in a four-company check). A technical contact's e-mail address at one of the entity's own domains now counts as a **medium** signal. Technical contacts are often the DNS or hosting provider, whose address is then at the provider's domain, so nothing else about them is used; and when the analysed entity is itself an infrastructure provider (CDN, cloud host, registrar…), which may be the technical contact for its customers, technical contacts are ignored (METHODOLOGY §5).
+
 ## [0.18.0] - 2026-11-29
 
 ### Added

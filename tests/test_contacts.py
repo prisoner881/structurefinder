@@ -36,9 +36,14 @@ def test_profile_ignores_registered_agent_addresses():
 def test_email_at_the_entitys_domain_is_strong():
     dc = ct.contacts_from_domainfinder(df_rdap({"role": "registrant", "email": "domains@acme-x.com"}))
     assert strengths(ct.signals(dc, profile())) == ["strong"]
-    # technical contacts are often the DNS host: not used
-    dc = ct.contacts_from_domainfinder(df_rdap({"role": "technical", "email": "dns@acme-x.com"}))
-    assert ct.signals(dc, profile()) == []
+    # technical contacts are often the DNS host: an e-mail at the entity's domain is medium only
+    dc = ct.contacts_from_domainfinder(df_rdap({"role": "technical", "email": "dns@acme-x.com",
+                                                "phone": "+1.6125550100"}))
+    assert strengths(ct.signals(dc, profile())) == ["medium"]
+    # ... and not used at all when the entity is an infrastructure provider
+    infra = profile()
+    infra.entity_names = ["Cloudflare, Inc."]
+    assert ct.signals(dc, infra) == []
     # reference domains (related domains registered to the entity) count too
     dc = ct.contacts_from_domainfinder(df_rdap({"role": "administrative", "email": "it@acme-group-x.com"}))
     assert ct.signals(dc, profile()) == []
@@ -99,7 +104,7 @@ def test_rdap_vcard_parsing():
             ["adr", {}, "text", ["", "", "1000 Example Mall", "Minneapolis", "MN", "55403", "US"]]]]},
         {"roles": ["technical"], "vcardArray": ["vcard", [["email", {}, "text", "dns@host-x.com"]]]}]}
     dc = ct.contacts_from_rdap(record)
-    assert [c.role for c in dc.contacts] == ["registrant"]
+    assert [c.role for c in dc.contacts] == ["registrant", "technical"]
     c = dc.contacts[0]
     assert c.email == "domains@acme-x.com" and c.phone == "+1.6125550100" and "55403" in c.address
     assert dc.service_names == ["Example Registrar, LLC"] and "15555550199" in dc.service_phones
