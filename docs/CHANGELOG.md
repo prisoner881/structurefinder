@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 - **Clustering picked the first of several same-named companies.** A record known only by name (an Exhibit 21 entry, a domain registrant) joined the first cluster whose name matched apart from the legal form. In a group with dozens of companies called "<brand> Mobility" in different countries, domains registered to the German "<brand> Mobility GmbH" were attached to a same-named Bulgarian subsidiary, which was then also shown under the German name. When a record matches several clusters, it now joins one only if exactly one shares an identifier with it, has the same jurisdiction, or has the same full name including the legal form, tried in that order. Otherwise it is kept apart (METHODOLOGY section 4).
+- Effect on the corpus so far (sectors 11 to 31-33): no lost relationships. Some domains now go to the right subsidiary: a Brazilian registrant's domain goes to that Brazilian subsidiary rather than being listed as a group brand domain. A few records are no longer matched. For example, a Wikidata item that names only "<brand> Rail Services" (country US) matches both a "<brand> Rail Services Corporation" and a "<brand> Rail Services LLC" from the Exhibit 21, so it is no longer merged with either. Its stated website is lost as a result: omitted rather than guessed.
 
 ## [0.17.5] - 2026-11-29
 
