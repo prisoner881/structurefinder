@@ -12,6 +12,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong): now `kochinc.com`, `global.toyota` and `tva.com`, so domainfinder runs on the real root. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.17.6] - 2026-11-29
+
+### Fixed
+- **Clustering picked the first of several same-named companies.** A record known only by name (an Exhibit 21 entry, a domain registrant) joined the first cluster whose name matched apart from the legal form. In a group with dozens of companies called "<brand> Mobility" in different countries, domains registered to the German "<brand> Mobility GmbH" were attached to a same-named Bulgarian subsidiary, which was then also shown under the German name. When a record matches several clusters, it now joins one only if exactly one shares an identifier with it, has the same jurisdiction, or has the same full name including the legal form, tried in that order. Otherwise it is kept apart (METHODOLOGY section 4).
+
 ## [0.17.5] - 2026-11-29
 
 ### Fixed

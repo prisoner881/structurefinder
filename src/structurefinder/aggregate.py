@@ -31,16 +31,40 @@ def same_counterparty(a: OrgRef, b: OrgRef) -> bool:
     return names.any_names_match(a.all_names(), b.all_names())
 
 
+def _pick_cluster(claim_org: OrgRef, matches: list[tuple[OrgRef, list[Claim]]]):
+    """The one cluster a claim belongs to when several would accept it, or None.
+
+    A claim that names "Acme Mobility GmbH" matches every "Acme Mobility ..." in the
+    group by core name; joining the first of them would attach the claim (and its
+    domains) to an arbitrary company.  Ties are broken by a shared identifier, then
+    the exact jurisdiction, then the exact name including the legal form; if none of
+    these singles out one cluster the claim is kept apart."""
+    if len(matches) <= 1:
+        return matches[0] if matches else None
+    tests = (
+        lambda org: bool(org.id_pairs() & claim_org.id_pairs()),
+        lambda org: bool(claim_org.jurisdiction) and org.jurisdiction == claim_org.jurisdiction,
+        lambda org: bool({names.canonical(n) for n in org.all_names() if n}
+                         & {names.canonical(n) for n in claim_org.all_names() if n}),
+    )
+    for test in tests:
+        hits = [m for m in matches if test(m[0])]
+        if len(hits) == 1:
+            return hits[0]
+        if hits:
+            matches = hits
+    return None
+
+
 def cluster_claims(claims: list[Claim]) -> list[tuple[OrgRef, list[Claim]]]:
     # Seed clusters with the strongest, best-identified claims first.
     ordered = sorted(claims, key=lambda c: (c.evidence.tier, -len(c.org.identifiers())))
     clusters: list[tuple[OrgRef, list[Claim]]] = []
     for claim in ordered:
-        for org, members in clusters:
-            if same_counterparty(org, claim.org):
-                org.absorb(claim.org)
-                members.append(claim)
-                break
+        target = _pick_cluster(claim.org, [m for m in clusters if same_counterparty(m[0], claim.org)])
+        if target is not None:
+            target[0].absorb(claim.org)
+            target[1].append(claim)
         else:
             clusters.append((OrgRef(**{**claim.org.__dict__, "other_names": list(claim.org.other_names),
                                        "websites": list(claim.org.websites),

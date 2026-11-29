@@ -99,3 +99,44 @@ def test_parent_is_never_also_a_subsidiary():
     assert drop_contradictions([parent], subs) == 1
     assert [s.accepted for s in subs] == [False, True]
     assert "also an accepted parent" in subs[0].reason
+
+
+def _lei_of(clusters, name):
+    return [org.lei for org, members in clusters if any(m.org.name == name for m in members)]
+
+
+def test_name_only_claim_joins_the_exact_legal_name_not_the_first_core_match():
+    clusters = cluster_claims([
+        claim("ACME MOBILITY", "gleif", TIER_A, lei="LBG", jurisdiction="BG"),
+        claim("Acme Mobility GmbH", "gleif", TIER_A, lei="LDE", jurisdiction="DE"),
+        claim("Acme Mobility, Inc.", "gleif", TIER_A, lei="LUS", jurisdiction="US-DE"),
+        claim("Acme Mobility GmbH", "domain_ownership", TIER_B),
+    ])
+    assert len(clusters) == 3
+    assert _lei_of(clusters, "Acme Mobility GmbH") == ["LDE"]
+
+
+def test_name_only_claim_matching_several_clusters_is_kept_apart():
+    clusters = cluster_claims([
+        claim("ACME MOBILITY", "gleif", TIER_A, lei="LBG", jurisdiction="BG"),
+        claim("Acme Mobility", "gleif", TIER_A, lei="LBE", jurisdiction="BE"),
+        claim("Acme Mobility AG", "domain_ownership", TIER_B),
+    ])
+    assert len(clusters) == 3
+    rel = [r for r in aggregate([
+        claim("ACME MOBILITY", "gleif", TIER_A, lei="LBG", jurisdiction="BG"),
+        claim("Acme Mobility", "gleif", TIER_A, lei="LBE", jurisdiction="BE"),
+        claim("Acme Mobility AG", "domain_ownership", TIER_B),
+    ], SUBSIDIARY) if r.org.name == "Acme Mobility AG"][0]
+    assert not rel.accepted
+
+
+def test_jurisdiction_breaks_a_tie_between_same_named_clusters():
+    clusters = cluster_claims([
+        claim("Acme Mobility Ltd", "gleif", TIER_A, lei="LGB", jurisdiction="GB"),
+        claim("Acme Mobility Ltd", "gleif", TIER_A, lei="LHK", jurisdiction="HK"),
+        claim("Acme Mobility Ltd", "sec", TIER_A, jurisdiction="HK"),
+    ])
+    assert len(clusters) == 2
+    hk = [org for org, members in clusters if org.lei == "LHK"][0]
+    assert len([m for org, members in clusters if org is hk for m in members]) == 2
