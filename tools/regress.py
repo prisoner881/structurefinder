@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regression harness: run structurefinder over the corpus and compare snapshots.
 
-    python tools/regress.py run  OUTDIR [--only domain,...] [--workers 4] [-- extra structurefinder args]
+    python tools/regress.py run  OUTDIR [--only domain,...] [--sector NAICS] [--workers 4] [-- extra structurefinder args]
     python tools/regress.py diff OLD_OUTDIR NEW_OUTDIR
     python tools/regress.py report OUTDIR
     python tools/regress.py df [--only domain,...]      (domainfinder only, results kept in the store)
@@ -222,6 +222,9 @@ if __name__ == "__main__":
         workers = 4
         if "--only" in argv:
             only = set(argv[argv.index("--only") + 1].split(","))
+        if "--sector" in argv:  # NAICS code prefix, e.g. --sector 11 or --sector 31-33
+            code = argv[argv.index("--sector") + 1]
+            only = {c["domain"] for c in corpus() if c["sector"].split()[0] == code} & (only or {c["domain"] for c in corpus()})
         if "--workers" in argv:
             workers = int(argv[argv.index("--workers") + 1])
         run(Path(argv[1]), only, workers, extra)

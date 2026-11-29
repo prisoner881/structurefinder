@@ -39,7 +39,7 @@
   },
   {
    "domain": "dell.com",
-   "sector": "33 Manufacturing",
+   "sector": "31-33 Manufacturing",
    "df": "df_dell_com.json",
    "loop": 0
   },
@@ -51,7 +51,7 @@
   },
   {
    "domain": "extremenetworks.com",
-   "sector": "33 Manufacturing",
+   "sector": "31-33 Manufacturing",
    "df": "df_extremenetworks_com.json",
    "loop": 0
   },
@@ -93,7 +93,7 @@
   },
   {
    "domain": "broadcom.com",
-   "sector": "33 Manufacturing",
+   "sector": "31-33 Manufacturing",
    "df": "df_broadcom.json",
    "loop": 0
   },
@@ -1585,7 +1585,7 @@
   },
   {
    "domain": "worldpay.com",
-   "sector": "52 Finance and insurance",
+   "sector": "52 Finance",
    "loop": 5,
    "ownership": "private"
   }
