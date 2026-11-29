@@ -112,6 +112,32 @@ def parse_line(line: str, excluded: list[str]) -> Ex21Entry | None:
     return _entry(collapsed, None, None, excluded)
 
 
+_ROW_NUMBER = re.compile(r"^\(?\d{1,4}[.)]?$")
+# section headings of entities that are not subsidiaries ("Joint ventures and
+# associates", "Equity-accounted investments") and of subsidiaries
+_NOT_SUBSIDIARY_HEADING = re.compile(
+    r"\b(joint(ly controlled)? (ventures?|operations?|arrangements?|entit(y|ies))|associates?|"
+    r"equity[- ]accounted|equity method|unconsolidated|non-?consolidated|minority (interests?|investments?))\b",
+    re.I)
+_SUBSIDIARY_HEADING = re.compile(r"\bsubsidiar(y|ies)\b", re.I)
+
+
+def section_heading(text: str) -> str | None:
+    """"skip" for a heading introducing entities that are not subsidiaries, "keep" for
+    a heading introducing subsidiaries, None for anything else (entries included)."""
+    text = _clean(text)
+    if not text or len(text.split()) > 12 or names.has_legal_suffix(text):
+        return None
+    entry = parse_line(text, [])
+    if entry and names.has_legal_suffix(entry.name):
+        return None  # an entry ("Smith Associates, Inc. (Delaware)"), not a heading
+    if _NOT_SUBSIDIARY_HEADING.search(text):
+        return "skip"
+    if _SUBSIDIARY_HEADING.search(text):
+        return "keep"
+    return None
+
+
 def _parse_row(cells: list[str], excluded: list[str]) -> Ex21Entry | None:
     cells = [c for c in (_clean(c) for c in cells) if c and c not in {"%", "$"}]
     if not cells:
@@ -129,6 +155,8 @@ def _parse_row(cells: list[str], excluded: list[str]) -> Ex21Entry | None:
         if name is None:
             if is_bare_jurisdiction(cell):
                 continue  # leading jurisdiction column / section heading
+            if _ROW_NUMBER.match(cell):
+                continue  # leading row-number column ("1.", "(12)")
             name = cell
         elif jur_text is None and normalize_jurisdiction(cell):
             jur_text = cell
@@ -216,7 +244,15 @@ def parse_exhibit(content: str, filer_names: list[str] | None = None) -> list[Ex
                 entries.append(e)
         for d in positioned:
             d.decompose()
+    skipping = False  # inside a "Joint ventures" / "Associates" section
     for tr in soup.find_all("tr"):
+        filled = [c for c in (td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])) if c]
+        heading = section_heading(filled[0]) if len(filled) == 1 else None
+        if heading:
+            skipping = heading == "skip"
+            continue
+        if skipping:
+            continue
         for cells in _row_variants(tr):
             e = _parse_row(cells, excluded)
             if e:
@@ -228,7 +264,14 @@ def parse_exhibit(content: str, filer_names: list[str] | None = None) -> list[Ex
         br.replace_with("\n")
     for tag in soup.find_all(["p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "pre"]):
         tag.insert_after("\n")
+    skipping = False
     for line in soup.get_text().splitlines():
+        heading = section_heading(line)
+        if heading:
+            skipping = heading == "skip"
+            continue
+        if skipping:
+            continue
         e = parse_line(line, excluded)
         if e:
             entries.append(e)

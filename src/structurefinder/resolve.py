@@ -524,10 +524,6 @@ class Resolver:
                 # (instagram.com -> "Instagram"; exeloncorp.com -> "Exelon").  Guards against
                 # Wikidata items that list a social-media URL as their "official website".
                 by_label = [c for c in pool if named_like_domain(c)]
-                if not by_label:
-                    # last resort: the label is the name without a trailing "Holdings",
-                    # "Group", "International"... ("MGM Resorts International")
-                    by_label = [c for c in pool if named_like_domain(c, broad=True)]
                 if len(by_label) > 1:
                     # "Instagram" (the service/brand item) and "Instagram, Inc." listing the same
                     # website are one company: same name apart from the legal form, no
@@ -549,6 +545,15 @@ class Resolver:
                 top = self._group_top(pool, notes)
                 if top:
                     return [top], "resolved", "domain:top-of-group"
+                # last resort: exactly one candidate is named like the domain once a
+                # trailing "Holdings", "Group", "International"... is dropped ("MGM Resorts
+                # International" on mgmresorts.com), and no other candidate is its parent
+                broad = [c for c in pool if named_like_domain(c, broad=True)]
+                if len(broad) == 1 and not self._parent_links(pool)[id(broad[0])]:
+                    others = ", ".join(c.org.name for c in pool if c is not broad[0])
+                    notes.append(f"Other organisations also list {domain} as their website ({others}); "
+                                 f"chose the one whose name matches the domain.")
+                    return broad, "resolved", "domain:name-matches-domain-label"
                 notes.append("More than one organisation is linked to the domain.")
                 return pool, "ambiguous", None
             if not name:

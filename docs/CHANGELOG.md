@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.17.1] - 2026-11-29
+
+### Fixed
+- **The last-resort domain-label match** (a name without "International", "Group"…) now runs only after the top-of-group rule, and never picks a candidate whose parent is among the candidates. In 0.17.0 it chose ADM International Sarl for adm.com.
+- **Exhibit 21/8 parsing:** a leading row-number column ("1.", "(12)") is no longer read as the company name (BHP's Exhibit 8 gave no entries).
+- **Exhibit 21/8 parsing:** sections for joint ventures, joint operations, associates and equity-accounted or unconsolidated investments are skipped, so these entities are not reported as subsidiaries.
+
 ## [0.17.0] - 2026-11-29
 
 ### Added

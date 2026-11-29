@@ -123,3 +123,27 @@ def test_column_heading_is_not_a_subsidiary():
     page = ("<table><tr><td>Company and country of incorporation</td><td>Percentage</td></tr>"
             "<tr><td>Hamersley Holdings Limited</td><td>Australia</td></tr></table>")
     assert [e.name for e in parse_exhibit(page, [])] == ["Hamersley Holdings Limited"]
+
+
+def test_numbered_rows_and_non_subsidiary_sections():
+    # 20-F Exhibit 8 layout: a row-number column, and sections of joint arrangements
+    html = """<table>
+    <tr><td>#</td><td>Company Name</td><td>Country</td></tr>
+    <tr><td></td><td>Wholly owned subsidiaries</td><td></td></tr>
+    <tr><td>1.</td><td>Agnew Pastoral Company Pty Ltd</td><td>Australia</td></tr>
+    <tr><td>2.</td><td>BHP Billiton Finance B.V.</td><td>Netherlands</td></tr>
+    <tr><td></td><td>Subsidiaries where effective interest is less than 100 per cent</td><td></td></tr>
+    <tr><td>3.</td><td>Minera Escondida Ltda</td><td>Chile</td></tr>
+    <tr><td></td><td>Joint operations</td><td></td></tr>
+    <tr><td>4.</td><td>BM Alliance Coal Operations Pty Limited (50%)</td><td>Australia</td></tr>
+    <tr><td></td><td>Joint ventures and associates</td><td></td></tr>
+    <tr><td>5.</td><td>Samarco Mineração S.A. (50%)</td><td>Brazil</td></tr>
+    </table>"""
+    got = {e.name: e.jurisdiction for e in parse_exhibit(html)}
+    assert got == {"Agnew Pastoral Company Pty Ltd": "AU", "BHP Billiton Finance B.V.": "NL",
+                   "Minera Escondida Ltda": "CL"}
+    # the same in plain text
+    text = "Subsidiaries\nAcme Widgets Inc. (Delaware)\nEquity method investees\nOther Co LLC (Delaware)\n"
+    assert [e.name for e in parse_exhibit(text)] == ["Acme Widgets Inc."]
+    # an entry named "... Associates, Inc." is not a heading
+    assert [e.name for e in parse_exhibit("Smith Associates, Inc. (Delaware)\n")] == ["Smith Associates, Inc."]

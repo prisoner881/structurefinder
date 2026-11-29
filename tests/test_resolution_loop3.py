@@ -200,3 +200,24 @@ def test_koninklijke_prefix_is_optional_in_legal_names():
                               OrgRef("Koninklijke Ahold Delhaize N.V.", jurisdiction="NL"))
     # still not without a legal form and a known jurisdiction
     assert not records_consistent(OrgRef("Philips"), OrgRef("Koninklijke Philips N.V.", jurisdiction="NL"))
+
+
+def test_broad_label_match_is_a_last_resort():
+    # "ADM International Sarl" is named like adm.com once "International" is dropped, but
+    # the top-of-group rule comes first and picks Archer-Daniels-Midland
+    recs = {"LTOP": _gleif_record("LTOP", "ARCHER-DANIELS-MIDLAND COMPANY", "US-DE"),
+            "LINT": _gleif_record("LINT", "ADM INTERNATIONAL SARL", "CH")}
+    r = _resolver(gleif=_Gleif(recs, parents={"LINT": "LTOP"}))
+    top = Candidate(OrgRef("Archer Daniels Midland", lei="LTOP", cik="0000007084"), {"gleif", "sec"}, set(WD))
+    intl = Candidate(OrgRef("ADM International Sarl", lei="LINT"), {"gleif"}, set(WD))
+    chosen, status, how = r._select([top, intl], None, "adm.com", [])
+    assert status == "resolved" and chosen[0] is top and how == "domain:top-of-group"
+    # a candidate with a parent among the candidates is never chosen by the broad match
+    # (an unrelated candidate blocks the top-of-group rule)
+    other = Candidate(OrgRef("Bunge Limited", lei="LB"), {"gleif"}, set(WD))
+    assert r._select([top, intl, other], None, "adm.com", [])[1] == "ambiguous"
+    # unlinked candidates: the broad match decides
+    mgm = Candidate(OrgRef("MGM Resorts International", cik="0000789570"), {"sec"}, set(WD))
+    tra = Candidate(OrgRef("Tracinda Corporation", wikidata="Q7"), {"wikidata"}, set(WD))
+    chosen, status, _ = _resolver()._select([mgm, tra], None, "mgmresorts.com", [])
+    assert status == "resolved" and chosen[0] is mgm
