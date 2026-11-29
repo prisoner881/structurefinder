@@ -5,9 +5,9 @@
 1. **Is the company a subsidiary of another company?** If so, which one(s).
 2. **Is the company a parent of subsidiaries?** If so, which ones, and a **web domain for each subsidiary** where one can be found. If no domain is found, the subsidiary is still listed with the notice *"Domain could not be obtained."*
 
-When the company belongs to a larger group of the same business (DHL International GmbH within DHL Group), it also **climbs to the top of the group** and lists the group's other members, kept separate from the company's own subsidiaries.
+When the company belongs to a larger group of the same business (for example, a national operating company of a logistics group), it also **climbs to the top of the group** and lists the group's other members, kept separate from the company's own subsidiaries.
 
-It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example facebook.com and threads.net for Meta Platforms, Inc. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP) or the site itself.
+It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example the separate app and messaging domains of a social-media company. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP) or the site itself.
 
 It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the FDIC BankFind API and (optionally, from downloaded files) the Federal Reserve's National Information Center for US banks, CMS ownership data for US healthcare providers, IRS Form 990 Schedule R for US non-profits, SAM.gov owner data for US federal contractors (optional, free key), the Norwegian Brønnøysund registers and shareholder register (the latter from a downloaded file), the Danish CVR legal-owner register (optional, free credentials), FCC wireless ownership disclosures, FINRA BrokerCheck for broker-dealers, FERC Form 1 for electric utilities (from a downloaded PUDL database), the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
 
@@ -57,59 +57,59 @@ export STRUCTUREFINDER_CONTACT="you@example.com"
 ```
 
 ```bash
-domainfinder meta.com --json -o df_meta.json
+domainfinder example.com --json -o df_example.json
 ```
 
 ```bash
-structurefinder --domain meta.com --domainfinder df_meta.json --format text
+structurefinder --domain example.com --domainfinder df_example.json --format text
 ```
 
 ```bash
-structurefinder --name "Meta Platforms, Inc." --domain meta.com --output meta.json
+structurefinder --name "Example Social, Inc." --domain example.com --domainfinder df_example.json --output example.json
 ```
 
 ```bash
-structurefinder --name "Alphabet Inc." --format csv --output alphabet.csv
+structurefinder --name "Example Holdings Inc." --format csv --output example.csv
 ```
 
-Supplying **both name and domain** gives the most reliable entity resolution. Use the full legal name if you know it (e.g. `--domain siemens.com --name "Siemens Aktiengesellschaft"`): it lets the tool link registry records that the domain alone cannot. A name on its own is accepted only if a second source corroborates it, or if it exactly matches a full legal name, including the legal form (e.g. "Inc."), that appears once in GLEIF.
+Supplying **both name and domain** gives the most reliable entity resolution. Use the full legal name if you know it (e.g. `--name "Example Aktiengesellschaft"` for an industrial conglomerate known on its website only by its short name): it lets the tool link registry records that the domain alone cannot. A name on its own is accepted only if a second source corroborates it, or if it exactly matches a full legal name, including the legal form (e.g. "Inc."), that appears once in GLEIF.
 
-Example text output (abridged):
+Example text output for a social-media company (abridged; names, domains and identifiers are placeholders):
 
 ```
-Entity: Meta Platforms, Inc. [US-DE]
-  identifiers: lei=BQ4BKCS1HXDV9HN80Z93, cik=0001326801, wikidata=Q380
-  domains: meta.com
+Entity: Example Social, Inc. [US-DE]
+  identifiers: lei=<LEI>, cik=<CIK>, wikidata=<QID>
+  domains: example.com
 
 1. Is it a subsidiary? NO EVIDENCE  (no_parent_reported)
    GLEIF direct-parent reporting exception: NO_KNOWN_PERSON
 
 2. Is it a parent? YES  (14 subsidiaries)
-   - Instagram, LLC [US-DE]  (unspecified; confidence high)
-       domain: instagram.com
+   - Example Photos, LLC [US-DE]  (unspecified; confidence high)
+       domain: examplephotos.example
        evidence: sec[A]; wikidata[B]
-   - Facebook Holdings, LLC [US-DE]  (unspecified; confidence high)
+   - Example Social Holdings, LLC [US-DE]  (unspecified; confidence high)
        domain: Domain could not be obtained.
        evidence: sec[A]
    ...
 
 3. Brand/product domains operated by the entity itself: 17
-   - facebook.com  (Facebook, Facebook Inc; confidence high)
-       verified by: domain registered to Meta Platforms, Inc. (RDAP)
-   - oculus.com  (Reality Labs; confidence high)
+   - examplechat.example  (Example Chat; confidence high)
+       verified by: domain registered to Example Social, Inc. (RDAP)
+   - examplevr.example  (Example VR; confidence high)
        verified by: same Microsoft Entra tenant as the analysed entity's domain
    ...
 ```
 
-For a company inside a larger group, a "2b. Group" section follows the subsidiaries (here for dhl.com):
+For a company inside a larger group, a "2b. Group" section follows the subsidiaries (here for a national operating company of a logistics group):
 
 ```
-2b. Group: the entity belongs to the DHL Group group  (7 further group members)
-   climbed to DHL Group: ultimate parent of DHL International GmbH (high confidence; shares the name 'dhl')
+2b. Group: the entity belongs to the Example Logistics Group group  (7 further group members)
+   climbed to Example Logistics Group: ultimate parent of Example Logistics International GmbH (high confidence; shares the name 'example logistics')
    Group members are subsidiaries of the group top; the sources do not say whether each one
    sits under the analysed entity or beside it.
-   - BLUE DART EXPRESS LIMITED  (unspecified; confidence high)
-       domain: bluedartexpress.in
+   - Example Express (India) Limited  (unspecified; confidence high)
+       domain: exampleexpress.example
    ...
 ```
 
@@ -122,7 +122,7 @@ For a company inside a larger group, a "2b. Group" section follows the subsidiar
 3. structurefinder with both domainfinder result files:
 
 ```bash
-structurefinder --domain truist.com --domainfinder df_run1.json --domainfinder df_run2.json -f text
+structurefinder --domain example.com --domainfinder df_run1.json --domainfinder df_run2.json -f text
 ```
 
 Only domainfinder's **owned** domains with a score of at least 70 are used (`--domainfinder-min-score` changes the threshold; `needs_review` is always ignored). Plain lists work too (`--related-domains FILE`, `--related-domain a.com,b.com`), with registrants looked up via RDAP. A domain registered to an organisation that no other source confirms as a subsidiary stays in the *unconfirmed* list: domain ownership counts as one weaker (tier-B) source, never as proof on its own.
@@ -184,7 +184,7 @@ More detail:
 ## Known limitations
 
 - Coverage is best for US public companies, companies with an LEI and UK companies. US state registries do not publish ownership, so **small private US companies will usually come back as "none found"**. That is the intended conservative result.
-- **Large private companies** (Mars, Bertelsmann, Cox, Koch) have no Exhibit 21 and often no LEI for the group's top company. Their subsidiaries are often known only to Wikidata, which on its own is not enough evidence; such claims appear only with `--show-unconfirmed`.
+- **Large private companies** (for example, family-owned confectionery, media and industrial conglomerates) have no Exhibit 21 and often no LEI for the group's top company. Their subsidiaries are often known only to Wikidata, which on its own is not enough evidence; such claims appear only with `--show-unconfirmed`.
 - Exhibit 21 lists that are scanned images, or whose text runs all names together, cannot be parsed reliably and are skipped.
 - SEC Exhibit 21 lists only *significant* subsidiaries, and GLEIF only covers entities that have an LEI. Neither is a complete list.
 - Many subsidiaries (holding companies, finance vehicles) have no website of their own. These are listed with "Domain could not be obtained."
