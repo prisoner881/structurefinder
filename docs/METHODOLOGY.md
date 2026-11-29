@@ -208,6 +208,8 @@ Domains supplied with `--domainfinder` (only the **owned** section, and only sco
 | unconfirmed-organisation | the operator is an organisation that no other source confirms as part of the group |
 | undetermined | no operator could be identified, or the registrant is not an organisation (a private individual's name) |
 
+An *undetermined* domain is still open to brand-domain verification (section 6). If it is one of the brand-domain candidates (a Wikidata brand's website, a domain derived from the entity's names) and verification confirms it (same Microsoft Entra tenant, RDAP registrant, redirect), it is attributed to the entity with those signals. A domain whose operator is a named organisation (*unconfirmed-organisation*) is not reassigned this way.
+
 Matching rules:
 
 - Domain-name and legal-form-insensitive matches count only if exactly **one** accepted relationship fits. A domain name matching several group companies is attributed to the entity as a group domain.

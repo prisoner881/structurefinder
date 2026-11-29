@@ -308,3 +308,22 @@ def test_related_domains_do_not_block_subsidiary_domain_discovery():
     finally:
         df_mod.guess_candidates = orig
     assert [f.domain for f in r.domains] == ["truistlogistics.com"]
+
+
+def test_brand_verification_settles_domains_attribution_could_not_place():
+    from structurefinder.attribution import ENTITY, UNDETERMINED, Attribution
+    from structurefinder.models import BrandDomain
+    from structurefinder.pipeline import _confirm_undetermined
+    hidden = Attribution("banner.example", UNDETERMINED, None, "no operating organisation could be identified",
+                         RelatedDomain("banner.example", sources=["domainfinder df.json (score 100)"]))
+    other = Attribution("other.example", "unconfirmed-organisation", "Someone Else Ltd", "registrant names it",
+                        RelatedDomain("other.example"))
+    brands = [BrandDomain(domain="banner.example", brands=["Banner"], origins=[], confidence="high",
+                          signals=["same Microsoft Entra tenant as the analysed entity's domain"]),
+              BrandDomain(domain="other.example", brands=["Other"], origins=[], confidence="high", signals=["x"])]
+    done = _confirm_undetermined([hidden, other], brands, "Example Retail Inc.")
+    assert done == {"banner.example"}
+    assert hidden.attributed_to == ENTITY and hidden.organisation == "Example Retail Inc."
+    assert "Entra tenant" in hidden.basis
+    assert other.attributed_to == "unconfirmed-organisation"   # a named other operator is left alone
+    assert any("supplied as a group domain" in s for s in brands[0].signals)

@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from . import __version__
 from . import domains as dom
 from .aggregate import aggregate, drop_contradictions, parent_status
-from .attribution import Attribution, RelatedAnalyzer
+from .attribution import ENTITY, UNDETERMINED, Attribution, RelatedAnalyzer
 from .brands import BrandDomainFinder
 from .collect import Collector
 from .config import Config
@@ -136,15 +136,38 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
                 result.attributions = analyzer.attribute(result.parents, result.subsidiaries, group_members)
             if config.brand_domains:
                 log.info("looking for brand/product domains")
-                exclude = ({f.domain for r in accepted + group_members for f in r.domains} | set(related.domains)
+                # supplied domains that attribution placed are settled; the ones it could not
+                # place stay open to brand-domain verification (Entra tenant, RDAP, redirect)
+                placed = {a.domain for a in result.attributions if a.attributed_to != UNDETERMINED}
+                exclude = ({f.domain for r in accepted + group_members for f in r.domains} | placed
                            | set(result.group.top.domains if result.group else []))
                 rejected = [r for r in result.subsidiaries if not r.accepted]
                 result.brand_domains, result.brand_domains_unconfirmed = BrandDomainFinder(
                     svc, entity, verifier, exclude).run(rejected, collector.brand_hints)
             if analyzer:
-                result.brand_domains = sorted(RelatedAnalyzer.brand_domains(result.attributions) + result.brand_domains,
+                confirmed = _confirm_undetermined(result.attributions, result.brand_domains, entity.org.name)
+                result.brand_domains = sorted([b for b in RelatedAnalyzer.brand_domains(result.attributions)
+                                               if b.domain not in confirmed] + result.brand_domains,
                                               key=lambda b: (b.confidence != "high", b.domain))
 
     result.warnings = list(ctx.warnings)
     result.sources = dict(sorted(ctx.source_status.items()))
     return result
+
+
+def _confirm_undetermined(attributions: list[Attribution], brand_domains: list[BrandDomain],
+                          entity_name: str) -> set[str]:
+    """Supplied domains whose operator attribution could not identify, but which
+    brand-domain verification confirmed as the entity's own: attribute them to the
+    entity, giving the verification signals.  Returns the domains concerned."""
+    by_domain = {b.domain: b for b in brand_domains}
+    done = set()
+    for a in attributions:
+        b = by_domain.get(a.domain)
+        if a.attributed_to != UNDETERMINED or b is None:
+            continue
+        a.attributed_to, a.organisation = ENTITY, entity_name
+        a.basis = "confirmed as the entity's own domain: " + "; ".join(b.signals)
+        b.signals = b.signals + [f"supplied as a group domain ({'; '.join(a.related.sources)})"]
+        done.add(a.domain)
+    return done

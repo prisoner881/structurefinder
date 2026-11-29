@@ -12,6 +12,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong): now `kochinc.com`, `global.toyota` and `tva.com`, so domainfinder runs on the real root. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.17.7] - 2026-11-29
+
+### Fixed
+- **Brand domains lost when a domainfinder file was supplied.** Brand-domain discovery skipped every domain in the domainfinder input, on the assumption that attribution would place it. When attribution could not identify an operator (hidden registrant, no organisation certificate, no redirect), the domain was reported nowhere. A grocery retailer lost 14 of its 15 store-banner domains this way, even though brand-domain verification confirms them through the shared Microsoft Entra tenant. Brand discovery now skips only the supplied domains that attribution placed. A domain it confirms that attribution left *undetermined* is attributed to the entity, giving the verification signals (METHODOLOGY section 7). Domains whose registrant names another organisation are not reassigned.
+
 ## [0.17.6] - 2026-11-29
 
 ### Fixed

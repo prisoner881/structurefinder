@@ -9,4 +9,4 @@ The tool is deliberately conservative: a relationship is only reported when it
 is backed by an authoritative source, or by two independent weaker sources.
 """
 
-__version__ = "0.17.6"
+__version__ = "0.17.7"
