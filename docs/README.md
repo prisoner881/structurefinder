@@ -5,13 +5,15 @@
 1. **Is the company a subsidiary of another company?** If so, which one(s).
 2. **Is the company a parent of subsidiaries?** If so, which ones, and a **web domain for each subsidiary** where one can be found. If no domain is found, the subsidiary is still listed with the notice *"Domain could not be obtained."*
 
+When the company belongs to a larger group of the same business (DHL International GmbH within DHL Group), it also **climbs to the top of the group** and lists the group's other members, kept separate from the company's own subsidiaries.
+
 It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example facebook.com and threads.net for Meta Platforms, Inc. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP) or the site itself.
 
 It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the FDIC BankFind API and (optionally, from downloaded files) the Federal Reserve's National Information Center for US banks, CMS ownership data for US healthcare providers, IRS Form 990 Schedule R for US non-profits, SAM.gov owner data for US federal contractors (optional, free key), the Norwegian Brønnøysund registers and shareholder register (the latter from a downloaded file), the Danish CVR legal-owner register (optional, free credentials), FCC wireless ownership disclosures, FINRA BrokerCheck for broker-dealers, FERC Form 1 for electric utilities (from a downloaded PUDL database), the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
-Version: **0.6.0**. See the [changelog](CHANGELOG.md).
+Version: **0.17.4**. See the [changelog](CHANGELOG.md).
 
 ## Installation
 
@@ -48,12 +50,18 @@ Responses are cached on disk for 24 hours (`~/.cache/structurefinder`; change wi
 
 ## Usage
 
+**Run [domainfinder](https://github.com/prisoner881/domainfinder) on the company's root domain first, for every company**, and pass its JSON output with `--domainfinder` (see [Related domains](#related-domains-from-domainfinder-and-other-lists)). Its owned domains and its GLEIF match feed entity resolution and subsidiary domains.
+
 ```bash
 export STRUCTUREFINDER_CONTACT="you@example.com"
 ```
 
 ```bash
-structurefinder --domain meta.com --format text
+domainfinder meta.com --json -o df_meta.json
+```
+
+```bash
+structurefinder --domain meta.com --domainfinder df_meta.json --format text
 ```
 
 ```bash
@@ -90,6 +98,18 @@ Entity: Meta Platforms, Inc. [US-DE]
        verified by: domain registered to Meta Platforms, Inc. (RDAP)
    - oculus.com  (Reality Labs; confidence high)
        verified by: same Microsoft Entra tenant as the analysed entity's domain
+   ...
+```
+
+For a company inside a larger group, a "2b. Group" section follows the subsidiaries (here for dhl.com):
+
+```
+2b. Group: the entity belongs to the DHL Group group  (7 further group members)
+   climbed to DHL Group: ultimate parent of DHL International GmbH (high confidence; shares the name 'dhl')
+   Group members are subsidiaries of the group top; the sources do not say whether each one
+   sits under the analysed entity or beside it.
+   - BLUE DART EXPRESS LIMITED  (unspecified; confidence high)
+       domain: bluedartexpress.in
    ...
 ```
 
@@ -144,14 +164,16 @@ Exit codes: `0` when the entity was resolved, `2` for a usage error, and `3` whe
 
 ## How it works (short version)
 
-1. **Resolve the entity.** The name/domain is tied to one legal entity using identifiers: LEI, SEC CIK, Wikidata QID and UK company number. If two or more candidates remain, the run stops and reports them.
+1. **Resolve the entity.** The name/domain is tied to one legal entity using identifiers: LEI, SEC CIK, Wikidata QID and UK company number. Candidates come from Wikidata items whose official website is the domain, the site's own statements (schema.org data, legal name, UK company number) and domainfinder's GLEIF match. Identifiers borrowed from Wikidata are vetted against the registry record they point to. When several companies of one group list the same website, the top of the group is chosen. Missing identifiers are linked by exact legal name (SEC, GLEIF) or by the item's US stock ticker, which also replaces a predecessor's stale SEC CIK. If two or more unrelated candidates remain, the run stops and reports them.
 2. **Collect claims** about parents and subsidiaries from every source. Each claim is graded by evidence tier:
-   - **A**: authoritative. GLEIF corroborated relationships, SEC Exhibit 21, the Companies House PSC register.
-   - **B**: credible but noisy. Wikidata, the company website, GLEIF entity-supplied data, name-based SEC matches.
+   - **A**: authoritative. GLEIF corroborated relationships, SEC Exhibit 21 (Exhibit 8 for 20-F filers), the Companies House PSC register, FDIC and Federal Reserve NIC control records, CMS ownership above 50%, IRS Form 990 Schedule R, the Norwegian and Danish ownership registers, FERC Form 1.
+   - **B**: credible but noisy. Wikidata, the company website, GLEIF entity-supplied data, name-based SEC matches, SAM.gov, FCC, BrokerCheck, domain registration.
    - **C**: hints only.
-3. **Accept** a relationship only with at least one tier-A source (high confidence) or at least two independent tier-B sources (medium confidence).
+3. **Accept** a relationship only with at least one tier-A source (high confidence), a current self-reported GLEIF relationship, or at least two independent source families at tier B (medium confidence). A single source such as Wikidata on its own is never enough.
 4. **Find domains** for accepted relationships. Stated websites come first. Otherwise a few candidate domains are guessed from the name and kept only if verified, for example by sharing the parent's Microsoft Entra tenant, being registered to the parent, or the site naming the parent.
 5. **Find brand/product domains** the company operates itself, including those of merged predecessors. Candidates come from Wikidata, from FDIC merger history for banks, and from the company's current and former names. Each is confirmed independently before it is reported.
+6. **Group context.** If the entity has a parent of the same business (a strong link, and a shared name or domain), the tool climbs to the top of the group (at most `--max-group-depth` levels) and lists the group's members.
+7. **Related domains.** The domains domainfinder found are attributed to the legal entities that operate them.
 
 More detail:
 
@@ -162,6 +184,8 @@ More detail:
 ## Known limitations
 
 - Coverage is best for US public companies, companies with an LEI and UK companies. US state registries do not publish ownership, so **small private US companies will usually come back as "none found"**. That is the intended conservative result.
+- **Large private companies** (Mars, Bertelsmann, Cox, Koch) have no Exhibit 21 and often no LEI for the group's top company. Their subsidiaries are often known only to Wikidata, which on its own is not enough evidence; such claims appear only with `--show-unconfirmed`.
+- Exhibit 21 lists that are scanned images, or whose text runs all names together, cannot be parsed reliably and are skipped.
 - SEC Exhibit 21 lists only *significant* subsidiaries, and GLEIF only covers entities that have an LEI. Neither is a complete list.
 - Many subsidiaries (holding companies, finance vehicles) have no website of their own. These are listed with "Domain could not be obtained."
 - Brand domains depend on Wikidata listing the brand or on the company's own names. A brand domain whose registrant is hidden by a privacy service, and that isn't in the company's Microsoft Entra tenant, can usually not be confirmed. It is then reported only with `--show-unconfirmed`.
