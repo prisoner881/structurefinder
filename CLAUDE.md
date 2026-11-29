@@ -8,7 +8,7 @@
   - each **minor bug fix** → increment the third number (0.2.0 → 0.2.1);
   - **never change the first number** unless the project owner explicitly says so.
 - **Conservative by design.** Never loosen acceptance or resolution rules without updating `docs/METHODOLOGY.md` and adding tests. Omitting a real relationship is preferable to reporting a false one.
-- **Every company goes through domainfinder first.** Run domainfinder on the company's root domain and pass its JSON output to structurefinder (`--domainfinder`) for every run, including tests on single companies. `tools/regress.py run` enforces this.
+- **Every company goes through domainfinder first.** Run domainfinder on the company's root domain and pass its JSON output to structurefinder (`--domainfinder`) for every run, including tests on single companies. `tools/regress.py run` enforces this and keeps every domainfinder output in `tools/domainfinder/` (gzipped), so each company is run only once.
 - Only free, publicly available sources. Respect each source's rate limits and access policy (see `docs/SOURCES.md`).
 
 ## Layout
@@ -27,4 +27,4 @@
   - `httpclient.py`: rate limiting, retries, disk cache
   - `report.py` / `cli.py`: output and CLI
 - `tests/`: offline unit tests (`python -m pytest`).
-- `tools/`: regression harness (`regress.py`) and evaluation corpus (`corpus.json`); run before and after changes and diff the snapshots.
+- `tools/`: regression harness (`regress.py`), evaluation corpus (`corpus.json`) and stored domainfinder output (`domainfinder/`); run before and after changes and diff the snapshots.

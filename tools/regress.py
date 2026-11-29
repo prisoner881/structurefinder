@@ -4,20 +4,25 @@
     python tools/regress.py run  OUTDIR [--only domain,...] [--workers 4] [-- extra structurefinder args]
     python tools/regress.py diff OLD_OUTDIR NEW_OUTDIR
     python tools/regress.py report OUTDIR
+    python tools/regress.py df [--only domain,...]      (domainfinder only, results kept in the store)
+    python tools/regress.py import-df DIR               (keep existing domainfinder JSON files)
 
-Every company goes through domainfinder first (project rule): `run` first produces any missing
-domainfinder output, one company at a time, and skips a company for which none can be produced.
+Every company goes through domainfinder first (project rule). domainfinder output is kept in
+tools/domainfinder/ as gzipped JSON (df_<domain>.json.gz, or the corpus 'df' name + .gz) so that each
+company is run only once: `run` produces any missing output, one company at a time, stores it there,
+and skips a company for which none can be produced.
 
-Environment: STRUCTUREFINDER_CONTACT (required by SEC), SF_DF_DIR (required: domainfinder JSON files,
-named in the corpus or df_<domain>.json), SF_DOMAINFINDER (domainfinder executable, default
-"domainfinder"), SF_CACHE_DIR, SF_FERC1_DB.  A snapshot keeps what matters for regressions: the
+Environment: STRUCTUREFINDER_CONTACT (required by SEC), SF_DOMAINFINDER (domainfinder executable,
+default "domainfinder"), SF_DF_STORE (overrides tools/domainfinder), SF_CACHE_DIR, SF_FERC1_DB.  A snapshot keeps what matters for regressions: the
 resolved entity, accepted parents and subsidiaries (names), group, and domain counts.
 """
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -53,48 +58,81 @@ def snapshot(d: dict) -> dict:
     return snap
 
 
-def df_path(df_dir: Path, c: dict) -> Path:
-    return df_dir / (c.get("df") or f"df_{c['domain'].replace('.', '_')}.json")
+DF_STORE = Path(os.environ.get("SF_DF_STORE") or HERE / "domainfinder")
 
 
-def ensure_domainfinder(df_dir: Path, jobs: list[dict]) -> None:
-    """Run domainfinder for every company that has no domainfinder output yet (serially, so
+def df_name(c: dict) -> str:
+    return c.get("df") or f"df_{c['domain'].replace('.', '_')}.json"
+
+
+def df_stored(c: dict) -> Path:
+    return DF_STORE / (df_name(c) + ".gz")
+
+
+def store_df(src: Path, c: dict) -> None:
+    """Keep a domainfinder JSON output (gzipped) in the store."""
+    json.loads(src.read_text("utf-8"))  # only valid JSON is kept
+    DF_STORE.mkdir(parents=True, exist_ok=True)
+    tmp = df_stored(c).with_suffix(".tmp")
+    with open(src, "rb") as fin, gzip.open(tmp, "wb", compresslevel=9) as fout:
+        shutil.copyfileobj(fin, fout)
+    tmp.replace(df_stored(c))
+
+
+def ensure_domainfinder(jobs: list[dict], work: Path) -> None:
+    """Run domainfinder for every company whose output is not in the store yet (serially, so
     that domainfinder's own sources are not hit in parallel)."""
     exe = os.environ.get("SF_DOMAINFINDER", "domainfinder")
-    df_dir.mkdir(parents=True, exist_ok=True)
+    work.mkdir(parents=True, exist_ok=True)
     for c in jobs:
-        path = df_path(df_dir, c)
-        if path.exists():
+        if df_stored(c).exists():
             continue
+        out = work / df_name(c)
         t = time.time()
         try:
-            rc = subprocess.call([exe, c["domain"], "--json", "-o", str(path)], stdout=subprocess.DEVNULL,
-                                 stderr=open(df_dir / f"{path.stem}.err", "w"), timeout=3600)
+            with open(work / f"{out.stem}.err", "w") as err:
+                rc = subprocess.call([exe, c["domain"], "--json", "-o", str(out)], stdout=subprocess.DEVNULL,
+                                     stderr=err, timeout=3600)
         except (OSError, subprocess.TimeoutExpired) as exc:
             rc = type(exc).__name__
-        print(time.strftime("%H:%M:%S"), f"domainfinder {c['domain']}: {rc}, {round(time.time() - t)}s,",
-              "ok" if path.exists() else "NO OUTPUT", flush=True)
+        try:
+            store_df(out, c)
+            status = "stored"
+        except (OSError, ValueError):
+            status = "NO OUTPUT"
+        print(time.strftime("%H:%M:%S"), f"domainfinder {c['domain']}: {rc}, {round(time.time() - t)}s, {status}",
+              flush=True)
+
+
+def unpack_df(c: dict, work: Path) -> Path | None:
+    """The stored domainfinder output as a plain JSON file for structurefinder."""
+    if not df_stored(c).exists():
+        return None
+    out = work / df_name(c)
+    if not out.exists():
+        with gzip.open(df_stored(c), "rb") as fin, open(out, "wb") as fout:
+            shutil.copyfileobj(fin, fout)
+    return out
 
 
 def run(outdir: Path, only: set[str] | None, workers: int, extra: list[str]) -> None:
     outdir.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, STRUCTUREFINDER_RATE_SHARE=str(workers))  # stay within each host's limit overall
     cache = env.get("SF_CACHE_DIR")
-    if not env.get("SF_DF_DIR"):
-        sys.exit("SF_DF_DIR is required: every company goes through domainfinder first.")
-    df_dir = Path(env["SF_DF_DIR"])
     ferc = env.get("SF_FERC1_DB")
     jobs = [c for c in corpus() if not only or c["domain"] in only]
-    ensure_domainfinder(df_dir, jobs)
+    work = outdir / "domainfinder"
+    ensure_domainfinder(jobs, work)
 
     def one(c: dict) -> str:
         tag = c["domain"].replace(".", "_")
         args = ["structurefinder", "-d", c["domain"], "--show-unconfirmed"] + (["-n", c["name"]] if c.get("name") else [])
         if cache:
             args += ["--cache-dir", cache]
-        if not df_path(df_dir, c).exists():
+        df = unpack_df(c, work)
+        if df is None:
             return f"{c['domain']}: SKIPPED, no domainfinder output"
-        args += ["--domainfinder", str(df_path(df_dir, c))]
+        args += ["--domainfinder", str(df)]
         if c.get("ferc") and ferc:
             args += ["--ferc1-db", ferc]
         args += extra
@@ -189,6 +227,19 @@ if __name__ == "__main__":
         run(Path(argv[1]), only, workers, extra)
     elif cmd == "diff":
         sys.exit(1 if diff(Path(argv[1]), Path(argv[2])) else 0)
+    elif cmd == "df":
+        # produce (and store) missing domainfinder output only:  regress.py df [--only a.com,b.com]
+        only = set(argv[argv.index("--only") + 1].split(",")) if "--only" in argv else None
+        ensure_domainfinder([c for c in corpus() if not only or c["domain"] in only],
+                            Path(os.environ.get("SF_DF_WORK", "/tmp/sf-domainfinder")))
+    elif cmd == "import-df":
+        # keep existing domainfinder JSON files:  regress.py import-df DIR  (named like the corpus)
+        src = Path(argv[1])
+        for c in corpus():
+            f = src / df_name(c)
+            if f.exists() and not df_stored(c).exists():
+                store_df(f, c)
+                print("stored", df_stored(c).name)
     elif cmd == "report":
         report(Path(argv[1]))
     else:

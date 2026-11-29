@@ -2,10 +2,18 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.17.4] - 2026-11-29
+
+### Removed
+- The warning when structurefinder runs without domainfinder output (0.17.3): enforcing the domainfinder-first rule is up to whoever runs the pipeline.
+
+### Changed
+- The regression harness keeps domainfinder output in `tools/domainfinder/` (gzipped JSON) instead of `SF_DF_DIR`.
+
 ## [0.17.3] - 2026-11-29
 
 ### Changed
-- **Every company goes through domainfinder first** (project rule). structurefinder warns when it is run on a domain without domainfinder output (`--domainfinder`). The regression harness requires `SF_DF_DIR`, produces any missing domainfinder output (one company at a time, `SF_DOMAINFINDER` names the executable) before running structurefinder, and skips a company without it.
+- **Every company goes through domainfinder first** (project rule). The regression harness produces any missing domainfinder output (one company at a time; `SF_DOMAINFINDER` names the executable) before running structurefinder, and skips a company without it. domainfinder output is kept gzipped in `tools/domainfinder/`, so each company is run only once (`regress.py df`, `regress.py import-df`).
 
 ### Added
 - Evaluation corpus loop 5: telecoms and hosting providers, US and non-US (Vodafone, Deutsche Telekom, Orange, BT, Telefónica, América Movil, Lumen, Charter, GoDaddy, Akamai, Cloudflare, Rackspace, DigitalOcean, IONOS, OVHcloud, Newfold Digital, Hetzner), plus Worldpay.

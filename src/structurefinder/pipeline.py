@@ -77,9 +77,6 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
         result.related = related
         result.domainfinder_min_score = config.domainfinder_min_score
         log.info("loaded %d related domains", len(related.domains))
-    if norm_domain and not config.domainfinder_files:
-        ctx.warn("No domainfinder output supplied. Run domainfinder on the domain first and pass its JSON "
-                 "with --domainfinder: its owned domains and GLEIF match feed resolution and subsidiary domains.")
     if not name and not norm_domain:
         ctx.warn("Nothing to look up: provide a company name and/or a domain.")
     else:

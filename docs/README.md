@@ -95,7 +95,7 @@ Entity: Meta Platforms, Inc. [US-DE]
 
 ### Related domains from domainfinder (and other lists)
 
-**Run domainfinder first, for every company.** structurefinder warns when run on a domain without domainfinder output. Pass the mapped domains in: structurefinder doesn't re-check ownership. It works out which legal entity runs each domain, and uses domains registered to unfamiliar organisations as leads for subsidiaries. The intended pipeline:
+**Run domainfinder first, for every company**, and pass the mapped domains in: structurefinder doesn't re-check ownership. It works out which legal entity runs each domain, and uses domains registered to unfamiliar organisations as leads for subsidiaries. The intended pipeline:
 
 1. domainfinder on the root domain (plus any attested domains);
 2. Hypermass on domainfinder's results; its "other domains" go back through domainfinder as candidates;
@@ -180,5 +180,5 @@ The unit tests run offline.
 
 - Unit tests (offline): `python -m pytest`.
 - Regression runs (live sources) over the evaluation corpus in `tools/corpus.json`:
-  `python tools/regress.py run OUTDIR`, then `python tools/regress.py diff OLD_OUTDIR NEW_OUTDIR` (lists lost relationships, changed entities and new relationships to review) and `python tools/regress.py report OUTDIR` (summary by NAICS sector). Set `STRUCTUREFINDER_CONTACT` and `SF_DF_DIR` (domainfinder JSON files: named in the corpus, otherwise `df_<domain>.json`); optionally `SF_DOMAINFINDER` (the domainfinder executable), `SF_CACHE_DIR` and `SF_FERC1_DB`. Every company goes through domainfinder first: `run` produces any missing domainfinder output (one company at a time) before running structurefinder, and skips a company without it.
+  `python tools/regress.py run OUTDIR`, then `python tools/regress.py diff OLD_OUTDIR NEW_OUTDIR` (lists lost relationships, changed entities and new relationships to review) and `python tools/regress.py report OUTDIR` (summary by NAICS sector). Set `STRUCTUREFINDER_CONTACT`; optionally `SF_DOMAINFINDER` (the domainfinder executable), `SF_CACHE_DIR` and `SF_FERC1_DB`. Every company goes through domainfinder first. Its output is kept, gzipped, in `tools/domainfinder/` so that each company is run only once: `run` produces any missing output (one company at a time) before running structurefinder, and skips a company without it. `python tools/regress.py df [--only …]` produces missing output without running structurefinder; `import-df DIR` stores existing domainfinder JSON files.
 
