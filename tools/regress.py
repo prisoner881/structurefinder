@@ -13,7 +13,8 @@ company is run only once: `run` produces any missing output, one company at a ti
 and skips a company for which none can be produced.
 
 Environment: STRUCTUREFINDER_CONTACT (required by SEC), SF_DOMAINFINDER (domainfinder executable,
-default "domainfinder"), SF_DF_STORE (overrides tools/domainfinder), SF_CACHE_DIR, SF_FERC1_DB.  A snapshot keeps what matters for regressions: the
+default "domainfinder"), SF_DF_STORE (overrides tools/domainfinder), SF_DF_TIMEOUT (seconds per domainfinder run,
+default 3600), SF_CACHE_DIR, SF_FERC1_DB.  A snapshot keeps what matters for regressions: the
 resolved entity, accepted parents and subsidiaries (names), group, and domain counts.
 """
 
@@ -92,7 +93,7 @@ def ensure_domainfinder(jobs: list[dict], work: Path) -> None:
         try:
             with open(work / f"{out.stem}.err", "w") as err:
                 rc = subprocess.call([exe, c["domain"], "--json", "-o", str(out)], stdout=subprocess.DEVNULL,
-                                     stderr=err, timeout=3600)
+                                     stderr=err, timeout=float(os.environ.get("SF_DF_TIMEOUT", "3600")))
         except (OSError, subprocess.TimeoutExpired) as exc:
             rc = type(exc).__name__
         try:

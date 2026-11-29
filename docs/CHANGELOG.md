@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - README brought up to date: version line (it still said 0.6.0), domainfinder first in the usage examples, group context, current resolution and acceptance rules, tier-A/B sources, limitations for large private companies and image-only Exhibit 21s. The README's version line is now kept in step with each release (CLAUDE.md).
 - The README no longer names specific companies: examples use industry descriptors, reserved example domains and placeholder names and identifiers.
 
+### Regression harness
+- `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
+
 ## [0.17.5] - 2026-11-29
 
 ### Fixed
