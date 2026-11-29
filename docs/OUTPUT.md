@@ -7,7 +7,7 @@
   "tool": "structurefinder",
   "version": "0.1.0",
   "generated_at": "2026-11-27T21:56:07+00:00",
-  "input": {"name": "Meta Platforms", "domain": "meta.com"},
+  "input": {"name": "Example Social", "domain": "example.com"},
 
   "resolution": {
     "status": "resolved",            // resolved | ambiguous | unresolved
@@ -16,15 +16,15 @@
   },
 
   "entity": {                        // null unless resolved
-    "name": "Meta Platforms, Inc.",
-    "identifiers": {"lei": "...", "cik": "0001326801", "wikidata": "Q380", "uk_company_number": "...",
+    "name": "Example Social, Inc.",
+    "identifiers": {"lei": "...", "cik": "0000000000", "wikidata": "Q00000", "uk_company_number": "...",
                     "rssd": "...", "fdic_cert": "...", "ein": "...",
                     "no_orgnr": "...", "dk_cvr": "..."},
                     // rssd/fdic_cert: US banking organisations; ein: US employer identification number (SEC, IRS Form 990);
                     // no_orgnr: Norwegian organisation number; dk_cvr: Danish CVR number
     "jurisdiction": "US-DE",         // ISO 3166 code; US/CA use the state/province
-    "other_names": ["META PLATFORMS, INC.", "Meta Platforms"],
-    "domains": ["meta.com"],
+    "other_names": ["EXAMPLE SOCIAL, INC.", "Example Social"],
+    "domains": ["example.com"],
     "resolution_anchors": ["domain:wikidata-website", "name:exact"],
     "sources": ["gleif", "sec", "wikidata"]
   },
@@ -44,14 +44,14 @@
     "unconfirmed_brand_domains": 5
   },
   "related_domains": {                         // only when related domains were supplied
-    "inputs": {"domainfinder": [{"file": "df_run1.json", "seed": "truist.com", "owned_used": 42,
+    "inputs": {"domainfinder": [{"file": "df_run1.json", "seed": "examplebank.example", "owned_used": 42,
                                  "owned_below_min_score_ignored": 0, "needs_review_ignored": 7}],
                "domainfinder_min_score": 70, "lists": []},
     "total": 42,
     "by_attribution": {"entity": 20, "subsidiary": 9, "unconfirmed-organisation": 3, "undetermined": 10},
     "attribution": [
-      {"domain": "truistsecurities.com", "attributed_to": "subsidiary", "organisation": "Truist Securities, Inc.",
-       "basis": "registrant names Truist Securities, Inc.", "sources": ["domainfinder df_run1.json (score 95)"],
+      {"domain": "examplesecurities.example", "attributed_to": "subsidiary", "organisation": "Example Securities, Inc.",
+       "basis": "registrant names Example Securities, Inc.", "sources": ["domainfinder df_run1.json (score 95)"],
        "domainfinder_score": 95}
     ]
   },
@@ -71,8 +71,8 @@ Present when the entity was climbed to the top of its group (METHODOLOGY section
 ```jsonc
 "group": {
   "top": { /* entity object of the group top */ },
-  "path": [{"name": "Dell Technologies Inc.", "identifiers": {...},
-            "basis": "ultimate parent of Dell Inc. (medium confidence; shares the name 'dell')"}],
+  "path": [{"name": "Acme Technologies Inc.", "identifiers": {...},
+            "basis": "ultimate parent of Acme Inc. (medium confidence; shares the name 'acme')"}],
   "members": [ /* relationship objects: accepted subsidiaries of the group top that are not
                   the entity's own subsidiaries */ ]
 }
@@ -84,23 +84,23 @@ Present when the entity was climbed to the top of its group (METHODOLOGY section
 
 ```jsonc
 {
-  "name": "Instagram, LLC",
-  "identifiers": {"wikidata": "Q141112259"},
+  "name": "Example Photos, LLC",
+  "identifiers": {"wikidata": "Q00001"},
   "jurisdiction": "US-DE",
-  "other_names": ["Instagram"],
+  "other_names": ["Example Photos"],
   "relationship": ["unspecified"],   // parents: direct/ultimate; subsidiaries: direct/indirect; else unspecified
   "confidence": "high",              // high (tier-A source) | medium (two independent tier-B sources)
-  "domain": "instagram.com",         // primary domain, or null
+  "domain": "examplephotos.example", // primary domain, or null
   "domain_status": "found",          // found | not_found | not_attempted
   "domains": [
-    {"domain": "instagram.com", "method": "guessed-and-verified",
+    {"domain": "examplephotos.example", "method": "guessed-and-verified",
      "signals": ["same Microsoft Entra tenant as the analysed entity's domain"]}
   ],
   "domain_notice": null,             // "Domain could not be obtained." when not found
   "evidence": [
     {"source": "sec", "method": "sec:exhibit21", "tier": "A",
-     "statement": "Listed as a subsidiary in Meta Platforms, Inc.'s 10-K EX-21.1 filed 2026-01-29 (jurisdiction: Delaware).",
-     "url": "https://www.sec.gov/Archives/edgar/data/1326801/.../meta-12312025x10kexhibit211.htm",
+     "statement": "Listed as a subsidiary in Example Social, Inc.'s 10-K EX-21.1 filed 2026-01-29 (jurisdiction: Delaware).",
+     "url": "https://www.sec.gov/Archives/edgar/data/0000000/.../exhibit211.htm",
      "as_of": "2026-01-29"}
   ]
 }
@@ -115,18 +115,20 @@ Domain `method` values:
 | `stated-website (<source>)` | A website stated by a source: `Wikidata` (official website), `FDIC` (the bank's web address) or `Fed NIC` (the organisation's URL). `note` says if it is the analysed entity's own domain. |
 | `guessed-and-verified` | Derived from the name and verified. `signals` lists the verification that succeeded. |
 
+Verification signals (in `signals`, and in a related domain's `basis`) are short sentences. Those from domain registration contacts name the contact role and what matched, for example `registrant contact e-mail address at the entity's domain example.com (RDAP)`, `administrative contact phone number is the entity's (SEC business phone) (RDAP)` or `registrant contact address is the entity's (GLEIF headquarters address) (RDAP)`.
+
 ### Brand domain object
 
 ```jsonc
 {
-  "domain": "facebook.com",
-  "brands": ["Facebook", "Facebook Inc"],
+  "domain": "examplechat.example",
+  "brands": ["Example Chat", "Example Chat Inc"],
   "confidence": "high",               // high | medium; unconfirmed entries carry "unconfirmed_because" instead
-  "signals": ["domain registered to Meta Platforms, Inc. (RDAP)"],
+  "signals": ["domain registered to Example Social, Inc. (RDAP)"],
   "origins": [
-    {"source": "wikidata", "detail": "Wikidata: \"Facebook\" (Q355) - owned by the entity (P127)",
-     "url": "https://www.wikidata.org/wiki/Q355"},
-    {"source": "entity-name", "detail": "derived from the entity name \"Facebook Inc\""}
+    {"source": "wikidata", "detail": "Wikidata: \"Example Chat\" (Q00002) - owned by the entity (P127)",
+     "url": "https://www.wikidata.org/wiki/Q00002"},
+    {"source": "entity-name", "detail": "derived from the entity name \"Example Chat Inc\""}
   ]
 }
 ```

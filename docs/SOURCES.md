@@ -9,6 +9,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Why it matters:** GLEIF relationships are accounting-consolidation relationships, which matches this tool's definition of control. Each relationship has a corroboration level:
   - `FULLY_CORROBORATED` or `PARTIALLY_CORROBORATED` (checked against audited accounts or regulatory filings) → tier A;
   - `ENTITY_SUPPLIED_ONLY` → tier B.
+- **Also used for:** the entity's headquarters address (not its legal address, which is often a registered agent's), compared with domain registration contacts.
 - **Coverage:** only entities that hold an LEI. Large groups, financial-sector entities and EU-regulated entities are well covered.
 - **Terms:** GLEIF data is open data (CC0).
 
@@ -22,6 +23,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Used for:**
   - the entity's own latest **Exhibit 21** (10-K) or **Exhibit 8** (20-F) subsidiary list (tier A);
   - **identifier linking:** the ticker file maps a Wikidata item's US stock ticker to its CIK, and tells whether a CIK is still exchange-listed (a delisted CIK on a Wikidata item is usually a predecessor; see METHODOLOGY §2);
+  - **head-office details:** the business phone and business address in the submissions record, compared with domain registration contacts;
   - **reverse lookup:** full-text search for other registrants whose recent Exhibit 21 lists the entity. The match must be the exact legal name in the same register for tier A; name-only matches are tier B.
 - **Policy:** the SEC requires a User-Agent with contact details and at most 10 requests/second. The tool sends `structurefinder/<version> (<contact>)` and waits 0.15 s between requests. **If no contact is configured, SEC sources are skipped.** See <https://www.sec.gov/os/accessing-edgar-data>.
 - **Coverage:** US-listed companies and other SEC registrants. Exhibit 21 lists only *significant* subsidiaries.
@@ -68,7 +70,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Used for:**
   - **Bank holding companies:** active insured banks whose top-tier holding company (`RSSDHCR`, the "regulatory high holder") is the entity become subsidiaries (tier A). Each bank's `WEBADDR` is its stated domain.
   - **Banks:** the bank's top-tier holding company becomes its parent (tier A).
-  - **Brand-domain candidates:** banks merged into the entity's banks (`/history`, most recent 30 per bank) and every name the holding company has had (e.g. "BB&T CORP", "SOUTHERN NATIONAL CORP" for Truist). Candidates must still be verified.
+  - **Brand-domain candidates:** banks merged into the entity's banks (`/history`, most recent 30 per bank) and every name the holding company has had (e.g. "A&B CORP" and "EXAMPLE NATIONAL CORP" for a bank holding company that has changed its name). Candidates must still be verified.
 - **Linking:** the entity is matched to FDIC by an exact legal-name match after expanding FDIC's abbreviations ("FINL", "BCORP", …), and the match must be unique. The holding company's Federal Reserve RSSD ID then links everything else.
 - **Non-banks:** one or two small queries that return nothing.
 - **Limits:** only FDIC-insured banks are covered. Non-bank subsidiaries of a holding company (broker-dealers, insurers) are not in FDIC data; NIC has them.
@@ -89,12 +91,12 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 ## RDAP (domain registration data)
 
 - **Endpoints:** IANA's RDAP bootstrap file `https://data.iana.org/rdap/dns.json` maps each TLD to its registry's RDAP server. For "thin" registries such as .com/.net, the registry record links to the registrar's RDAP server, which holds the registrant contact, and that link is followed.
-- **Used for:** verifying that a domain belongs to the analysed company. The registrant *organisation* must match the company's name (e.g. facebook.com → "Meta Platforms, Inc."). Never used to create a parent/subsidiary relationship.
-- **Limits:** since GDPR most personal registrant data is redacted, but corporate registrants' organisation names are often still published. Privacy/proxy services ("Domains By Proxy", "REDACTED FOR PRIVACY", …) are recognised and ignored. Some ccTLDs (e.g. .de) have no public RDAP service.
+- **Used for:** verifying that a domain belongs to the analysed company. The registrant *organisation* must match the company's name (e.g. acme.example → "Acme Platforms, Inc."). Where published, the registrant and administrative **contacts** (e-mail address, phone, postal address) are compared with the company's own domains, its SEC business phone and its head-office address (METHODOLOGY §5). Never used to create a parent/subsidiary relationship.
+- **Limits:** since GDPR most personal registrant data is redacted, but corporate registrants' organisation names are often still published. Privacy/proxy services (proxy-registration services, "REDACTED FOR PRIVACY", …) are recognised and ignored, as are contacts of registrars and brand-protection or domain-management services. When the registry publishes no contacts, the registrar's RDAP record is also read. Some ccTLDs (e.g. .de) have no public RDAP service.
 
 ## User-supplied related domains (domainfinder)
 
-- **Inputs:** domainfinder's JSON output (`--domainfinder`, only `owned` domains scoring at least 70 (`--domainfinder-min-score`), with their RDAP registrant and certificate organisation), and plain domain lists (`--related-domains`, `--related-domain`).
+- **Inputs:** domainfinder's JSON output (`--domainfinder`, only `owned` domains scoring at least 70 (`--domainfinder-min-score`), with their RDAP registrant, registration contacts and certificate organisation), and plain domain lists (`--related-domains`, `--related-domain`).
 - **Trust:** the domains are taken as belonging to the group without re-verification. The organisation names on them are evidence only through the rules in METHODOLOGY section 7: tier B for subsidiary claims, and attribution of domains.
 - **Lookups:** RDAP registrant for plain-list domains (capped), and GLEIF name searches for organisations named on related domains (capped).
 
@@ -113,7 +115,7 @@ Rate limits are kept per process. When several structurefinder processes run sid
 
 ## IRS Form 990 Schedule R (US non-profits)
 
-- **EIN from Wikidata:** a single-valued Wikidata EIN (P1297) is used directly, so non-profits whose common name differs from their legal name ("Harvard University" / "President and Fellows of Harvard College") need no name search.
+- **EIN from Wikidata:** a single-valued Wikidata EIN (P1297) is used directly, so non-profits whose common name differs from their legal name ("Example University" / "President and Fellows of Example College") need no name search.
 
 - **Name → EIN:** ProPublica Nonprofit Explorer search API, `https://projects.propublica.org/nonprofits/api/v2/search.json?q=…` (no key). Used only when exactly one organisation has the entity's exact legal name. ProPublica's state is the mailing address, not the state of incorporation, so it is never used to choose between same-named organisations. An EIN already known from SEC is used directly. ProPublica's XML download pages are disallowed for robots and are **not** used.
 - **EIN → filing:** the IRS yearly e-file index `https://apps.irs.gov/pub/epostcard/990/xml/{year}/index_{year}.csv` (~60–90 MB). It is downloaded once into the cache directory (`irs990/`) and refreshed after a week; the latest `990` return for the EIN in the current or the two previous years' index is used. Needs the disk cache (skipped with `--no-cache`).
@@ -178,8 +180,8 @@ Rate limits are kept per process. When several structurefinder processes run sid
 
 ## Sources deliberately not used
 
-- LinkedIn, Crunchbase, D&B, Bloomberg and search-engine result pages: terms of service forbid scraping, or the data is paywalled.
-- OpenCorporates: its free API tier is too restricted for this use.
+- Professional-networking sites, start-up databases, commercial credit-reference and financial-data providers, and search-engine result pages: terms of service forbid scraping, or the data is paywalled.
+- Commercial company-data aggregators: their free API tiers are too restricted for this use.
 - Open Ownership register: closed in November 2024. Its republished data is a stale copy of GLEIF and UK PSC data that the tool reads directly.
 - NAIC (insurance group codes): blocks automated clients, and its company/group data is a paid product.
 - FCC broadcast ownership (Form 323 / LMS): blocks automated clients. (Wireless ownership disclosures in ULS are used; see above.)

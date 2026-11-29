@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 
 from . import __version__
@@ -13,6 +13,7 @@ from .attribution import ENTITY, UNDETERMINED, Attribution, RelatedAnalyzer
 from .brands import BrandDomainFinder
 from .collect import Collector
 from .config import Config
+from .contacts import build_profile
 from .context import Context
 from .domainfind import DomainFinder
 from .group import Group, GroupBuilder
@@ -97,7 +98,9 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
                     predecessors += [(item.label, f"Wikidata: {item.label} ({item.qid})")
                                      for item, _props in svc.wikidata.predecessors(entity.org.wikidata) if item.label]
                 analyzer = RelatedAnalyzer(svc, entity, related, predecessors)
+            profile = build_profile(svc, entity.org, entity.domains)
             if analyzer:
+                analyzer.contact_profile = profile
                 for w in analyzer.warnings():
                     ctx.warn(w)
                 analyzer.enrich_from_rdap()
@@ -122,9 +125,13 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
             log.info("finding domains for %d accepted relationships",
                      len(result.accepted_parents) + len(result.accepted_subsidiaries))
             verifier = DomainVerifier(svc, entity)
+            verifier.contact_profile = replace(profile, entity_names=list(profile.entity_names),
+                                               domains=set(profile.domains), phones=dict(profile.phones),
+                                               addresses=list(profile.addresses))
             if result.group:
                 verifier.add_group_names(result.group.top.org.all_names())
                 verifier.add_group_domains(result.group.top.domains)
+                build_profile(svc, result.group.top.org, result.group.top.domains, verifier.contact_profile)
             if analyzer:
                 verifier.add_group_domains(analyzer.entity_domains(), own=False)
             accepted = result.accepted_parents + result.accepted_subsidiaries

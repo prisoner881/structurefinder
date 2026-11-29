@@ -6,7 +6,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-from . import names
+from . import contacts, names
 from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, UNSPECIFIED, BrandDomain,
                      BrandOrigin, Claim, DomainFinding, Entity, Evidence, OrgRef, Relationship)
 from .related import RelatedDomain, RelatedInput
@@ -55,6 +55,9 @@ class RelatedAnalyzer:
         self.related = related
         self.entity_names = entity.org.all_names()
         self.predecessors = list(predecessors or [])
+        # the entity's domains, business phone and head-office addresses, for registration
+        # contacts (set by the pipeline; None disables contact evidence)
+        self.contact_profile: contacts.ContactProfile | None = None
 
     # -- preparation ------------------------------------------------------------
     def warnings(self) -> list[str]:
@@ -81,6 +84,8 @@ class RelatedAnalyzer:
 
         def lookup(rd: RelatedDomain) -> None:
             rd.registrant_org = self.svc.rdap.registrant(rd.domain)
+            if rd.contacts is None and not rd.registrant_org:
+                rd.contacts = self.svc.rdap.contacts(rd.domain)   # same RDAP records, no extra request
 
         with ThreadPoolExecutor(max_workers=max(1, self.ctx.config.workers)) as pool:
             list(pool.map(lookup, todo[:limit]))
@@ -226,6 +231,31 @@ class RelatedAnalyzer:
         def to_entity(d: str, rd: RelatedDomain, basis: str) -> None:
             out.append(Attribution(d, ENTITY, self.entity.org.name, basis, rd))
 
+        own_refs = set(self.entity_domains()) if self.contact_profile else set()
+
+        def by_contacts(d: str, rd: RelatedDomain) -> bool:
+            """Place a domain whose registrant names no organisation by its registration
+            contacts: an e-mail address at the entity's (or one accepted organisation's)
+            domain, or the entity's business phone or head-office address."""
+            if not self.contact_profile or not rd.contacts:
+                return False
+            sig = contacts.signals(rd.contacts, self.contact_profile, own_refs)
+            strong = [t for s, t in sig if s == "strong"]
+            if strong:
+                to_entity(d, rd, strong[0])
+                return True
+            hits = sorted(e for e in contacts.email_domains(rd.contacts, self.entity_names) if e in by_domain)
+            rel = unique([by_domain[e] for e in hits])
+            if rel is not None:
+                to_rel(d, rd, rel, f"registration contact e-mail address at {hits[0]} (RDAP), a domain of "
+                                   "this organisation")
+                return True
+            medium = [t for s, t in sig if s == "medium"]
+            if medium:
+                to_entity(d, rd, "; ".join(medium))
+                return True
+            return False
+
         for d, rd in sorted(self.related.domains.items()):
             if d in self.entity.domains:
                 to_entity(d, rd, "the analysed entity's own domain")
@@ -261,6 +291,8 @@ class RelatedAnalyzer:
                     to_rel(d, rd, renamed_rel, f"{said} (same name, different legal form: presumably a change of "
                                                "legal form)")
                 elif not names.looks_like_organisation(name):
+                    if by_contacts(d, rd):
+                        continue
                     out.append(Attribution(d, UNDETERMINED, None,
                                            f"{basis} '{name}' does not identify an organisation", rd))
                 else:
@@ -277,6 +309,8 @@ class RelatedAnalyzer:
                 continue
             if final and final != d and final in by_domain:
                 to_rel(d, rd, by_domain[final], f"website redirects to {final}")
+                continue
+            if by_contacts(d, rd):
                 continue
             label = _label(d)
 

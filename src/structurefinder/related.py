@@ -32,6 +32,7 @@ from pathlib import Path
 
 from . import domains as dom
 from . import names
+from .contacts import DomainContacts, contacts_from_domainfinder
 
 log = logging.getLogger(__name__)
 
@@ -83,6 +84,7 @@ class RelatedDomain:
     cert_org: str | None = None
     score: int | None = None                                 # best domainfinder score
     final_domain: str | None = None                          # where its website ends up
+    contacts: DomainContacts | None = None                   # registration contacts (RDAP)
 
     def operator(self, entity_names: list[str] | None = None) -> tuple[str, str] | None:
         """(name, basis) of the organisation operating the domain, if known.
@@ -101,6 +103,7 @@ class RelatedDomain:
         self.registrant_org = self.registrant_org or other.registrant_org
         self.cert_org = self.cert_org or other.cert_org
         self.final_domain = self.final_domain or other.final_domain
+        self.contacts = self.contacts or other.contacts
         if other.score is not None and (self.score is None or other.score > self.score):
             self.score = other.score
 
@@ -166,8 +169,10 @@ def load_domainfinder(path: str, into: RelatedInput, min_score: int = DEFAULT_MI
             continue
         used += 1
         reg, cert, final = _fingerprint_names(item)
+        contacts = contacts_from_domainfinder((item.get("fingerprint") or {}).get("rdap"))
         into.add(RelatedDomain(domain=domain, sources=[f"domainfinder {Path(path).name} (score {item.get('score')})"],
-                               registrant_org=reg, cert_org=cert, score=item.get("score"), final_domain=final))
+                               registrant_org=reg, cert_org=cert, score=item.get("score"), final_domain=final,
+                               contacts=contacts))
     root = data.get("root_check") or {}
     run = DomainfinderRun(
         path=path, seed=dom.registrable_domain(data.get("seed_ascii") or data.get("seed")),

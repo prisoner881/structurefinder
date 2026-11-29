@@ -6,11 +6,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Documentation
 - README brought up to date: version line (it still said 0.6.0), domainfinder first in the usage examples, group context, current resolution and acceptance rules, tier-A/B sources, limitations for large private companies and image-only Exhibit 21s. The README's version line is now kept in step with each release (CLAUDE.md).
-- The README no longer names specific companies: examples use industry descriptors, reserved example domains and placeholder names and identifiers.
+- No documentation in `docs/` names specific companies any more, apart from the data sources the tool uses: README, METHODOLOGY, SOURCES, OUTPUT and this changelog (including past entries) use industry descriptors, reserved example domains and placeholder names and identifiers instead. The project rule in CLAUDE.md now covers all documentation.
 
 ### Regression harness
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
-- Corpus: three entries used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong): now `kochinc.com`, `global.toyota` and `tva.com`, so domainfinder runs on the real root. The redirect-resolution path they used to exercise stays covered by unit tests.
+- Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
+
+## [0.18.0] - 2026-11-29
+
+### Added
+- **Domain registration contacts as verification evidence.** RDAP (WHOIS) registrant and administrative contacts, where still published, now help to show who operates a domain (new `contacts.py`):
+  - **strong:** a contact e-mail address at one of the entity's own domains;
+  - **medium:** a contact phone number equal to the entity's SEC business phone, or a contact postal address equal to its head-office address (SEC business address, GLEIF headquarters address: same postcode, house number and street word).
+- They apply to subsidiary and brand-domain verification, and to related-domain attribution for domains whose registrant names no organisation (a contact e-mail address at exactly one accepted organisation's domain attributes the domain to it). A named registrant always takes precedence.
+- Exclusions keep this conservative: technical contacts are not used; contacts of privacy or proxy services, registrars and brand-protection or domain-management services are ignored, as are registrar phone numbers, registered-agent addresses and GLEIF legal addresses; and when the analysed entity is itself a domain's registrar or reseller, that domain's contacts are ignored.
+- Contacts are read from domainfinder's RDAP data where supplied, otherwise from structurefinder's own RDAP lookup (the registrar's record is also read when the registry publishes no contacts). Never used to create a parent/subsidiary relationship (METHODOLOGY §5 and §7, SOURCES).
 
 ## [0.17.7] - 2026-11-29
 
@@ -26,7 +36,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [0.17.5] - 2026-11-29
 
 ### Fixed
-- **Subsidiary domains registered centrally by the parent.** With domainfinder input, domains registered to the entity were all attributed to the entity as brand domains, even when named after one specific subsidiary, and domain discovery no longer offered them to subsidiaries (ADM lost the domains of nine subsidiaries, such as admlogistics.com for ADM Logistics, Inc.). Such a domain now goes to the subsidiary it was found for, or to the only subsidiary whose name it is. Related domains still serve as verification reference points.
+- **Subsidiary domains registered centrally by the parent.** With domainfinder input, domains registered to the entity were all attributed to the entity as brand domains, even when named after one specific subsidiary, and domain discovery no longer offered them to subsidiaries (an agribusiness group lost the domains of nine subsidiaries, such as its logistics subsidiary's domain). Such a domain now goes to the subsidiary it was found for, or to the only subsidiary whose name it is. Related domains still serve as verification reference points.
 
 ## [0.17.4] - 2026-11-29
 
@@ -42,61 +52,61 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Every company goes through domainfinder first** (project rule). The regression harness produces any missing domainfinder output (one company at a time; `SF_DOMAINFINDER` names the executable) before running structurefinder, and skips a company without it. domainfinder output is kept gzipped in `tools/domainfinder/`, so each company is run only once (`regress.py df`, `regress.py import-df`).
 
 ### Added
-- Evaluation corpus loop 5: telecoms and hosting providers, US and non-US (Vodafone, Deutsche Telekom, Orange, BT, Telefónica, América Movil, Lumen, Charter, GoDaddy, Akamai, Cloudflare, Rackspace, DigitalOcean, IONOS, OVHcloud, Newfold Digital, Hetzner), plus Worldpay.
+- Evaluation corpus loop 5: 17 telecoms and hosting providers, US and non-US (national telecoms operators, cable and fibre carriers, domain registrars, CDNs and cloud and web-hosting providers), plus a payment processor.
 
 ## [0.17.2] - 2026-11-29
 
 ### Fixed
-- **Exhibit 21 section headings** are recognised only when they start with the keyword in its heading form and have at least two words ("Joint ventures and associates", "Equity method investees"). In 0.17.1 entries such as "Columbia Midtown Joint Venture" or "P&L Associates" were taken for headings, and HCA, MetLife, CVS Health and Quest Diagnostics lost the subsidiaries listed after them. A heading that also names subsidiaries ("Subsidiaries, Joint Ventures and Affiliates") keeps its entries.
+- **Exhibit 21 section headings** are recognised only when they start with the keyword in its heading form and have at least two words ("Joint ventures and associates", "Equity method investees"). In 0.17.1 entries such as "Example Midtown Joint Venture" or "A&B Associates" were taken for headings, and a hospital operator, an insurer, a pharmacy chain and a laboratory company lost the subsidiaries listed after them. A heading that also names subsidiaries ("Subsidiaries, Joint Ventures and Affiliates") keeps its entries.
 
 ### Changed
-- **Redirected domains:** if several companies list the domain itself and the domain redirects to another site, the organisations listing the redirect target join the candidates and the top-of-group rule is tried again. It must choose one of them (kochind.com → kochinc.com: Koch, Inc. above the Koch subsidiaries that still list kochind.com).
+- **Redirected domains:** if several companies list the domain itself and the domain redirects to another site, the organisations listing the redirect target join the candidates and the top-of-group rule is tried again. It must choose one of them (a private conglomerate's old domain redirecting to its new one: the holding company is chosen above the subsidiaries that still list the old domain).
 
 ## [0.17.1] - 2026-11-29
 
 ### Fixed
-- **The last-resort domain-label match** (a name without "International", "Group"…) now runs only after the top-of-group rule, and never picks a candidate whose parent is among the candidates. In 0.17.0 it chose ADM International Sarl for adm.com.
-- **Exhibit 21/8 parsing:** a leading row-number column ("1.", "(12)") is no longer read as the company name (BHP's Exhibit 8 gave no entries).
+- **The last-resort domain-label match** (a name without "International", "Group"…) now runs only after the top-of-group rule, and never picks a candidate whose parent is among the candidates. In 0.17.0 it chose an agribusiness group's Swiss subsidiary ("… International Sarl") for the group's domain.
+- **Exhibit 21/8 parsing:** a leading row-number column ("1.", "(12)") is no longer read as the company name (a mining group's Exhibit 8 gave no entries).
 - **Exhibit 21/8 parsing:** sections for joint ventures, joint operations, associates and equity-accounted or unconsolidated investments are skipped, so these entities are not reported as subsidiaries.
 
 ## [0.17.0] - 2026-11-29
 
 ### Added
-- **SEC linking by stock ticker.** A Wikidata item's current ticker on NYSE, Nasdaq or NYSE American is looked up in SEC's ticker file. If exactly one ticker leads to a registrant named like the item, the entity gets that CIK (Nutrien, Chipotle). A CIK that is no longer exchange-listed is replaced by the listed registrant's (Cushman & Wakefield, Inc. → Cushman & Wakefield Ltd.); an LEI inconsistent with the new registrant is dropped and looked up again.
-- Evaluation corpus loop 4: 22 privately held companies (Koch, Mars, SC Johnson, Cox, Hearst, Bertelsmann, LEGO, Red Bull, Schwarz Group and others). These are harder cases: little or no SEC data, and brands that are often divisions rather than subsidiaries. Each entry carries an `expect` answer key of known subsidiaries, brands or a known parent.
+- **SEC linking by stock ticker.** A Wikidata item's current ticker on NYSE, Nasdaq or NYSE American is looked up in SEC's ticker file. If exactly one ticker leads to a registrant named like the item, the entity gets that CIK (a fertiliser company, a restaurant chain). A CIK that is no longer exchange-listed is replaced by the listed registrant's (a real-estate services firm's predecessor "Acme & Partners, Inc." → "Acme & Partners Ltd."); an LEI inconsistent with the new registrant is dropped and looked up again.
+- Evaluation corpus loop 4: 22 privately held companies (conglomerates, confectionery, household-products, media, toy, beverage and retail groups and others). These are harder cases: little or no SEC data, and brands that are often divisions rather than subsidiaries. Each entry carries an `expect` answer key of known subsidiaries, brands or a known parent.
 
 ### Changed
-- **Top of group:** candidates whose LEI record GLEIF has retired (merged or dissolved companies whose Wikidata items still list the domain) are set aside (adm.com: ADM Mainz GmbH no longer blocks Archer-Daniels-Midland).
-- **Domain-label tie-break:** the label may carry a trailing corporate word ("exeloncorp" → Exelon); as a last resort the candidate's name may drop "Holdings", "Group", "International" or "Worldwide" (mgmresorts.com → MGM Resorts International).
-- **Same-named candidates** are merged even if Wikidata makes them each other's parent, since such statements contradict each other (a duplicate "ManpowerGroup" item). Top-of-group selection still treats such a cycle as ambiguous.
-- **A copyright line alone** resolves the entity when the holder is named like the domain and is an exchange-listed SEC registrant of exactly that name (pultegroup.com).
-- **Identifier vetting** treats the Dutch royal designation "Koninklijke" as optional in otherwise identical legal names (Ahold Delhaize).
+- **Top of group:** candidates whose LEI record GLEIF has retired (merged or dissolved companies whose Wikidata items still list the domain) are set aside (an agribusiness group: a merged German subsidiary no longer blocks the parent).
+- **Domain-label tie-break:** the label may carry a trailing corporate word ("acmecorp" → Acme); as a last resort the candidate's name may drop "Holdings", "Group", "International" or "Worldwide" (acmeresorts.example → Acme Resorts International).
+- **Same-named candidates** are merged even if Wikidata makes them each other's parent, since such statements contradict each other (a staffing company's duplicate item). Top-of-group selection still treats such a cycle as ambiguous.
+- **A copyright line alone** resolves the entity when the holder is named like the domain and is an exchange-listed SEC registrant of exactly that name (a homebuilder).
+- **Identifier vetting** treats the Dutch royal designation "Koninklijke" as optional in otherwise identical legal names (a Dutch grocery group).
 
 ## [0.16.1] - 2026-11-28
 
 ### Fixed
-- **Reverted the SEC jurisdiction change from 0.16.0.** Filers incorporated outside the US again get no jurisdiction from SEC. Wikidata's country is the head office, so SLB (US head office, incorporated in Curaçao) lost its SEC CIK in identifier vetting, and with it its Exhibit 21 subsidiaries. The same would have hit other US-based companies incorporated in Ireland, Switzerland or Bermuda.
+- **Reverted the SEC jurisdiction change from 0.16.0.** Filers incorporated outside the US again get no jurisdiction from SEC. Wikidata's country is the head office, so an oilfield-services company (US head office, incorporated in Curaçao) lost its SEC CIK in identifier vetting, and with it its Exhibit 21 subsidiaries. The same would have hit other US-based companies incorporated in Ireland, Switzerland or Bermuda.
 
 ## [0.16.0] - 2026-11-28
 
 ### Added
-- **GLEIF linking by exact legal name.** An entity resolved without an LEI gets one if exactly one live GLEIF record carries one of its exact legal names and has a compatible jurisdiction. The names searched include the Wikidata item's legal-name aliases that share its first word ("Siemens AG" for the item "Siemens"). An entity with an SEC CIK is looked up by its SEC name only.
+- **GLEIF linking by exact legal name.** An entity resolved without an LEI gets one if exactly one live GLEIF record carries one of its exact legal names and has a compatible jurisdiction. The names searched include the Wikidata item's legal-name aliases that share its first word ("Acme AG" for the item "Acme"). An entity with an SEC CIK is looked up by its SEC name only.
 - **SEC filers incorporated outside the US** get the jurisdiction SEC records ("Ireland", "Bermuda") instead of none.
 - Evaluation corpus loop 3: 65 new companies, three or four per NAICS sector (231 in total).
 
 ### Changed
 - **Identifier vetting** accepts:
-  - an identical full legal name, legal form included, even when the recorded countries differ (Wikidata's head-office country vs the place of incorporation: Bunge Limited);
-  - the same words in another order, with the legal form on both sides (SEC's "HORTON D R INC");
-  - a record named like the domain apart from trailing holding words ("Leidos Holdings, Inc." for leidos.com, "KKR & Co. Inc." for kkr.com).
-- **The domain-label tie-break ignores punctuation** and reads "&" as "and" or drops it, so "AT&T" matches att.com.
-- **The top-of-group rule tolerates same-named records that lack a parent link.** Examples are foreign subsidiaries that report no parent to GLEIF, such as Cargill SLU. This applies only when the top has an LEI or CIK, at least one candidate is recorded below it, and such records do not outnumber the linked ones.
-- Display names prefer Latin script (Toyota instead of its Japanese legal name).
+  - an identical full legal name, legal form included, even when the recorded countries differ (Wikidata's head-office country vs the place of incorporation: an agribusiness company incorporated in Bermuda);
+  - the same words in another order, with the legal form on both sides (SEC's "SMITH J R INC" for J.R. Smith, Inc.);
+  - a record named like the domain apart from trailing holding words ("Acme Holdings, Inc." for acme.example, "Beta & Co. Inc." for beta.example).
+- **The domain-label tie-break ignores punctuation** and reads "&" as "and" or drops it, so "A&B" matches ab.example.
+- **The top-of-group rule tolerates same-named records that lack a parent link.** Examples are foreign subsidiaries that report no parent to GLEIF, such as an agribusiness group's Spanish subsidiary. This applies only when the top has an LEI or CIK, at least one candidate is recorded below it, and such records do not outnumber the linked ones.
+- Display names prefer Latin script (a Japanese carmaker's English name instead of its Japanese legal name).
 
 ## [0.15.2] - 2026-11-28
 
 ### Fixed
-- **Same-named candidates linked by ownership are not merged.** In 0.15.0, maersk.com moved from the group ("Maersk") to its subsidiary Maersk A/S; the top-of-group rule decides such cases again.
+- **Same-named candidates linked by ownership are not merged.** In 0.15.0, a shipping group's domain moved from the group ("Acme") to its subsidiary Acme A/S; the top-of-group rule decides such cases again.
 
 ### Added
 - Evaluation corpus loop 2: 67 new companies, three or four per NAICS sector, weighted towards US and multinational organisations.
@@ -104,31 +114,31 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [0.15.1] - 2026-11-28
 
 ### Fixed
-- **Regression in 0.15.0: Exhibit 21 tables were destroyed when a filing wrapped them in an inline-block container.** The new handling of PDF-converted pages unwrapped every element styled `display:inline…`. Only leaf elements (spacers between words) are unwrapped now. The regression corpus caught it: the subsidiary lists of 54 companies had shrunk, for example Accenture from 659 to 26 and AES from 1,570 to 18.
-- Column headings such as "Company and country of incorporation" are no longer read as subsidiaries (Rio Tinto).
+- **Regression in 0.15.0: Exhibit 21 tables were destroyed when a filing wrapped them in an inline-block container.** The new handling of PDF-converted pages unwrapped every element styled `display:inline…`. Only leaf elements (spacers between words) are unwrapped now. The regression corpus caught it: the subsidiary lists of 54 companies had shrunk, for example a consulting firm's from 659 to 26 and a power company's from 1,570 to 18.
+- Column headings such as "Company and country of incorporation" are no longer read as subsidiaries (a mining group).
 
 ## [0.15.0] - 2026-11-28
 
 ### Added
-- **Product/service operators.** A product or service item listing the domain leads to its single operator/owner/developer. netflix.com now resolves to Netflix, Inc., not Netflix International B.V.
-- **The website's own name as a Wikidata search term** (og:site_name, application-name, schema.org name), used when nothing else was found, with the item's website required to be on the domain. kp.org → Kaiser Permanente, chosen as the top of the group over its medical centres.
-- **Same-named label candidates are merged** ("Instagram" and "Instagram, Inc."), so the domain-label tie-break still applies.
+- **Product/service operators.** A product or service item listing the domain leads to its single operator/owner/developer. A streaming service's domain now resolves to its US parent company, not its Dutch international subsidiary.
+- **The website's own name as a Wikidata search term** (og:site_name, application-name, schema.org name), used when nothing else was found, with the item's website required to be on the domain. A health-care group's domain → the group, chosen as the top of the group over its medical centres.
+- **Same-named label candidates are merged** ("Acme" and "Acme, Inc."), so the domain-label tie-break still applies.
 
 ### Fixed
-- **Exhibit 21 documents converted from PDF** (absolutely positioned blocks with spacer elements between words) are read row by row. Names were cut apart before ("Foods, Inc." instead of "Cal-Maine Foods, Inc."); Cal-Maine now gets 14 complete entries with jurisdictions and percentages.
-- **The 0.14.0 label search no longer makes harvard.edu ambiguous.** When exact-URL candidates exist, only items named like the domain label are added.
+- **Exhibit 21 documents converted from PDF** (absolutely positioned blocks with spacer elements between words) are read row by row. Names were cut apart before ("Foods, Inc." instead of "Acme Foods, Inc."); an egg producer now gets 14 complete entries with jurisdictions and percentages.
+- **The 0.14.0 label search no longer makes a university's domain ambiguous.** When exact-URL candidates exist, only items named like the domain label are added.
 
 ## [0.14.0] - 2026-11-28
 
 Fixes for general failure patterns found in loop 1 of the corpus evaluation (66 new companies, 20 NAICS sectors).
 
 ### Changed
-- **Wikidata identifier vetting** also accepts an LEI or CIK whose record bears one of the item's own legal-name aliases, or is named exactly like the input domain; jurisdictions must still agree. Previously the identifiers of 3M, FedEx, The Goldman Sachs Group and Cal-Maine Foods were discarded, leaving them without subsidiaries.
-- **Wikidata items are also found by domain label** when another item already lists the domain exactly. Previously netflix.com resolved to Netflix International B.V., because Netflix, Inc.'s website is recorded on a subdomain.
-- **Redirected domains:** if no item lists the input domain and the whole site redirects elsewhere, items listing the redirect target are used (kp.org → kaiserpermanente.org).
+- **Wikidata identifier vetting** also accepts an LEI or CIK whose record bears one of the item's own legal-name aliases, or is named exactly like the input domain; jurisdictions must still agree. Previously the identifiers of an industrial conglomerate, a parcel carrier, an investment bank and an egg producer were discarded, leaving them without subsidiaries.
+- **Wikidata items are also found by domain label** when another item already lists the domain exactly. Previously a streaming service's domain resolved to its Dutch international subsidiary, because the parent's website is recorded on a subdomain.
+- **Redirected domains:** if no item lists the input domain and the whole site redirects elsewhere, items listing the redirect target are used (acme.example → acmehealth.example).
 
 ### Added
-- **US EIN from Wikidata (P1297)**, single-valued only, used for the IRS Form 990 lookup without name matching (Harvard, American Red Cross, YMCA, United Way).
+- **US EIN from Wikidata (P1297)**, single-valued only, used for the IRS Form 990 lookup without name matching (a university and several national charities).
 
 ## [0.13.1] - 2026-11-28
 
@@ -139,19 +149,19 @@ Fixes for general failure patterns found in loop 1 of the corpus evaluation (66 
 ## [0.13.0] - 2026-11-28
 
 ### Added
-- **Small private companies identified from their own website.** If the site's schema.org `name` and its copyright line agree on a legal name, and exactly one GLEIF or SEC record has that exact name, the domain resolves to it. A copyright line alone still never does. Example: fishinco.com → THE FISHIN' COMPANY (LEI 549300KNWTFD13X3D218), previously unresolved.
+- **Small private companies identified from their own website.** If the site's schema.org `name` and its copyright line agree on a legal name, and exactly one GLEIF or SEC record has that exact name, the domain resolves to it. A copyright line alone still never does. Example: a small seafood company's domain now resolves to its single GLEIF record, previously unresolved.
 - **Regression harness** `tools/regress.py` with the evaluation corpus `tools/corpus.json` (34 companies across NAICS sectors). It runs the corpus, keeps a snapshot per company, and diffs snapshots, flagging lost relationships and changed entities.
 
 ### Fixed
-- HTML escapes in schema.org text are decoded ("The Fishin&#039; Co.").
+- HTML escapes in schema.org text are decoded ("The Example&#039;s Co.").
 - Every spelling of a website-stated legal name is searched in GLEIF/SEC, not only the first.
 - The top-of-group note no longer says a name extends the top's legal name when it extends another of its names.
 
 ### Verified (0.12.0 tie-break, live)
-- broadcom.com → Broadcom Inc. (above Broadcom Corporation and its Canadian, Irish and UK companies).
-- aa.com → American Airlines Group.
-- verizon.com → Verizon Communications.
-- lung.org → American Lung Association.
+- A semiconductor company → its holding company (above the former operating company and its Canadian, Irish and UK companies).
+- An airline → its group holding company.
+- A telecoms carrier → its holding company.
+- A health non-profit → the national association.
 
 ## [0.12.0] - 2026-11-28
 
@@ -164,7 +174,7 @@ Fixes for general failure patterns found in loop 1 of the corpus evaluation (66 
 ## [0.11.1] - 2026-11-28
 
 ### Fixed
-- **A parent reported as a subsidiary.** United Airlines, Inc. files a combined 10-K with United Airlines Holdings, Inc., whose Exhibit 21 starts with the holding company itself, so the holding company was reported as a high-confidence *subsidiary* of United Airlines, Inc. An organisation accepted as the entity's parent is now never also accepted as its subsidiary.
+- **A parent reported as a subsidiary.** An airline's operating company files a combined 10-K with its holding company, whose Exhibit 21 starts with the holding company itself, so the holding company was reported as a high-confidence *subsidiary* of the operating company. An organisation accepted as the entity's parent is now never also accepted as its subsidiary.
 
 ## [0.11.0] - 2026-11-28
 
@@ -174,24 +184,24 @@ Fixes for general failure patterns found in loop 1 of the corpus evaluation (66 
   - Group members get domains (separate budget of 100 lookups, no guessing for branch offices). The group top's names and domains count as the group's for domain verification.
   - Related domains operated by a group member are attributed `group`. Unconfirmed subsidiary claims that are confirmed group members are annotated.
   - `--no-group` turns it off.
-  - Dell: dell.com still resolves to Dell Inc. (0 own subsidiaries), and now also reports the Dell Technologies group with 244 members.
+  - A computer maker: its domain still resolves to the operating company (0 own subsidiaries), and now also reports the holding company's group with 244 members.
 
 ## [0.10.3] - 2026-11-28
 
 ### Fixed
-- **Wikidata identifier vetting** accepts names that are identical apart from spacing, legal form included. Wikidata's "ExxonMobil Corporation" against SEC/GLEIF's "Exxon Mobil Corporation" had caused ExxonMobil's CIK and LEI to be discarded, leaving it with no subsidiaries. Without a legal form on both sides, such names still don't count.
+- **Wikidata identifier vetting** accepts names that are identical apart from spacing, legal form included. Wikidata's "AcmeOil Corporation" against SEC/GLEIF's "Acme Oil Corporation" had caused an oil major's CIK and LEI to be discarded, leaving it with no subsidiaries. Without a legal form on both sides, such names still don't count.
 
 ## [0.10.2] - 2026-11-28
 
 ### Fixed
-- ProPublica's "no organisation found" answer (HTTP 404) is no longer reported as an `irs990` source error (seen for King & Spalding).
+- ProPublica's "no organisation found" answer (HTTP 404) is no longer reported as an `irs990` source error (seen for a law firm).
 
 ## [0.10.1] - 2026-11-28
 
 ### Fixed
-- **Reverse Exhibit 21 search and combined reports.** A combined annual report, filed jointly by a holding company and its subsidiary (e.g. Consolidated Edison, Inc. and Consolidated Edison Company of New York), lists the holding company's subsidiaries. It was read as the subsidiary listing its own parent as a subsidiary. Exhibits from filings the entity itself co-filed are now skipped.
-- **FERC control statements** were split into sentences after abbreviations such as "Inc." and "Co.", which cut "Consolidated Edison, Inc. (CEI) was established as the holding company for …" in two and lost the match.
-- **IRS Form 990 EIN lookup** no longer uses ProPublica's state to choose between organisations with the same name. That state is the mailing address, not the state of incorporation: for example, it excluded the American Cancer Society (incorporated in New York, based in Georgia).
+- **Reverse Exhibit 21 search and combined reports.** A combined annual report, filed jointly by a holding company and its subsidiary (e.g. a utility holding company and its operating utility), lists the holding company's subsidiaries. It was read as the subsidiary listing its own parent as a subsidiary. Exhibits from filings the entity itself co-filed are now skipped.
+- **FERC control statements** were split into sentences after abbreviations such as "Inc." and "Co.", which cut "Acme Edison, Inc. (AEI) was established as the holding company for …" in two and lost the match.
+- **IRS Form 990 EIN lookup** no longer uses ProPublica's state to choose between organisations with the same name. That state is the mailing address, not the state of incorporation: for example, it excluded a national cancer charity (incorporated in New York, based in Georgia).
 
 ## [0.10.0] - 2026-11-28
 
@@ -199,13 +209,13 @@ Fixes for general failure patterns found in loop 1 of the corpus evaluation (66 
 - **FCC ULS ownership disclosures** (Forms 602/175; weekly bulk file, no key; new source family `fcc`, opt out with `--no-fcc`).
   - Interests above 50% in current filings from the last five years give parents and subsidiaries.
   - They are tier B, because the record layout had to be inferred from the data (the FCC's definitions page refuses automated clients).
-  - Xcel Energy: FCC corroborates four utility subsidiaries. Verizon: 14 subsidiaries are confirmed by FCC and SEC together; 163 FCC-only ones stay unconfirmed.
+  - A utility group: FCC corroborates four utility subsidiaries. A telecoms carrier: 14 subsidiaries are confirmed by FCC and SEC together; 163 FCC-only ones stay unconfirmed.
 - **FINRA BrokerCheck** owners of broker-dealers (new source family `brokercheck`, tier B, parents only; opt out with `--no-brokercheck`).
   - Enabled for compliance and regulatory use, which FINRA's terms allow; the condition is documented.
-  - E.g. Charles Schwab & Co. → Schwab Holdings; Goldman Sachs & Co. LLC → The Goldman Sachs Group.
+  - E.g. a brokerage's broker-dealer → its holding company; an investment bank's broker-dealer → its group holding company.
 - **FERC Form 1 via PUDL** for US electric utilities (`--ferc1-db`, local SQLite, dormant without it; new source family `ferc`).
   - Schedule 103 (corporations controlled, voting stock above 50%) is tier A.
-  - Schedule 102 control statements are matched by name as tier-B evidence: they corroborate parents, and find utilities controlled by the entity (with their LEIs), e.g. Black Hills, Southern Company, Xcel and AEP subsidiaries.
+  - Schedule 102 control statements are matched by name as tier-B evidence: they corroborate parents, and find utilities controlled by the entity (with their LEIs), e.g. the subsidiaries of four utility holding companies.
 - Polite request intervals for BrokerCheck, SAM.gov, Brreg, ProPublica and the IRS.
 
 ## [0.9.0] - 2026-11-28
@@ -214,7 +224,7 @@ Fixes for general failure patterns found in loop 1 of the corpus evaluation (66 
 - **Norway** (new source family `no_register`).
   - The Brønnøysund **Enhetsregisteret API** (no key) identifies Norwegian entities by organisation number (unique exact legal name). It also supplies the name, former names and stated website of their Norwegian subsidiaries.
   - The **shareholder register** (Aksjonærregisteret) is read from a local file (`--norway-shareholders`). Holdings above 50% of all shares give tier-A parents and direct subsidiaries.
-  - Equinor ASA now resolves with its organisation number 923609016.
+  - A Norwegian energy company now resolves with its organisation number.
 - **Denmark: CVR legal-owner register** (`--cvr-user` / `--cvr-password`, dormant without credentials; new source family `dk_cvr`). Stakes in a band starting above 50% are tier A; the 50–66.67% band is tier B.
 - **New identifiers** `no_orgnr` and `dk_cvr` in JSON and CSV output.
 
@@ -239,7 +249,7 @@ Fixes for general failure patterns found in loop 1 of the corpus evaluation (66 
   - The entity's EIN comes from SEC, or from ProPublica's Nonprofit Explorer search when exactly one organisation has its exact legal name.
   - The latest Form 990 is found in the IRS yearly e-file index (downloaded once, cached for a week), and its XML is read out of the multi-GB IRS batch ZIP with HTTP range requests.
   - Organisations the filer controls are tier-A subsidiaries: disregarded entities (Part I), controlled tax-exempt organisations (Part II), and partnerships/corporations it controls or owns above 50% (Parts III–IV). Non-controlled related organisations are ignored.
-  - Robert Morris University: RMC Colonial Corporation (100% owned).
+  - A university: its wholly owned operating corporation (100% owned).
   - `--no-irs990` turns it off.
 - **EIN identifier** (`ein`) on organisations, taken from SEC submissions and Schedule R, shown in JSON and CSV output.
 
@@ -254,8 +264,8 @@ Fixes for general failure patterns found in loop 1 of the corpus evaluation (66 
   - An ownership role without a percentage is tier B.
   - If the entity is itself an enrolled provider, its organisation owners above 50% become parents.
   - Non-healthcare companies match nothing.
-  - HCA Healthcare: 149 providers from CMS, 153 confirmed by both CMS and SEC.
-- **SEC CIK linking by exact legal name.** An entity resolved without a CIK (e.g. Wikidata has none) is looked up in SEC's company list. The CIK is kept only if exactly one filer has that exact legal name and its state of incorporation is compatible. HCA Healthcare now reads its Exhibit 21 (2,571 subsidiaries).
+  - A hospital operator: 149 providers from CMS, 153 confirmed by both CMS and SEC.
+- **SEC CIK linking by exact legal name.** An entity resolved without a CIK (e.g. Wikidata has none) is looked up in SEC's company list. The CIK is kept only if exactly one filer has that exact legal name and its state of incorporation is compatible. A hospital operator now reads its Exhibit 21 (2,571 subsidiaries).
 
 ### Changed
 - Wikidata SPARQL requests retry up to three times, honouring the endpoint's `Retry-After` after HTTP 429.
@@ -266,50 +276,50 @@ Fixes for general failure patterns found in loop 1 of the corpus evaluation (66 
 - **Identifier-first matching.** Name-only organisations (Exhibit 21 entries, related-domain registrants) are given an **LEI** when GLEIF has exactly one live record with that exact legal name in a compatible jurisdiction. They then cluster with other sources on the identifier. The limit is `--max-identifier-lookups` (default 60), and evidence records it as `lei_assigned`.
 - **Corroborated fuzzy name matching** (new dependency `rapidfuzz`).
   - A second clustering pass merges records whose names score at least 90 (legal forms, punctuation and word order ignored; the first distinctive word must agree), but **only if something independent agrees**: the same company register, a shared website domain, or the same Open PermID.
-  - Two guards stop it merging what the sources keep apart: entries from the same authoritative list (one Exhibit 21) are never merged, and identical names with different legal forms ("Aerohive Networks, Inc." / "Aerohive Networks, LLC") stay separate.
+  - Two guards stop it merging what the sources keep apart: entries from the same authoritative list (one Exhibit 21) are never merged, and identical names with different legal forms ("Acme Networks, Inc." / "Acme Networks, LLC") stay separate.
   - Merges are explained in a new `name_matching` field.
   - Rejected relationships that closely resemble an accepted one (at least 85, uncorroborated) carry a `possible_match` note instead.
 - **Open PermID** (LSEG) as an optional identifier bridge. It has no parent data. `--permid-key` / `STRUCTUREFINDER_PERMID_KEY`, dormant without a key; results are cached on disk because of the free tier's record limit.
 
 ### Changed
-- **A current self-reported GLEIF relationship is accepted on its own at medium confidence.** That means `ENTITY_SUPPLIED_ONLY`, active, published (not lapsed) and updated within the last 18 months. Stale or lapsed ones still need a second source. In the large-company batch these were the main source of misses (822 across five organisations, and a sample proved accurate): Oracle 14 → 26 subsidiaries, Amazon 31 → 76. Acquired companies whose LEI has lapsed (e.g. Cerner under Oracle) still need a second source.
+- **A current self-reported GLEIF relationship is accepted on its own at medium confidence.** That means `ENTITY_SUPPLIED_ONLY`, active, published (not lapsed) and updated within the last 18 months. Stale or lapsed ones still need a second source. In the large-company batch these were the main source of misses (822 across five organisations, and a sample proved accurate): a software company 14 → 26 subsidiaries, an online retailer 31 → 76. Acquired companies whose LEI has lapsed (e.g. a health-IT company under the software company) still need a second source.
 
 ## [0.4.6] - 2026-11-28
 
-Found by a batch of large organisations (Oracle, Amazon, Wells Fargo, JPMorgan Chase, Bank of America).
+Found by a batch of five large organisations (a software company, an online retailer and three large US banks).
 
 ### Fixed
-- **SEC filer names with a disambiguation tag** ("WELLS FARGO & COMPANY/MN", "… /CA/", "… /NEW/") are compared without the tag. The tag had made the SEC CIK on Wells Fargo's Wikidata item look inconsistent, so it was discarded and the company's Exhibit 21 never read. Wells Fargo now has 17 subsidiaries instead of 6.
-- "Domain Licenses" (a domain-licensing service) is ignored as a domain operator.
+- **SEC filer names with a disambiguation tag** ("ACME & COMPANY/MN", "… /CA/", "… /NEW/") are compared without the tag. The tag had made the SEC CIK on a large bank's Wikidata item look inconsistent, so it was discarded and the company's Exhibit 21 never read. The bank now has 17 subsidiaries instead of 6.
+- A domain-licensing service is ignored as a domain operator.
 
 ## [0.4.5] - 2026-11-28
 
-Tuning from a 10-organisation batch (ADP, DocuSign, Jamf, Robert Morris University, Global Payments, Fiserv, Dell, Informa D&B, Extreme Networks, Truist), each run through domainfinder and then structurefinder.
+Tuning from a 10-organisation batch (payroll, e-signature, device-management, payments, financial-technology, computer, information-services and networking companies, a university and a bank holding company), each run through domainfinder and then structurefinder.
 
 ### Fixed
-- **Exhibit 21 rows that stack several entries** (each cell holding one line per company, e.g. ADP's "ADP Benefit Services KY, Inc. / ADP Brasil Ltda") are split into one entry per line. Jurisdictions given as a federal charter or regulator ("Office of the Comptroller of the Currency", "Federal") map to `US`.
-- **Domain-name matches must be unique.** A related domain whose name matches several subsidiaries (adp.bio → "ADP, Inc." and "ADP Private Limited") is attributed to the entity as a group domain, instead of to the first match.
-- **Changes of legal form.** A registrant whose distinctive core name equals exactly one accepted subsidiary's, but with another legal form ("Fiserv Solutions Inc." vs "Fiserv Solutions, LLC"), is attributed to that subsidiary, and no separate subsidiary claim is made for it. For Fiserv, domains on unconfirmed organisations fell from 39 to 5.
+- **Exhibit 21 rows that stack several entries** (each cell holding one line per company, e.g. "Acme Benefit Services KY, Inc. / Acme Brasil Ltda") are split into one entry per line. Jurisdictions given as a federal charter or regulator ("Office of the Comptroller of the Currency", "Federal") map to `US`.
+- **Domain-name matches must be unique.** A related domain whose name matches several subsidiaries (acme.example → "Acme, Inc." and "Acme Private Limited") is attributed to the entity as a group domain, instead of to the first match.
+- **Changes of legal form.** A registrant whose distinctive core name equals exactly one accepted subsidiary's, but with another legal form ("Acme Solutions Inc." vs "Acme Solutions, LLC"), is attributed to that subsidiary, and no separate subsidiary claim is made for it. For a financial-technology company, domains on unconfirmed organisations fell from 39 to 5.
 - **Brand cores.** Trailing generic words (networks, systems, software, technologies, solutions, communications, labs, services, international, plus the existing bank/financial/holdings words) are dropped:
-  - for subsidiary domain guesses ("Aerohive Networks, Inc." → aerohive.com);
+  - for subsidiary domain guesses ("Acme Networks, Inc." → acme.com);
   - for brand candidates;
-  - for domain-name attribution (enterasys.com → Enterasys Networks, Inc.).
+  - for domain-name attribution (acme.example → Acme Networks, Inc.).
 
-  For Extreme Networks, subsidiaries with a domain went from 0 to 4.
-- More privacy/registrar names are ignored as operators (DNStination, Domain Under Protection, …).
-- Registrant names with a trailing description ("ADP Brasil LTDA - Sede ADP Labs") are trimmed to the legal name.
-- Wikidata aliases that are legal names sharing the entity's first core word ("BB&T Corporation" for Truist) are added as entity names.
+  For a networking company, subsidiaries with a domain went from 0 to 4.
+- More privacy/registrar names are ignored as operators (brand-protection registrars' proxy names and similar).
+- Registrant names with a trailing description ("Acme Brasil LTDA - Sede Acme Labs") are trimmed to the legal name.
+- Wikidata aliases that are legal names sharing the entity's first core word (a bank holding company's former name "A&B Corporation") are added as entity names.
 
 ## [0.4.4] - 2026-11-28
 
-Found by running domainfinder's output for broadcom.com (555 owned domains) through structurefinder. Undetermined domains fell from 446 to 137.
+Found by running domainfinder's output for a semiconductor and software company (555 owned domains) through structurefinder. Undetermined domains fell from 446 to 137.
 
 ### Fixed
-- **Short organisation names with a legal form** (e.g. "CA, Inc.") are accepted as domain operators. 280 domains registered to CA, Inc. had been left undetermined.
-- **Exact names first.** A registrant that exactly matches an accepted subsidiary is attributed to it before any match with the entity that ignores the legal form. "Broadcom Corporation" domains had gone to Broadcom Inc., whose Wikidata label is "Broadcom".
-- **Redirects attribute domains.** A related domain with no usable organisation name, whose website (as recorded by domainfinder) redirects to the entity's domain or to a subsidiary's domain, is attributed to that organisation (ca.com and symantec.com → Broadcom Inc.).
+- **Short organisation names with a legal form** (e.g. "AB, Inc.") are accepted as domain operators. 280 domains registered to an acquired software subsidiary with a two-letter name had been left undetermined.
+- **Exact names first.** A registrant that exactly matches an accepted subsidiary is attributed to it before any match with the entity that ignores the legal form. "Acme Corporation" domains had gone to its parent Acme Inc., whose Wikidata label is "Acme".
+- **Redirects attribute domains.** A related domain with no usable organisation name, whose website (as recorded by domainfinder) redirects to the entity's domain or to a subsidiary's domain, is attributed to that organisation (the domains of two acquired software companies → the parent).
 - **Private individuals are not organisations.** A registrant with neither a legal form nor an organisation word (bank, trust, group, technologies, …) creates no subsidiary claim, and its domain is left undetermined.
-- A related domain whose name equals the entity's or a subsidiary's name is matched down to two letters (ca.com).
+- A related domain whose name equals the entity's or a subsidiary's name is matched down to two letters (ab.example).
 
 ## [0.4.3] - 2026-11-28
 
@@ -318,19 +328,19 @@ Found by running domainfinder's output for broadcom.com (555 owned domains) thro
 
 ## [0.4.2] - 2026-11-28
 
-Found by a test run on broadcom.com.
+Found by a test run on a semiconductor company.
 
 ### Fixed
-- **Exact legal-name match preferred when a domain is shared.** With `--domain broadcom.com --name "Broadcom Inc."`, two domain-linked candidates matched the name: Broadcom Inc. (exactly) and Broadcom Corporation, whose Wikidata label is just "Broadcom". The run ended as ambiguous. Exact legal-name matches now win over matches that ignore the legal form, as they already did for name-only lookups.
+- **Exact legal-name match preferred when a domain is shared.** With `--domain acme.example --name "Acme Inc."`, two domain-linked candidates matched the name: Acme Inc. (exactly) and its subsidiary Acme Corporation, whose Wikidata label is just "Acme". The run ended as ambiguous. Exact legal-name matches now win over matches that ignore the legal form, as they already did for name-only lookups.
 - **Ended stock listings no longer count as "listed".** The Wikidata ownership rule (P127/P1830 without a stated stake counts only for companies that are not stock-exchange listed) only considers listings (P414) without an end time. Acquired companies keep their old, ended listings, and these had disqualified them.
 
 ## [0.4.1] - 2026-11-28
 
-Found by an end-to-end run on domainfinder's real output for truist.com.
+Found by an end-to-end run on domainfinder's real output for a bank holding company.
 
 ### Fixed
-- **Predecessors and former names never become subsidiary claims.** Organisations that merged into the entity or that it replaced (FDIC merger history, Wikidata), and its former names, are recognised on related domains. Their domains are attributed to the entity ("registrant names SunTrust Bank, a predecessor …"), and no `domain_ownership` claim is made for them. Before, a domain registered to "SunTrust Bank" (merged into Truist Bank in 2019) would have produced a subsidiary claim, and a stale Wikidata entry could have pushed it to medium confidence.
-- The registrant is now looked up (RDAP, capped by `--max-related-lookups`) for **every** related domain without an organisation name, including domainfinder results whose fingerprint has none, not only plain-list domains. For Truist this cut undetermined domains from 20 to 1, and it restores domains such as bbt.com and suntrust.com as brand domains.
+- **Predecessors and former names never become subsidiary claims.** Organisations that merged into the entity or that it replaced (FDIC merger history, Wikidata), and its former names, are recognised on related domains. Their domains are attributed to the entity ("registrant names Example Bank, a predecessor …"), and no `domain_ownership` claim is made for them. Before, a domain registered to a bank that had merged into the entity's bank years earlier would have produced a subsidiary claim, and a stale Wikidata entry could have pushed it to medium confidence.
+- The registrant is now looked up (RDAP, capped by `--max-related-lookups`) for **every** related domain without an organisation name, including domainfinder results whose fingerprint has none, not only plain-list domains. For a bank holding company this cut undetermined domains from 20 to 1, and it restores its predecessors' domains as brand domains.
 - `domain_ownership` evidence is grouped: one claim per organisation listing its domains, instead of one per domain.
 
 ## [0.4.0] - 2026-11-28
@@ -354,7 +364,7 @@ Found by an end-to-end run on domainfinder's real output for truist.com.
 ## [0.3.1] - 2026-11-28
 
 ### Fixed
-- Name matching treats "National Association" as the legal form "N.A." (and "Federal Savings Bank" as "FSB"), so "JPMorgan Chase Bank, National Association" matches GLEIF's "JPMORGAN CHASE BANK, N.A.". A name-only lookup of the bank had been reported as ambiguous. It now resolves, and its parent JPMorgan Chase & Co. is confirmed by FDIC and GLEIF.
+- Name matching treats "National Association" as the legal form "N.A." (and "Federal Savings Bank" as "FSB"), so "Acme Bank, National Association" matches GLEIF's "ACME BANK, N.A.". A name-only lookup of a large national bank had been reported as ambiguous. It now resolves, and its parent holding company is confirmed by FDIC and GLEIF.
 
 ## [0.3.0] - 2026-11-28
 
@@ -372,26 +382,26 @@ Found by an end-to-end run on domainfinder's real output for truist.com.
   - organisations the entity replaced or that merged into it, per Wikidata (P1365, P155, P1366, P156, P7888);
   - banks merged into the entity's banks and former holding-company names, per FDIC.
 
-  For Truist this adds suntrust.com, bbt.com, nationalpenn.com, bankatlantic.com and others.
+  For a bank holding company this adds the domains of the banks it merged with, and others.
 - Name-derived domain candidates gain:
-  - a shorter variant without generic trailing words ("SunTrust Bank" → suntrust.com);
-  - a variant without "&" ("BB&T" → bbt.com);
+  - a shorter variant without generic trailing words ("Example Bank" → example.com);
+  - a variant without "&" ("A&B" → ab.com);
   - three-letter names, for brand candidates only.
 - Stated domains name their source (`stated-website (FDIC)`, `stated-website (Fed NIC)`, `stated-website (Wikidata)`).
 
 ### Fixed
-- A Wikidata item found through a subsidiary's LEI or CIK is only adopted after it is confirmed to be that subsidiary. Truist Bank had been given the Wikidata ID of Truist Financial, whose item also carries the bank's LEI.
+- A Wikidata item found through a subsidiary's LEI or CIK is only adopted after it is confirmed to be that subsidiary. A bank had been given the Wikidata ID of its holding company, whose item also carries the bank's LEI.
 
 ## [0.2.1] - 2026-11-28
 
 ### Fixed
-- Website statements: ownership phrases in trademark notices are no longer read as statements about the site's operator. For example, truist.com says "Zelle and the Zelle related marks are wholly owned by Early Warning Services, LLC", which had produced an (unconfirmed) parent claim. Any control phrase in a sentence that mentions marks, trademarks, logos, licences or ®/™ is ignored.
-- Website schema.org data: `subOrganization` / `parentOrganization` entries that describe a physical location rather than an organisation are ignored. Such entries have geo coordinates, opening hours, a branch/location/store URL, or a name like "Headquarters", "Branch" or "Office" with no legal name. truist.com listed "Truist Bank Headquarters" (a branch) as a sub-organisation.
+- Website statements: ownership phrases in trademark notices are no longer read as statements about the site's operator. For example, a bank's site says "<payment service> and the related marks are wholly owned by <payment network operator>, LLC", which had produced an (unconfirmed) parent claim. Any control phrase in a sentence that mentions marks, trademarks, logos, licences or ®/™ is ignored.
+- Website schema.org data: `subOrganization` / `parentOrganization` entries that describe a physical location rather than an organisation are ignored. Such entries have geo coordinates, opening hours, a branch/location/store URL, or a name like "Headquarters", "Branch" or "Office" with no legal name. A bank's site listed "Example Bank Headquarters" (a branch) as a sub-organisation.
 
 ## [0.2.0] - 2026-11-28
 
 ### Added
-- **Brand/product domains**: a new section listing domains operated by the analysed company itself rather than by a subsidiary, such as facebook.com, threads.net and oculus.com for Meta Platforms, Inc. (Facebook, Inc. is Meta's former name, not a subsidiary).
+- **Brand/product domains**: a new section listing domains operated by the analysed company itself rather than by a subsidiary, such as a social-media company's flagship site and its app and VR-headset domains (the flagship's name is the company's former name, not a subsidiary).
   - Candidates come from the official websites in Wikidata of the company's brands (P1716), of items it owns where the statement indicates control (P1830 / P127), and of subsidiaries asserted only by Wikidata. Further candidates are derived from the company's current and former names.
   - Each candidate must be independently confirmed. **High** confidence means the same Microsoft Entra tenant, an RDAP registrant matching the company, or a redirect to the company's domain. **Medium** means the site states it is part of the company or names it as its operator.
   - Unconfirmed Wikidata candidates appear only with `--show-unconfirmed`.
@@ -401,7 +411,7 @@ Found by an end-to-end run on domainfinder's real output for truist.com.
 - Shared domain-verification module (`verify.py`) used by both subsidiary and brand domain discovery.
 
 ### Changed
-- Wikidata "owned by" (P127) and "owner of" (P1830) count as control only with a stated stake above 50%. Without a stake, they count only for a sole owner of a company that is **not** stock-exchange listed. Wikidata records investments this way (e.g. Berkshire Hathaway as "owner of" Coca-Cola), and these were previously able to become weak subsidiary claims.
+- Wikidata "owned by" (P127) and "owner of" (P1830) count as control only with a stated stake above 50%. Without a stake, they count only for a sole owner of a company that is **not** stock-exchange listed. Wikidata records investments this way (e.g. an investment conglomerate as "owner of" a listed beverage company), and these were previously able to become weak subsidiary claims.
 - Wikidata details now skip discontinued products and services (P2669, P730).
 - Addresses on special-use TLDs (`.onion`, `.i2p`, …) are no longer treated as domains.
 

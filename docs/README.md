@@ -7,13 +7,13 @@
 
 When the company belongs to a larger group of the same business (for example, a national operating company of a logistics group), it also **climbs to the top of the group** and lists the group's other members, kept separate from the company's own subsidiaries.
 
-It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example the separate app and messaging domains of a social-media company. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP) or the site itself.
+It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example the separate app and messaging domains of a social-media company. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP: registrant organisation, or registration contacts at the company's own domain, phone or head-office address) or the site itself.
 
 It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the FDIC BankFind API and (optionally, from downloaded files) the Federal Reserve's National Information Center for US banks, CMS ownership data for US healthcare providers, IRS Form 990 Schedule R for US non-profits, SAM.gov owner data for US federal contractors (optional, free key), the Norwegian Brønnøysund registers and shareholder register (the latter from a downloaded file), the Danish CVR legal-owner register (optional, free credentials), FCC wireless ownership disclosures, FINRA BrokerCheck for broker-dealers, FERC Form 1 for electric utilities (from a downloaded PUDL database), the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
-Version: **0.17.7**. See the [changelog](CHANGELOG.md).
+Version: **0.18.0**. See the [changelog](CHANGELOG.md).
 
 ## Installation
 
@@ -188,7 +188,7 @@ More detail:
 - Exhibit 21 lists that are scanned images, or whose text runs all names together, cannot be parsed reliably and are skipped.
 - SEC Exhibit 21 lists only *significant* subsidiaries, and GLEIF only covers entities that have an LEI. Neither is a complete list.
 - Many subsidiaries (holding companies, finance vehicles) have no website of their own. These are listed with "Domain could not be obtained."
-- Brand domains depend on Wikidata listing the brand or on the company's own names. A brand domain whose registrant is hidden by a privacy service, and that isn't in the company's Microsoft Entra tenant, can usually not be confirmed. It is then reported only with `--show-unconfirmed`.
+- Brand domains depend on Wikidata listing the brand or on the company's own names. A brand domain whose registrant is hidden by a privacy service, that publishes no usable registration contacts and that isn't in the company's Microsoft Entra tenant, can usually not be confirmed. It is then reported only with `--show-unconfirmed`.
 - Domain guessing only tries simple forms (`acmewidgets.com`, `acmewidgets.<country TLD>`, `acme-widgets.com`). Brand domains that differ from the legal name are found only when a source states them.
 - Relationships change. Results reflect the sources' latest data, which may lag recent acquisitions and divestitures.
 

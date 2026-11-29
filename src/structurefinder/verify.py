@@ -6,13 +6,17 @@ domain discovery (:mod:`brands`).  Signals, strongest first:
 strong
   * the domain is in the same Microsoft Entra tenant as one of the entity's domains;
   * the domain's RDAP registrant organisation is the entity;
-  * the site redirects to one of the entity's domains.
+  * the site redirects to one of the entity's domains;
+  * a registrant/administrative contact e-mail address is at one of the entity's
+    domains (see :mod:`contacts`).
 medium
   * the domain's RDAP registrant is the subsidiary itself, by full legal name
     (another company with the same name could hold it);
   * the site states it is part of / a subsidiary of the entity;
   * the site's operator (schema.org legalName or copyright line) is the entity;
-  * for a subsidiary: the site shows its full legal name *and* names the entity.
+  * for a subsidiary: the site shows its full legal name *and* names the entity;
+  * a registration contact's phone number or postal address is the entity's
+    business phone (SEC) or head-office address (SEC, GLEIF).
 
 A mere mention of the entity in a site's text is deliberately *not* a signal:
 independent bodies, customers and partners mention companies too.
@@ -22,7 +26,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import names
+from . import contacts, names
 from .models import Entity, OrgRef
 from .services import Services
 from .sources.website import fetch_site
@@ -59,6 +63,7 @@ class DomainVerifier:
         self.own_domains = set(entity.domains)
         self.entity_tenants = {t for t in (svc.entra.tenant_id(d) for d in entity.domains[:5]) if t}
         self.entity_names = entity.org.all_names()
+        self.contact_profile: contacts.ContactProfile | None = None   # set by the pipeline
         # loose mentions of the entity: distinctive multi-word or long cores
         self.entity_cores = set()
         for n in self.entity_names:
@@ -120,6 +125,18 @@ class DomainVerifier:
                 return MEDIUM, f"domain registered to {reg} (RDAP)"
         return None
 
+    def contact_signals(self, domain: str, org: OrgRef | None = None) -> list[tuple[str, str]]:
+        """Signals from the domain's registration contacts.  None when the registrant
+        is a named organisation other than the entity (or ``org``): the registrant
+        name takes precedence."""
+        rdap = self.svc.rdap
+        if not self.contact_profile or not hasattr(rdap, "contacts"):
+            return []
+        reg = rdap.registrant(domain)
+        if reg and not self.is_entity_name(reg) and not (org and names.any_names_match([reg], org.all_names())):
+            return []
+        return contacts.signals(rdap.contacts(domain), self.contact_profile, self.entity_domains)
+
     # -- combined ------------------------------------------------------------------
     def verify(self, domain: str, org: OrgRef | None = None, *, fetch: bool = True,
                stop_at_strong: bool = True) -> Verification:
@@ -132,6 +149,9 @@ class DomainVerifier:
         r = self.registrant_signal(domain, org)
         if r:
             v.add(*r)
+        if not (stop_at_strong and v.has(STRONG)):
+            for sig in self.contact_signals(domain, org):
+                v.add(*sig)
         if (stop_at_strong and v.has(STRONG)) or not fetch:
             return v
         site = fetch_site(self.ctx, domain, max_extra_pages=2, quick=True)

@@ -18,6 +18,7 @@ import re
 import threading
 
 from .. import names
+from ..contacts import DomainContacts, contacts_from_rdap, merge
 from ..context import Context
 
 BOOTSTRAP_URL = "https://data.iana.org/rdap/dns.json"
@@ -65,7 +66,7 @@ class Rdap:
         self.ctx = ctx
         self._bootstrap: dict[str, str] | None = None
         self._lock = threading.Lock()
-        self._cache: dict[str, str | None] = {}
+        self._cache: dict[str, list[dict]] = {}
 
     def _servers(self) -> dict[str, str]:
         with self._lock:
@@ -96,26 +97,44 @@ class Rdap:
             return None
         return data if isinstance(data, dict) else None
 
-    def registrant(self, domain: str) -> str | None:
-        """Registrant organisation of ``domain``, or None if unknown/private."""
-        if domain in self._cache:
-            return self._cache[domain]
-        result = None
+    def _records(self, domain: str) -> list[dict]:
+        """The registry's RDAP record for ``domain`` and, for thin registries (or
+        when the registry publishes no contacts), the registrar's."""
+        with self._lock:
+            if domain in self._cache:
+                return self._cache[domain]
+        records: list[dict] = []
         tld = domain.rsplit(".", 1)[-1].lower()
         base = self._servers().get(tld)
         if base:
             record = self._get(f"{base}domain/{domain}")
             if record:
                 self.ctx.mark(self.family, "ok")
-                result = registrant_from_record(record)
-                if result is None:
+                records.append(record)
+                if registrant_from_record(record) is None or not contacts_from_rdap(record).contacts:
                     # thin registry: follow the link to the registrar's RDAP record
                     for link in record.get("links") or []:
                         href = link.get("href") or ""
                         if link.get("rel") == "related" and "/domain/" in href.lower() and href != f"{base}domain/{domain}":
                             reg = self._get(href)
                             if reg:
-                                result = registrant_from_record(reg)
+                                records.append(reg)
                             break
-        self._cache[domain] = result
-        return result
+        with self._lock:
+            self._cache[domain] = records
+        return records
+
+    def registrant(self, domain: str) -> str | None:
+        """Registrant organisation of ``domain``, or None if unknown/private."""
+        for record in self._records(domain):
+            result = registrant_from_record(record)
+            if result:
+                return result
+        return None
+
+    def contacts(self, domain: str) -> DomainContacts | None:
+        """Registrant/administrative contacts and registrar of ``domain``."""
+        out = None
+        for record in self._records(domain):
+            out = merge(out, contacts_from_rdap(record))
+        return out
