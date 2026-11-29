@@ -117,6 +117,10 @@ def _controlled_children(rows: list[dict]) -> list[str]:
             if p127_controls(d["prop"], sole=not d["co"], listed=d["listed"])]
 
 
+# New York Stock Exchange, Nasdaq, NYSE American
+US_EXCHANGES = ("Q13677", "Q82059", "Q846626")
+
+
 def _lit(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -373,6 +377,24 @@ SELECT DISTINCT ?other ?how WHERE {{
                     props[q].append(r["how"])
         det = self.details(list(props))
         return [(det[q], how) for q, how in props.items() if q in det]
+
+    def us_tickers(self, qid: str) -> list[str]:
+        """Current ticker symbols of an item on a US stock exchange (NYSE, Nasdaq, NYSE
+        American): P414 statements that are not deprecated and have no end date."""
+        exchanges = " ".join(f"wd:{q}" for q in US_EXCHANGES)
+        rows = self.sparql(f"""
+SELECT DISTINCT ?t WHERE {{
+  VALUES ?ex {{ {exchanges} }}
+  wd:{qid} p:P414 ?s . ?s ps:P414 ?ex ; pq:P249 ?t ; wikibase:rank ?r .
+  FILTER(?r != wikibase:DeprecatedRank)
+  FILTER NOT EXISTS {{ ?s pq:P582 ?end }}
+}} LIMIT 20""")
+        out: list[str] = []
+        for r in rows:
+            t = (r.get("t") or "").strip().upper()
+            if t and t not in out:
+                out.append(t)
+        return out
 
     def organisation_aliases(self, qid: str) -> list[str]:
         """English aliases of an item that look like legal names (they carry a

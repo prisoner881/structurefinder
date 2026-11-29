@@ -15,6 +15,9 @@ class FakeLinks:
         outer = self
 
         class G:
+            def record(self, lei):
+                return None
+
             def parent(self, lei, level):
                 p = outer._gleif.get(lei)
                 return ({"id": p} if p else None), None, None
@@ -161,7 +164,7 @@ def test_top_of_group_by_extended_name_without_identifiers():
     # a longer-named company with its own identifiers is not assumed to be below
     acme = cand("Acme", {"wikidata"}, D, wikidata="Q3")
     widgets = cand("Acme Widgets Inc.", {"sec", "wikidata"}, D, cik="99", wikidata="Q4")
-    assert select([acme, widgets], None, "acmegroup.com")[1] == "ambiguous"
+    assert select([acme, widgets], None, "acmeworld.com")[1] == "ambiguous"
     # unrelated organisations stay ambiguous
     other = cand("Some Football Club", {"wikidata"}, D, wikidata="Q5")
     assert select([ala, other], None, "lung.org")[1] == "ambiguous"
@@ -171,7 +174,7 @@ def test_top_of_group_cycle_stays_ambiguous():
     a = cand("Alpha Holdings Inc.", {"wikidata"}, D, wikidata="QA")
     b = cand("Alpha Inc.", {"wikidata"}, D, wikidata="QB")
     links = FakeLinks(wikidata={"QA": ["QB"], "QB": ["QA"]})
-    assert select([a, b], None, "alphagroup.com", links)[1] == "ambiguous"
+    assert select([a, b], None, "alphaworld.com", links)[1] == "ambiguous"
 
 
 def test_website_name_and_copyright_agree():

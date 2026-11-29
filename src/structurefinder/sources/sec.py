@@ -88,6 +88,23 @@ class Sec:
             self._tickers = list(data.values()) if isinstance(data, dict) else []
         return self._tickers
 
+    @staticmethod
+    def _norm_ticker(t: str | None) -> str:
+        # Wikidata writes share classes "BRK.B", SEC "BRK-B"
+        return (t or "").strip().upper().replace(".", "-").replace("/", "-")
+
+    def by_ticker(self, ticker: str) -> dict | None:
+        """The exchange-listed registrant trading under ``ticker`` (SEC ticker file)."""
+        key = self._norm_ticker(ticker)
+        for t in self.tickers():
+            if key and self._norm_ticker(t.get("ticker")) == key:
+                return t
+        return None
+
+    def is_listed(self, cik: str | int) -> bool:
+        """Is the registrant in SEC's list of exchange-listed companies?"""
+        return any(int(t["cik_str"]) == int(cik) for t in self.tickers())
+
     def search_by_name(self, name: str) -> list[dict]:
         """Exchange-listed SEC registrants whose name matches (deduplicated by CIK)."""
         out: dict[int, dict] = {}

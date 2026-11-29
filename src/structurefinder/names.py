@@ -113,20 +113,25 @@ def brand_core(name: str | None) -> str:
 
 # trailing words that mark a holding or group company ("Leidos Holdings", "KKR & Co.")
 HOLDING_TAIL = frozenset({"holdings", "holding", "group", "and", "co"})
+# ... and words that often follow a group's short name in its full name ("MGM Resorts
+# International" on mgmresorts.com); used only as a last resort
+BROAD_TAIL = HOLDING_TAIL | {"international", "worldwide"}
 
 
-def label_forms(name: str | None, *, holding: bool = False) -> set[str]:
+def label_forms(name: str | None, *, holding: bool = False, broad: bool = False) -> set[str]:
     """Spellings of a name as a domain label: the core name without spaces or
     punctuation, with "&" read as "and" or dropped ("AT&T" -> "atandt", "att").
-    ``holding`` also drops trailing holding/group words ("Leidos Holdings" -> "leidos")."""
+    ``holding`` also drops trailing holding/group words ("Leidos Holdings" -> "leidos");
+    ``broad`` also drops "International"/"Worldwide"."""
     out: set[str] = set()
     for variant in (name or "", re.sub(r"\s*[&+]\s*", " ", name or "")):
         tokens = core(variant).split()
         while len(tokens) > 1 and tokens[-1] == "and":
             tokens.pop()
         out.add("".join(tokens))
-        if holding:
-            while len(tokens) > 1 and tokens[-1] in HOLDING_TAIL:
+        if holding or broad:
+            tail = BROAD_TAIL if broad else HOLDING_TAIL
+            while len(tokens) > 1 and tokens[-1] in tail:
                 tokens.pop()
             out.add("".join(tokens))
     return out - {""}

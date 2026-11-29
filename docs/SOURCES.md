@@ -21,6 +21,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
   - full-text search at `https://efts.sec.gov/LATEST/search-index`.
 - **Used for:**
   - the entity's own latest **Exhibit 21** (10-K) or **Exhibit 8** (20-F) subsidiary list (tier A);
+  - **identifier linking:** the ticker file maps a Wikidata item's US stock ticker to its CIK, and tells whether a CIK is still exchange-listed (a delisted CIK on a Wikidata item is usually a predecessor; see METHODOLOGY §2);
   - **reverse lookup:** full-text search for other registrants whose recent Exhibit 21 lists the entity. The match must be the exact legal name in the same register for tier A; name-only matches are tier B.
 - **Policy:** the SEC requires a User-Agent with contact details and at most 10 requests/second. The tool sends `structurefinder/<version> (<contact>)` and waits 0.15 s between requests. **If no contact is configured, SEC sources are skipped.** See <https://www.sec.gov/os/accessing-edgar-data>.
 - **Coverage:** US-listed companies and other SEC registrants. Exhibit 21 lists only *significant* subsidiaries.
@@ -32,7 +33,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Used for:**
   - domain → organisation (P856 official website);
   - brand/product domain candidates: websites of the entity's brands (P1716) and of items it owns where the statement indicates control (P1830 "owner of", P127 "owned by"), skipping discontinued products (P2669, P730);
-  - identifier cross-references (P1278 LEI, P5531 SEC CIK, P2622 Companies House number);
+  - identifier cross-references (P1278 LEI, P5531 SEC CIK, P2622 Companies House number), and current tickers on US exchanges (P414 with a P249 qualifier) for linking SEC registrants;
   - relationships: P749 parent organization, P355 has subsidiary, P127 owned by, all tier B. P127/P1830 count only with a stated stake above 50%, or for a sole owner of a company that isn't stock-exchange listed (P414);
   - official websites of parents/subsidiaries (domain discovery).
 - **Filters:** deprecated statements, statements with an end time (P582) and dissolved organisations (P576) are ignored. Only items that look like organisations count: they carry an organisation-only property (legal form, headquarters, LEI, industry…) or are an instance of a common organisation class.

@@ -2,10 +2,18 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.17.0] - 2026-11-29
 
 ### Added
+- **SEC linking by stock ticker.** A Wikidata item's current ticker on NYSE, Nasdaq or NYSE American is looked up in SEC's ticker file. If exactly one ticker leads to a registrant named like the item, the entity gets that CIK (Nutrien, Chipotle). A CIK that is no longer exchange-listed is replaced by the listed registrant's (Cushman & Wakefield, Inc. → Cushman & Wakefield Ltd.); an LEI inconsistent with the new registrant is dropped and looked up again.
 - Evaluation corpus loop 4: 22 privately held companies (Koch, Mars, SC Johnson, Cox, Hearst, Bertelsmann, LEGO, Red Bull, Schwarz Group and others). These are harder cases: little or no SEC data, and brands that are often divisions rather than subsidiaries. Each entry carries an `expect` answer key of known subsidiaries, brands or a known parent.
+
+### Changed
+- **Top of group:** candidates whose LEI record GLEIF has retired (merged or dissolved companies whose Wikidata items still list the domain) are set aside (adm.com: ADM Mainz GmbH no longer blocks Archer-Daniels-Midland).
+- **Domain-label tie-break:** the label may carry a trailing corporate word ("exeloncorp" → Exelon); as a last resort the candidate's name may drop "Holdings", "Group", "International" or "Worldwide" (mgmresorts.com → MGM Resorts International).
+- **Same-named candidates** are merged even if Wikidata makes them each other's parent, since such statements contradict each other (a duplicate "ManpowerGroup" item). Top-of-group selection still treats such a cycle as ambiguous.
+- **A copyright line alone** resolves the entity when the holder is named like the domain and is an exchange-listed SEC registrant of exactly that name (pultegroup.com).
+- **Identifier vetting** treats the Dutch royal designation "Koninklijke" as optional in otherwise identical legal names (Ahold Delhaize).
 
 ## [0.16.1] - 2026-11-28
 

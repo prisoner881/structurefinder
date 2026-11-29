@@ -103,6 +103,10 @@ def same_entity(a: OrgRef, b: OrgRef) -> bool:
     return False
 
 
+def _without_royal(canonical_name: str) -> str:
+    return canonical_name.removeprefix("koninklijke ")
+
+
 def records_consistent(a: OrgRef, b: OrgRef) -> bool:
     """Do two records that share an identifier plausibly describe the same entity?
 
@@ -113,8 +117,12 @@ def records_consistent(a: OrgRef, b: OrgRef) -> bool:
     canon_a = {names.canonical(n) for n in a.all_names()}
     # the same full legal name, legal form included: consistent even if the recorded
     # countries differ (Wikidata's country is often the head office, not the place of
-    # incorporation: "Bunge Limited", Switzerland / BUNGE LIMITED, Bermuda)
-    if any(names.has_legal_suffix(n) and names.canonical(n) in canon_a for n in b.all_names()):
+    # incorporation: "Bunge Limited", Switzerland / BUNGE LIMITED, Bermuda).  The Dutch
+    # royal designation is optional ("Koninklijke Ahold Delhaize N.V." / "Ahold Delhaize N.V.")
+    royal_a = {_without_royal(c) for c in canon_a if names.has_legal_suffix(c)}
+    if any(names.has_legal_suffix(n) and (names.canonical(n) in canon_a
+                                          or _without_royal(names.canonical(n)) in royal_a)
+           for n in b.all_names()):
         return True
     if not jurisdictions.compatible(a.jurisdiction, b.jurisdiction):
         return False
@@ -439,7 +447,7 @@ class Resolver:
                     and names.any_names_match([name], c.org.all_names())):
                 c.org.other_names.append(name)
                 notes.append(f"Using the supplied legal name '{name}' as an alias of the resolved entity.")
-            res.entity = self._to_entity(c, domain)
+            res.entity = self._to_entity(c, domain, notes)
         return res
 
     def _absorb_consistent(self, winner: Candidate, cands: list[Candidate], name: str | None,
@@ -490,6 +498,11 @@ class Resolver:
                 else:
                     notes.append(f"The organisation(s) linked to {domain} do not match the name "
                                  f"'{name}'; the domain-linked organisation is used.")
+            labels = self._label_variants(domain.split(".")[0].replace("-", ""))
+
+            def named_like_domain(c: Candidate, **kw) -> bool:
+                return any(labels & names.label_forms(n, **kw) for n in c.org.all_names())
+
             strong = [c for c in pool if c.domain_anchors & STRONG_DOMAIN_ANCHORS]
             if strong:
                 pool = strong
@@ -500,19 +513,29 @@ class Resolver:
                             # the site's schema.org name and its copyright line agree on a name
                             # that a registry (GLEIF/SEC) holds exactly
                             or {"domain:website-legal-name:copyright", "domain:website-legal-name:jsonld-name"}
-                            <= c.anchors))]
+                            <= c.anchors
+                            # the copyright holder is named like the domain and is an
+                            # exchange-listed SEC filer of exactly that name ("PulteGroup, Inc"
+                            # on pultegroup.com)
+                            or ("domain:website-legal-name:copyright" in c.anchors and "sec" in c.sources
+                                and named_like_domain(c))))]
             if len(pool) > 1:
                 # Tie-break: exactly one candidate whose name *is* the domain label
-                # (instagram.com -> "Instagram").  Guards against Wikidata items that
-                # list a social-media URL as their "official website".
-                label = domain.split(".")[0].replace("-", "")
-                by_label = [c for c in pool
-                            if any(label in names.label_forms(n) for n in c.org.all_names())]
+                # (instagram.com -> "Instagram"; exeloncorp.com -> "Exelon").  Guards against
+                # Wikidata items that list a social-media URL as their "official website".
+                by_label = [c for c in pool if named_like_domain(c)]
+                if not by_label:
+                    # last resort: the label is the name without a trailing "Holdings",
+                    # "Group", "International"... ("MGM Resorts International")
+                    by_label = [c for c in pool if named_like_domain(c, broad=True)]
                 if len(by_label) > 1:
                     # "Instagram" (the service/brand item) and "Instagram, Inc." listing the same
                     # website are one company: same name apart from the legal form, no
                     # conflicting identifiers
-                    merged = None if self._linked(by_label) else self._merge_same_named(by_label)
+                    # (Wikidata statements making two same-named items each other's parent
+                    # contradict each other and do not count: a duplicate "ManpowerGroup" item)
+                    merged = (None if self._linked(by_label, drop_mutual_wikidata=True)
+                              else self._merge_same_named(by_label))
                     if merged is not None:
                         by_label = [merged]
                 if len(by_label) == 1:
@@ -553,10 +576,23 @@ class Resolver:
         notes.append(f"No organisation matching '{name}' was found.")
         return [], "unresolved", None
 
-    def _linked(self, cands: list[Candidate]) -> bool:
+    # corporate words some groups append to their name in the domain (exeloncorp.com)
+    DOMAIN_LABEL_TAILS = ("corp", "inc", "group", "holdings", "global", "usa", "hq")
+
+    @classmethod
+    def _label_variants(cls, label: str) -> set[str]:
+        """The domain label, and the label without a trailing corporate word, if at
+        least three characters remain ("exeloncorp" -> "exelon")."""
+        out = {label}
+        for tail in cls.DOMAIN_LABEL_TAILS:
+            if label.endswith(tail) and len(label) - len(tail) >= 3:
+                out.add(label[:-len(tail)])
+        return out
+
+    def _linked(self, cands: list[Candidate], drop_mutual_wikidata: bool = False) -> bool:
         """Is any candidate recorded as another's parent?  (Then they are not one company:
         "Maersk" and its subsidiary "Maersk A/S".)"""
-        return any(self._parent_links(cands).values())
+        return any(self._parent_links(cands, drop_mutual_wikidata).values())
 
     @staticmethod
     def _merge_same_named(cands: list[Candidate]) -> Candidate | None:
@@ -580,7 +616,8 @@ class Resolver:
         return best
 
     # -- several companies of one group list the same website ----------------------
-    def _parent_links(self, pool: list[Candidate]) -> dict[int, dict[int, str]]:
+    def _parent_links(self, pool: list[Candidate], drop_mutual_wikidata: bool = False
+                      ) -> dict[int, dict[int, str]]:
         """For each candidate, the other candidates that are its parent, with the source."""
         links: dict[int, dict[int, str]] = {id(c): {} for c in pool}
         by_lei = {c.org.lei: c for c in pool if c.org.lei}
@@ -609,6 +646,15 @@ class Resolver:
                     continue  # one combined report filed by both: says nothing about who owns whom
                 if any(names.canonical(e.name) in legal for e in sl.entries):
                     links[id(c)].setdefault(id(p), f"{sl.filer_name} Exhibit 21")
+        # Wikidata statements that make two items each other's parent contradict each
+        # other (a duplicate item listing the company as its subsidiary while the
+        # company's item lists the duplicate as its parent); on request neither is used
+        for c in pool if drop_mutual_wikidata else ():
+            for pid, how in list(links[id(c)].items()):
+                back = links.get(pid, {}).get(id(c))
+                if back and how.startswith("Wikidata") and back.startswith("Wikidata"):
+                    del links[id(c)][pid]
+                    del links[pid][id(c)]
         return links
 
     @staticmethod
@@ -639,6 +685,14 @@ class Resolver:
         but only if the top has an LEI or CIK, at least one candidate is recorded below
         it, and no more of them rest on the name alone than are recorded below it."""
         links = self._parent_links(pool)
+        # companies whose LEI record GLEIF has retired (merged or dissolved: ADM Mainz
+        # GmbH) cannot operate the domain today; they neither block nor become the top,
+        # and at least two live candidates must remain
+        retired = [c for c in pool if c.org.lei and not c.org.cik and self._lei_retired(c.org.lei)]
+        if retired:
+            pool = [c for c in pool if all(c is not r for r in retired)]
+            if len(pool) < 2:
+                return None
 
         def ancestors(c: Candidate) -> set[int]:
             seen, todo = set(), list(links[id(c)])
@@ -684,7 +738,14 @@ class Resolver:
                 for o in by_name]
         notes.append(f"Several companies of one group list this domain; chose the top of the group, "
                      f"{t.org.name.rstrip('.')}. The others are below it: " + "; ".join(how) + ".")
+        if retired:
+            notes.append("Set aside (LEI record retired in GLEIF): "
+                         + ", ".join(f"{c.org.name} ({c.org.lei})" for c in retired) + ".")
         return t
+
+    def _lei_retired(self, lei: str) -> bool:
+        rec = self.svc.gleif.record(lei)
+        return bool(rec) and not gleif_mod.record_is_live(rec)
 
     def _link_sec(self, c: Candidate) -> None:
         """If the entity has no SEC CIK, look its exact legal name up in SEC's
@@ -707,6 +768,64 @@ class Resolver:
             ref = next(iter(found.values()))
             c.org.absorb(ref)
             c.sources.add("sec")
+
+    @staticmethod
+    def _same_or_extended_name(item_names: list[str], other: str) -> bool:
+        """``other`` is one of the item's distinctive names, possibly with more words
+        ("Nutrien Ltd." for "Nutrien", "Bunge Global SA" for "Bunge")."""
+        tb = names.brand_core(other).split()
+        for a in item_names:
+            ta = names.brand_core(a).split()
+            if ta and names.is_distinctive(" ".join(ta)) and tb[:len(ta)] == ta:
+                return True
+        return False
+
+    def _link_sec_by_ticker(self, c: Candidate, notes: list[str]) -> None:
+        """Link the SEC registrant trading under the item's current US stock ticker
+        (Wikidata P414/P249, looked up in SEC's ticker file), if exactly one ticker
+        resolves to a registrant whose name is the item's name (or extends it).
+
+        An item without a CIK gets it.  An item whose CIK is no longer exchange-listed
+        (a predecessor: Cushman & Wakefield, Inc. for Cushman & Wakefield Ltd.) gets the
+        listed registrant's CIK instead; its LEI is dropped unless it is consistent with
+        the new registrant, so that the LEI can be looked up again by the SEC name."""
+        sec = self.svc.sec
+        if not c.org.wikidata or not sec.enabled or not sec.tickers():
+            return
+        found: dict[str, str] = {}
+        for ticker in self.svc.wikidata.us_tickers(c.org.wikidata):
+            t = sec.by_ticker(ticker)
+            if t and self._same_or_extended_name(c.org.all_names(), sec_mod.clean_sec_name(t.get("title"))):
+                found.setdefault(str(t["cik_str"]).zfill(10), ticker)
+        if len(found) != 1:
+            return
+        cik, ticker = next(iter(found.items()))
+        old = c.org.cik
+        if old and (old.zfill(10) == cik or sec.is_listed(old)):
+            return
+        ref = sec.orgref(cik)
+        if not ref or not jurisdictions.compatible(ref.jurisdiction, c.org.jurisdiction):
+            return
+        c.org.cik = cik
+        if old:
+            notes.append(f"Replaced SEC CIK {old} (no longer exchange-listed) with {cik} ({ref.name}), "
+                         f"the registrant trading under the item's ticker {ticker}.")
+            if c.org.jurisdiction and len(c.org.jurisdiction) > 2 and not ref.jurisdiction:
+                c.org.jurisdiction = c.org.jurisdiction[:2]  # the state came from the old filer
+            if c.org.lei:
+                rec = self.svc.gleif.record(c.org.lei)
+                lei_ref = gleif_mod.orgref_from_record(rec) if rec else None
+                if not lei_ref or not records_consistent(ref, lei_ref):
+                    notes.append(f"Dropped LEI {c.org.lei} ({lei_ref.name if lei_ref else 'unknown'}): "
+                                 f"not consistent with {ref.name}.")
+                    c.org.lei = None
+                    c.sources.discard("gleif")
+                    c.names_by_source.pop("gleif", None)
+        else:
+            notes.append(f"Linked SEC CIK {cik} ({ref.name}) by the item's stock ticker {ticker}.")
+        c.org.absorb(ref)
+        c.sources.add("sec")
+        c.names_by_source["sec"] = ref.name
 
     def _link_gleif(self, c: Candidate, sec_names: list[str]) -> None:
         """If the entity has no LEI, look its exact legal names up in GLEIF ("Siemens AG"
@@ -731,7 +850,8 @@ class Resolver:
             c.sources.add("gleif")
             c.names_by_source.setdefault("gleif", ref.name)
 
-    def _to_entity(self, c: Candidate, domain: str | None) -> Entity:
+    def _to_entity(self, c: Candidate, domain: str | None, notes: list[str] | None = None) -> Entity:
+        self._link_sec_by_ticker(c, notes if notes is not None else [])
         self._link_sec(c)
         if c.org.wikidata:
             for alias in self.svc.wikidata.organisation_aliases(c.org.wikidata):
