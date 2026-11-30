@@ -37,6 +37,11 @@ _ORG_CLASSES = ("wd:Q43229 wd:Q4830453 wd:Q783794 wd:Q6881511 wd:Q891723 wd:Q658
 ORG_TEST = ("(EXISTS { VALUES ?op { " + _ORG_PROPS + " } ?item ?op ?anyValue } || "
             "EXISTS { VALUES ?oc { " + _ORG_CLASSES + " } ?item wdt:P31 ?oc })")
 
+# Classes of membership networks: independent firms sharing a brand ("professional
+# services network").  Their Wikidata "parent organization" / "has subsidiary"
+# statements record membership, not ownership.
+NETWORK_CLASSES = ("Q7248095",)
+
 
 @dataclass
 class WDItem:
@@ -131,6 +136,7 @@ class Wikidata:
     def __init__(self, ctx: Context):
         self.ctx = ctx
         self._details: dict[str, WDItem] = {}
+        self._networks: dict[str, bool] = {}
 
     def sparql(self, query: str) -> list[dict]:
         resp = self.ctx.http.get(ENDPOINT, params={"query": query},
@@ -145,6 +151,22 @@ class Wikidata:
             return []
         self.ctx.mark(self.family, "ok")
         return [{k: v.get("value") for k, v in row.items()} for row in rows]
+
+    def networks(self, qids: list[str]) -> set[str]:
+        """The items among ``qids`` that are membership networks (NETWORK_CLASSES)."""
+        todo = [q for q in dict.fromkeys(qids) if q and q not in self._networks]
+        classes = " ".join(f"wd:{c}" for c in NETWORK_CLASSES)
+        for i in range(0, len(todo), BATCH):
+            chunk = todo[i:i + BATCH]
+            rows = self.sparql("SELECT ?item WHERE { VALUES ?item { " + " ".join(f"wd:{q}" for q in chunk)
+                               + " } VALUES ?nc { " + classes + " } ?item wdt:P31 ?nc }")
+            found = {_qid(r["item"]) for r in rows if r.get("item")}
+            for q in chunk:
+                self._networks[q] = q in found
+        return {q for q in qids if self._networks.get(q)}
+
+    def is_network(self, qid: str | None) -> bool:
+        return bool(qid) and qid in self.networks([qid])
 
     # -- lookups -------------------------------------------------------------
     def qids_by_website(self, domain: str) -> list[str]:

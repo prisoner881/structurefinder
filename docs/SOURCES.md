@@ -37,6 +37,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
   - brand/product domain candidates: websites of the entity's brands (P1716) and of items it owns where the statement indicates control (P1830 "owner of", P127 "owned by"), skipping discontinued products (P2669, P730);
   - identifier cross-references (P1278 LEI, P5531 SEC CIK, P2622 Companies House number), and current tickers on US exchanges (P414 with a P249 qualifier) for linking SEC registrants;
   - relationships: P749 parent organization, P355 has subsidiary, P127 owned by, all tier B. P127/P1830 count only with a stated stake above 50%, or for a sole owner of a company that isn't stock-exchange listed (P414);
+  - membership networks: an item that is an instance of "professional services network" (Q7248095) is a network of independent firms; its P749/P355 statements are tier C (METHODOLOGY §4);
   - official websites of parents/subsidiaries (domain discovery).
 - **Filters:** deprecated statements, statements with an end time (P582) and dissolved organisations (P576) are ignored. Only items that look like organisations count: they carry an organisation-only property (legal form, headquarters, LEI, industry…) or are an instance of a common organisation class.
 - **Policy:** a descriptive User-Agent is required (the contact is included if configured). The tool waits 1 s between queries.

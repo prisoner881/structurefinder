@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from . import contacts, jurisdictions, names
-from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, UNSPECIFIED, BrandDomain,
+from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, TIER_C, UNSPECIFIED, BrandDomain,
                      BrandOrigin, Claim, DomainFinding, Entity, Evidence, OrgRef, Relationship)
 from .related import RelatedDomain, RelatedInput
 from .services import Services
@@ -58,6 +58,9 @@ class RelatedAnalyzer:
         # the entity's domains, business phone and head-office addresses, for registration
         # contacts (set by the pipeline; None disables contact evidence)
         self.contact_profile: contacts.ContactProfile | None = None
+        # the entity is a membership network of independent firms (set by the pipeline):
+        # member firms register the network's domains, so that is no sign of ownership
+        self.network = False
 
     # -- preparation ------------------------------------------------------------
     def warnings(self) -> list[str]:
@@ -153,9 +156,13 @@ class RelatedAnalyzer:
             what = "registered to" if g["basis"] == "registrant" else "carrying a TLS certificate issued to"
             listed = ", ".join(doms[:5]) + (f" and {len(doms) - 5} more" if len(doms) > 5 else "")
             out.append(Claim(SUBSIDIARY, UNSPECIFIED, org, Evidence(
-                source="domain_ownership", method=f"related-domain:{g['basis']}", tier=TIER_B,
+                source="domain_ownership", method=f"related-domain:{g['basis']}",
+                tier=TIER_C if self.network else TIER_B,
                 statement=(f"{len(doms)} domain(s) supplied as the group's are {what} {name}: {listed} "
-                           f"({'; '.join(g['sources'][:3])})."),
+                           f"({'; '.join(g['sources'][:3])})."
+                           + (" The analysed entity is a membership network of independent firms, whose "
+                              "member firms register its domains: not a sign of ownership." if self.network
+                              else "")),
                 details={"domains": doms})))
             if not names.any_names_match([name], tier_a_names) and names.has_legal_suffix(name):
                 to_check.setdefault((names.canonical(name), org.jurisdiction), (name, org.jurisdiction))

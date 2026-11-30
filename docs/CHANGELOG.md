@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.19.3] - 2026-11-30
+
+### Fixed
+- **Membership networks.** An accounting network's US member firm was accepted as the network's subsidiary on a Wikidata "parent organization" statement plus a domain registered to the member firm. Both show membership, not ownership: member firms of professional-services networks are independent legal entities. When the analysed entity (or a stated parent) is a Wikidata "professional services network", its parent/subsidiary statements and its member firms' domain registrations are now tier C; tier-A sources and controlling "owned by" statements still count (METHODOLOGY §4).
+
 ## [0.19.2] - 2026-11-30
 
 ### Fixed

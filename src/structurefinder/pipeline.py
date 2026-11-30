@@ -100,6 +100,7 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
                     predecessors += [(item.label, f"Wikidata: {item.label} ({item.qid})")
                                      for item, _props in svc.wikidata.predecessors(entity.org.wikidata) if item.label]
                 analyzer = RelatedAnalyzer(svc, entity, related, predecessors)
+                analyzer.network = svc.wikidata.is_network(entity.org.wikidata)
             profile = build_profile(svc, entity.org, entity.domains)
             if analyzer:
                 analyzer.contact_profile = profile

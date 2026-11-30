@@ -6,7 +6,7 @@ import logging
 import re
 
 from . import jurisdictions, names
-from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, ULTIMATE, UNSPECIFIED,
+from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, TIER_C, ULTIMATE, UNSPECIFIED,
                      BrandHint, BrandOrigin, Claim, Entity, Evidence, OrgRef)
 from .services import Services
 from .sources import cms as cms_mod
@@ -99,12 +99,24 @@ class Collector:
         qid = self.entity.org.wikidata
         if not qid:
             return
+        wd = self.svc.wikidata
         for direction, relation in (("parents", PARENT), ("children", SUBSIDIARY)):
-            for item, props in self.svc.wikidata.related_orgs(qid, direction):
+            found = wd.related_orgs(qid, direction)
+            # membership networks: P749/P355 between a network and its member firms
+            # record membership, not ownership (a hint only); "owned by" still counts
+            parents_networks = wd.networks([it.qid for it, _ in found]) if direction == "parents" else set()
+            entity_network = direction == "children" and wd.is_network(qid)
+            for item, props in found:
+                statement = "Wikidata statement(s): " + ", ".join(WD_PROPS.get(p, p) for p in props) + "."
+                tier = TIER_B
+                if (entity_network or item.qid in parents_networks) and set(props) <= {"P749", "P355"}:
+                    tier = TIER_C
+                    statement += (" The " + ("analysed entity" if entity_network else "parent")
+                                  + " is a membership network of independent firms, so this records membership, "
+                                  "not ownership.")
                 self.add(relation, UNSPECIFIED, item.orgref(), Evidence(
-                    source="wikidata", method="wikidata:" + "+".join(props), tier=TIER_B,
-                    statement="Wikidata statement(s): " + ", ".join(WD_PROPS.get(p, p) for p in props) + ".",
-                    url=WIKIDATA_URL.format(qid=qid)))
+                    source="wikidata", method="wikidata:" + "+".join(props), tier=tier,
+                    statement=statement, url=WIKIDATA_URL.format(qid=qid)))
 
     def website_statements(self) -> None:
         site = self.site
