@@ -405,7 +405,8 @@ class Resolver:
                 c.anchors.add("name:core")
 
     # -- main entry point ------------------------------------------------------
-    def resolve(self, name: str | None, domain: str | None, hint_leis: list[str] | None = None) -> Resolution:
+    def resolve(self, name: str | None, domain: str | None, hint_leis: list[str] | None = None,
+                seed_orgs: list[str] | None = None) -> Resolution:
         notes: list[str] = []
         cands: list[Candidate] = []
         site = None
@@ -424,6 +425,7 @@ class Resolver:
             cands += self._name_candidates(name)
         self._vet_wikidata_ids(cands, notes, domain)
         cands = merge_candidates(cands)
+        self._mark_registration_org(cands, seed_orgs or [])
         self._apply_name_anchors(cands, name)
         relevant = [c for c in cands if c.anchors]
         relevant = self._enrich(relevant, notes)
@@ -453,6 +455,17 @@ class Resolver:
                 notes.append(f"Using the supplied legal name '{name}' as an alias of the resolved entity.")
             res.entity = self._to_entity(c, domain, notes)
         return res
+
+    @staticmethod
+    def _mark_registration_org(cands: list[Candidate], seed_orgs: list[str]) -> None:
+        """The domain's own registration or certificate names, exactly, an organisation the
+        website's copyright line also names.  Only corroborates that statement."""
+        registered = {names.canonical(n) for n in seed_orgs if names.has_legal_suffix(n)}
+        registered.discard("")
+        for c in cands:
+            if ("domain:website-legal-name:copyright" in c.anchors
+                    and registered & {names.canonical(n) for n in c.org.all_names()}):
+                c.anchors.add("domain:registration-org")
 
     def _absorb_consistent(self, winner: Candidate, cands: list[Candidate], name: str | None,
                            notes: list[str]) -> Candidate:
@@ -518,6 +531,10 @@ class Resolver:
                             # that a registry (GLEIF/SEC) holds exactly
                             or {"domain:website-legal-name:copyright", "domain:website-legal-name:jsonld-name"}
                             <= c.anchors
+                            # the copyright line and the domain's own registration (RDAP
+                            # registrant or certificate organisation) name the same legal
+                            # entity, which a registry (GLEIF/SEC) holds exactly
+                            or {"domain:website-legal-name:copyright", "domain:registration-org"} <= c.anchors
                             # the copyright holder is named like the domain and is an
                             # exchange-listed SEC filer of exactly that name ("PulteGroup, Inc"
                             # on pultegroup.com)

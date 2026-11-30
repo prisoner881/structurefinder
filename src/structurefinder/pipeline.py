@@ -87,7 +87,8 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
         hint_leis = [r.gleif["entity"]["lei"] for r in related.runs
                      if r.gleif and isinstance(r.gleif.get("entity"), dict) and r.gleif["entity"].get("lei")
                      and r.seed and r.seed == norm_domain]
-        result.resolution = Resolver(svc).resolve(name, norm_domain, hint_leis=hint_leis)
+        seed_orgs = [n for r in related.runs if r.seed and r.seed == norm_domain for n in r.seed_orgs]
+        result.resolution = Resolver(svc).resolve(name, norm_domain, hint_leis=hint_leis, seed_orgs=seed_orgs)
         entity = result.resolution.entity
         if entity:
             log.info("resolved to %s %s", entity.org.name, entity.org.identifiers())

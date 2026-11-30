@@ -48,6 +48,17 @@ def test_brand_families_are_not_client_templates():
     assert _templates([f"{c}-llc.com" for c in CLIENTS]) == {}
 
 
+def test_template_root_is_the_entitys_own_brand():
+    # "<place>linksacademy" editions of the entity's own "linkschool" brand: the root domain whose
+    # varying part the others extend stays a brand domain
+    places = ["alpine", "baytown", "cedarvale", "dunmore", "elmfield", "fairhaven", "glenrock",
+              "hillcrest", "ironwood", "juniper"]
+    editions = ([f"{p}linksacademy.com" for p in places[:6]]
+                + [f"{p}virtualacademy.com" for p in places[6:]])
+    found = _templates(editions + ["linksacademy.com"])
+    assert found == {("academy", "suffix"): sorted(editions)}
+
+
 def test_split_moves_client_domains_and_annotates_attributions():
     secure = [f"secure-{c}.com" for c in CLIENTS[:4]]
     brands = [BrandDomain(d, ["Acme Processing, Inc."], signals=["s"], confidence="high")

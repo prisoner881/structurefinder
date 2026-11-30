@@ -15,6 +15,16 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.20.0] - 2026-11-30
+
+### Added
+- **Copyright line confirmed by the domain's registration.** A domain now resolves when the website's copyright line and the domain's own registration (RDAP registrant) or TLS certificate organisation, as recorded by the domainfinder run on that domain, name the same legal entity and a registry (GLEIF or SEC) holds exactly that name (new weak anchor `domain:registration-org`, METHODOLOGY §2). A copyright line alone still never resolves. An education company's domain, previously unresolved, now lists its two same-named registry records (a listed company and an unrelated namesake in another state) as an ambiguous result rather than guessing.
+
+## [0.19.4] - 2026-11-30
+
+### Fixed
+- **Client templates: the family's root.** An education publisher's own virtual-school brand domain was listed among domains operated for clients, because its local editions (`<state>…academy`) formed a template and the brand's own name fitted it with a shorter varying part. A domain whose varying part the others extend is now kept as a brand domain (METHODOLOGY §6).
+
 ## [0.19.3] - 2026-11-30
 
 ### Fixed

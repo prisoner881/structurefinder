@@ -136,6 +136,14 @@ def find_client_templates(domains: list[str], own_names: list[str], own_domains:
             if len(flat) < MIN_VARYING or any(k != mine and k in flat for k in known_long):
                 continue                                # a brand of the entity, not a client
             varying[d] = flat
+        # a varying part that the others extend ("connections" in "alabamaconnections",
+        # "arizonaconnections"…) is the root of the family: that domain is the entity's
+        # own brand, the others its local editions
+        parts_all = set(varying.values())
+        roots = {p for p in parts_all
+                 if sum(q != p and (q.endswith(p) if position == "suffix" else q.startswith(p))
+                        for q in parts_all) >= 2}
+        varying = {d: v for d, v in varying.items() if v not in roots}
         if len(set(varying.values())) < (MIN_JOINED if joined else MIN_HYPHENATED):
             continue
         parts = set(varying.values())

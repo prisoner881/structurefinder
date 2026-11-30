@@ -118,6 +118,9 @@ class DomainfinderRun:
     owned: int
     ignored_review: int
     ignored_low_score: int = 0
+    # organisation named by the seed domain's own registration (RDAP registrant) or
+    # TLS certificate, as domainfinder recorded it (privacy proxies excluded)
+    seed_orgs: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -179,7 +182,9 @@ def load_domainfinder(path: str, into: RelatedInput, min_score: int = DEFAULT_MI
         gleif=data.get("gleif") if isinstance(data.get("gleif"), dict) else None,
         parent_warning=data.get("parent_warning") or None,
         root_warning=(root.get("headline") or "root check: " + str(root.get("status"))) if root.get("status") not in (None, "ok") else None,
-        owned=used, ignored_review=len(data.get("needs_review") or []), ignored_low_score=low)
+        owned=used, ignored_review=len(data.get("needs_review") or []), ignored_low_score=low,
+        seed_orgs=[n for n in ((data.get("seed_fingerprint") or {}).get("org_names") or [])
+                   if isinstance(n, str) and n.strip()])
     into.runs.append(run)
     return run
 

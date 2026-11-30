@@ -43,6 +43,10 @@ def test_load_domainfinder_uses_owned_only(tmp_path):
     assert "lookalike.com" not in ri.domains
     assert ri.domains["suntrust.com"].registrant_org == "SunTrust Bank"
     assert "truist.com" in ri.domains  # URLs reduced to registrable domains
+    assert run.seed_orgs == []
+    fp = dict(DF, seed_fingerprint={"org_names": ["Truist Financial Corporation", ""]})
+    assert load_domainfinder(write_df(tmp_path, fp, "fp.json"), RelatedInput()).seed_orgs == [
+        "Truist Financial Corporation"]
 
 
 def test_load_inputs_merges_files_and_lists(tmp_path):

@@ -190,6 +190,31 @@ def test_website_name_and_copyright_agree():
     assert select([fishin, other], None, "fishinco.com")[1] == "ambiguous"
 
 
+def test_copyright_and_domain_registration_agree():
+    # the copyright line and the domain's own registration/certificate both name the company
+    w = {"domain:website-legal-name:copyright", "domain:registration-org"}
+    acme = cand("ACME LEARNING, INC.", {"sec", "gleif"}, w, cik="1", lei="L1")
+    chosen, status, _how, _ = select([acme], None, "acmelearn.example")
+    assert status == "resolved" and chosen == [acme]
+    # two registry records with that exact name stay ambiguous
+    namesake = cand("Acme Learning, Inc.", {"gleif"}, w, lei="L2", jurisdiction="US-NM")
+    assert select([acme, namesake], None, "acmelearn.example")[1] == "ambiguous"
+
+
+def test_registration_org_anchor_only_corroborates_the_copyright_line():
+    from structurefinder.resolve import Resolver
+    stated = cand("Acme Learning, Inc.", {"sec"}, {"domain:website-legal-name:copyright"}, cik="1")
+    unstated = cand("Acme Learning, Inc.", {"gleif"}, set(), lei="L9")
+    other = cand("Example Tutoring LLC", {"sec"}, {"domain:website-legal-name:copyright"}, cik="2")
+    Resolver._mark_registration_org([stated, unstated, other], ["Acme Learning, Inc", "Privacy Service"])
+    assert "domain:registration-org" in stated.anchors
+    assert not unstated.anchors and "domain:registration-org" not in other.anchors
+    # names without a legal form (privacy services, brands) never anchor
+    plain = cand("Acme Learning", {"sec"}, {"domain:website-legal-name:copyright"}, cik="3")
+    Resolver._mark_registration_org([plain], ["Acme Learning"])
+    assert "domain:registration-org" not in plain.anchors
+
+
 def test_same_named_label_candidates_are_merged():
     brand = cand("Instagram", {"wikidata"}, D, wikidata="Q209330")
     legal = cand("Instagram, Inc.", {"wikidata", "gleif"}, D, wikidata="Q2", lei="L-IG")
