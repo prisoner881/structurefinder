@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.19.1] - 2026-11-30
+
+### Fixed
+- **Registrants on local-presence TLDs.** A Canadian domain registered to a former name of a group's UK subsidiary was attributed to the UK company, and the UK company was then reported under that former name; a Brazilian insurer's domain went to the group's Mexican insurer of nearly the same name, and Canadian domains of a Canadian company went to a Brazilian namesake. Registries such as .ca, .au, .us, .no, .jp and .br admit only local registrants (or, by trademark exception, a foreign company under its exact name). A registrant there now matches a group company of another jurisdiction only by its exact current name; former names, legal-form-insensitive and domain-name matches across jurisdictions no longer count, and the registrant's tier-B claim carries the registry's country (METHODOLOGY §7).
+
 ## [0.19.0] - 2026-11-30
 
 ### Added

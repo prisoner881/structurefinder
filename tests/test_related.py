@@ -327,3 +327,45 @@ def test_brand_verification_settles_domains_attribution_could_not_place():
     assert "Entra tenant" in hidden.basis
     assert other.attributed_to == "unconfirmed-organisation"   # a named other operator is left alone
     assert any("supplied as a group domain" in s for s in brands[0].signals)
+
+
+def test_local_presence_tlds_keep_foreign_namesakes_apart():
+    ent = Entity(org=OrgRef("Acme Group, Inc.", lei="L-ACME", jurisdiction="US-DE"),
+                 domains=["acme.example"], anchors=[], sources=[])
+    ri = RelatedInput()
+    ri.add(RelatedDomain("acme.ca", registrant_org="Acme Example Limited"))       # former name of the UK company
+    ri.add(RelatedDomain("acme.com.br", registrant_org="Acme Seguros S.A."))       # Brazilian namesake
+    ri.add(RelatedDomain("acme.co.uk", registrant_org="Acme Example Limited"))     # no presence rule
+    ri.add(RelatedDomain("acmeexpress.ca", registrant_org="Acme Express Corporation"))  # trademark exception
+    ri.add(RelatedDomain("acmelogistics.com.au"))                                  # name of a Dutch company
+    ev = Evidence("sec", "sec:exhibit21", TIER_A, "x")
+    uk = Relationship(SUBSIDIARY, OrgRef("Acme UK Limited", jurisdiction="GB", other_names=["Acme Example Limited"]),
+                      ["unspecified"], "high", [ev], True)
+    mx = Relationship(SUBSIDIARY, OrgRef("Acme Seguros SA de CV", jurisdiction="MX"),
+                      ["unspecified"], "high", [ev], True)
+    us = Relationship(SUBSIDIARY, OrgRef("Acme Express Corporation", jurisdiction="US-DE"),
+                      ["unspecified"], "high", [ev], True)
+    nl = Relationship(SUBSIDIARY, OrgRef("Acme Logistics B.V.", jurisdiction="NL"),
+                      ["unspecified"], "high", [ev], True)
+    analyzer = RelatedAnalyzer(_FakeSvc(), ent, ri)
+    attrs = {a.domain: a for a in analyzer.attribute([], [uk, mx, us, nl])}
+    assert attrs["acme.ca"].attributed_to == "unconfirmed-organisation"
+    assert attrs["acme.com.br"].attributed_to == "unconfirmed-organisation"
+    assert attrs["acme.co.uk"].organisation == "Acme UK Limited"
+    assert attrs["acmeexpress.ca"].organisation == "Acme Express Corporation"
+    assert attrs["acmelogistics.com.au"].attributed_to == "entity" and "AU" in attrs["acmelogistics.com.au"].basis
+    # claims: the Canadian registrant becomes a Canadian organisation and does not join the UK company
+    existing = [Claim(SUBSIDIARY, UNSPECIFIED, uk.org, ev), Claim(SUBSIDIARY, UNSPECIFIED, us.org, ev)]
+    claims = {(c.org.name, c.org.jurisdiction) for c in analyzer.claims(existing)}
+    assert ("Acme Example Limited", "CA") in claims           # not skipped as the UK company's former name
+    assert not any(n == "Acme Express Corporation" for n, _ in claims)   # known subsidiary, attributed later
+    gb = Claim(SUBSIDIARY, UNSPECIFIED, OrgRef("Acme Express Corporation", jurisdiction="US-DE"),
+               Evidence("gleif", "gleif:x", TIER_B, "x"))
+    claims = {(c.org.name, c.org.jurisdiction) for c in analyzer.claims([gb])}
+    assert ("Acme Express Corporation", None) in claims       # exact name of a foreign group company
+
+
+def test_local_presence_country():
+    from structurefinder.jurisdictions import local_presence_country
+    assert local_presence_country("acme.ca") == "CA" and local_presence_country("acme.com.au") == "AU"
+    assert local_presence_country("acme.co.uk") is None and local_presence_country("acme.com") is None

@@ -6,7 +6,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-from . import contacts, names
+from . import contacts, jurisdictions, names
 from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, UNSPECIFIED, BrandDomain,
                      BrandOrigin, Claim, DomainFinding, Entity, Evidence, OrgRef, Relationship)
 from .related import RelatedDomain, RelatedInput
@@ -125,12 +125,16 @@ class RelatedAnalyzer:
             if not names.looks_like_organisation(name):
                 continue  # e.g. a private individual's name: not evidence of a subsidiary
             core_name = names.core(name)
+            local = jurisdictions.local_presence_country(d)
             if (names.is_distinctive(core_name) and (len(core_name.split()) >= 2 or len(core_name) >= 6)
                     and len({names.canonical(c.org.name) for c in existing
                              if c.evidence.tier == TIER_A and c.relation == SUBSIDIARY
+                             and (jurisdictions.compatible(c.org.jurisdiction, local)
+                                  or names.canonical(c.org.name) == names.canonical(name))
                              and any(names.core(n) == core_name for n in c.org.all_names())}) == 1):
                 continue  # a known subsidiary under an earlier legal form; attributed later
-            g = groups.setdefault(names.canonical(name), {"name": name, "basis": basis, "domains": [], "sources": []})
+            g = groups.setdefault((names.canonical(name), local),
+                                  {"name": name, "basis": basis, "local": local, "domains": [], "sources": []})
             g["domains"].append(d)
             for s in rd.sources:
                 if s not in g["sources"]:
@@ -139,6 +143,13 @@ class RelatedAnalyzer:
             name, doms = g["name"], g["domains"]
             urls = [f"https://{d}" for d in doms]
             org = OrgRef(name=name, websites=urls, website_sources={u: "related domain" for u in urls})
+            local = g["local"]
+            if local and not any(names.canonical(c.org.name) == names.canonical(name)
+                                 and not jurisdictions.compatible(c.org.jurisdiction, local) for c in existing):
+                # a registrant under a local-presence TLD (.ca, .com.au, ...) is a company of that
+                # country, unless it bears the exact name of a known foreign group company
+                # (trademark exception); it must not merge with a foreign namesake
+                org.jurisdiction = local
             what = "registered to" if g["basis"] == "registrant" else "carrying a TLS certificate issued to"
             listed = ", ".join(doms[:5]) + (f" and {len(doms) - 5} more" if len(doms) > 5 else "")
             out.append(Claim(SUBSIDIARY, UNSPECIFIED, org, Evidence(
@@ -147,11 +158,11 @@ class RelatedAnalyzer:
                            f"({'; '.join(g['sources'][:3])})."),
                 details={"domains": doms})))
             if not names.any_names_match([name], tier_a_names) and names.has_legal_suffix(name):
-                to_check.setdefault(names.canonical(name), name)
+                to_check.setdefault((names.canonical(name), org.jurisdiction), (name, org.jurisdiction))
         out += self._gleif_upward(list(to_check.values()))
         return out
 
-    def _gleif_upward(self, org_names: list[str]) -> list[Claim]:
+    def _gleif_upward(self, org_names: list[tuple[str, str | None]]) -> list[Claim]:
         """For organisations named on group domains: does GLEIF show their parent
         chain leading to the entity?  (Tier A when the relationship is corroborated.)"""
         lei = self.entity.org.lei
@@ -162,10 +173,11 @@ class RelatedAnalyzer:
         if len(org_names) > limit:
             self.ctx.warn(f"GLEIF checks for organisations named on related domains were limited to {limit} "
                           f"of {len(org_names)} (see --max-related-orgs).")
-        for name in org_names[:limit]:
+        for name, juris in org_names[:limit]:
             key = names.canonical(name)
             recs = [r for r in self.svc.gleif.search_by_name(name, quick=True)
-                    if any(names.canonical(n) == key for n in gleif_mod.orgref_from_record(r).all_names())]
+                    if any(names.canonical(n) == key for n in gleif_mod.orgref_from_record(r).all_names())
+                    and jurisdictions.compatible(gleif_mod.orgref_from_record(r).jurisdiction, juris)]
             if len(recs) != 1:
                 continue
             org = gleif_mod.orgref_from_record(recs[0])
@@ -206,18 +218,27 @@ class RelatedAnalyzer:
         entity_canon = {names.canonical(n) for n in self.entity_names}
         out: list[Attribution] = []
 
+        def fits(r: Relationship, d: str, exact_name: str | None = None) -> bool:
+            """Could ``r`` hold ``d``?  Under a local-presence TLD only a company of that
+            country can, or a foreign one under its exact current name (trademark exception)."""
+            local = jurisdictions.local_presence_country(d)
+            if not local or jurisdictions.compatible(r.org.jurisdiction, local):
+                return True
+            return exact_name is not None and names.canonical(r.org.name) == names.canonical(exact_name)
+
         def unique(matches: list[Relationship]) -> Relationship | None:
             ids = {id(r) for r in matches}
             return matches[0] if len(ids) == 1 else None
 
-        def renamed(name: str) -> Relationship | None:
+        def renamed(name: str, d: str) -> Relationship | None:
             """An accepted relationship that is evidently the same company after a
             change of legal form ("Fiserv Solutions Inc." -> "Fiserv Solutions,
             LLC"): identical, distinctive core name, and the only one with it."""
             core_name = names.core(name)
             if not (names.is_distinctive(core_name) and (len(core_name.split()) >= 2 or len(core_name) >= 6)):
                 return None
-            return unique([r for r in accepted if any(names.core(n) == core_name for n in r.org.all_names())])
+            return unique([r for r in accepted if fits(r, d)
+                           and any(names.core(n) == core_name for n in r.org.all_names())])
 
         def rel_kind(r: Relationship) -> str:
             if id(r) in group_ids:
@@ -265,10 +286,11 @@ class RelatedAnalyzer:
                 name, basis = op
                 said = f"{basis} names {name}"
                 key = names.canonical(name)
-                exact_rel = next((r for r in accepted
-                                  if key in {names.canonical(n) for n in r.org.all_names()}), None)
+                exact_rel = next((r for r in accepted if fits(r, d, name)
+                                  and key in {names.canonical(n) for n in r.org.all_names()}), None)
                 central = key in entity_canon or self._is_entity(name)
-                sub_rel = self._central_registration_sub(d, by_domain, accepted, group_ids) if central else None
+                sub_rel = (self._central_registration_sub(d, by_domain, [r for r in accepted if fits(r, d)],
+                                                          group_ids) if central else None)
                 if sub_rel is not None:
                     # a group registers its subsidiaries' domains centrally: a domain found for
                     # a subsidiary, or named after exactly one subsidiary, is that subsidiary's
@@ -285,9 +307,10 @@ class RelatedAnalyzer:
                     to_entity(d, rd, f"{basis} names the entity ({name})")
                 elif d in by_domain:
                     to_rel(d, rd, by_domain[d], said)
-                elif (core_rel := unique([r for r in accepted if names.any_names_match([name], r.org.all_names())])):
+                elif (core_rel := unique([r for r in accepted
+                                          if fits(r, d) and names.any_names_match([name], r.org.all_names())])):
                     to_rel(d, rd, core_rel, said)
-                elif (renamed_rel := renamed(name)):
+                elif (renamed_rel := renamed(name, d)):
                     to_rel(d, rd, renamed_rel, f"{said} (same name, different legal form: presumably a change of "
                                                "legal form)")
                 elif not names.looks_like_organisation(name):
@@ -323,6 +346,14 @@ class RelatedAnalyzer:
                 continue
             subs = [r for r in accepted if r.relation == SUBSIDIARY and id(r) not in group_ids
                     and label_matches(r.org.all_names())]
+            local_subs = [r for r in subs if fits(r, d)]
+            if subs and not local_subs:
+                to_entity(d, rd, "domain name matches a group company of another jurisdiction ("
+                          + ", ".join(dict.fromkeys(r.org.name for r in subs[:3]))
+                          + "), but its registry admits only registrants established in "
+                          f"{jurisdictions.local_presence_country(d)}; treated as a group domain")
+                continue
+            subs = local_subs
             if len({id(r) for r in subs}) == 1:
                 to_rel(d, rd, subs[0], "domain name matches the subsidiary's name")
             elif subs:

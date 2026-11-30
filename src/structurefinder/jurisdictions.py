@@ -205,3 +205,26 @@ def cctld(code: str | None) -> str | None:
     if country in CC_TLD:
         return CC_TLD[country]
     return country.lower()
+
+
+# Country-code TLDs whose registry admits only registrants with a local presence
+# (a company registered in the country, or, by exception, the owner of a local
+# trademark).  A company of another jurisdiction holds such a domain only under
+# its exact name (the trademark exception), so a registrant there that merely
+# resembles a foreign group company's name is a local company of the same name.
+LOCAL_PRESENCE_TLDS = {
+    "ca": "CA",   # Canadian Presence Requirements
+    "au": "AU",   # Australian eligibility rules (com.au, net.au, org.au, ...)
+    "us": "US",   # US nexus requirement
+    "no": "NO",   # Norwegian organisation number
+    "jp": "JP",   # local address in Japan
+    "br": "BR",   # Brazilian CPF/CNPJ
+}
+
+
+def local_presence_country(domain: str | None) -> str | None:
+    """The country a domain's registrant must be established in, if its TLD
+    enforces local presence (``acme.ca`` -> "CA", ``acme.com.au`` -> "AU")."""
+    if not domain or "." not in domain:
+        return None
+    return LOCAL_PRESENCE_TLDS.get(domain.rstrip(".").rsplit(".", 1)[1].lower())
