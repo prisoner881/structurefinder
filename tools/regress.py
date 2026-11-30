@@ -9,8 +9,11 @@
 
 Every company goes through domainfinder first (project rule). domainfinder output is kept in
 tools/domainfinder/ as gzipped JSON (df_<domain>.json.gz, or the corpus 'df' name + .gz) so that each
-company is run only once: `run` produces any missing output, one company at a time, stores it there,
-and skips a company for which none can be produced.
+company is run only once per domainfinder version: `run` produces any missing output, one company at a
+time, stores it there, and skips a company for which none can be produced. A stored output made by an older
+domainfinder than the installed one (its "tool" field against `domainfinder --version`) is produced again
+with the installed build; if that fails, the older output is kept. SF_DF_REFRESH=0 keeps stored outputs
+whatever their version.
 
 Environment: STRUCTUREFINDER_CONTACT (required by SEC), SF_DOMAINFINDER (domainfinder executable,
 default "domainfinder"), SF_DF_STORE (overrides tools/domainfinder), SF_DF_TIMEOUT (seconds per domainfinder run,
@@ -80,15 +83,52 @@ def store_df(src: Path, c: dict) -> None:
     tmp.replace(df_stored(c))
 
 
+def _version(text: str | None) -> tuple[int, ...] | None:
+    """(1, 9, 1) from "domainfinder 1.9.1"."""
+    try:
+        return tuple(int(x) for x in text.split()[-1].split("."))
+    except (AttributeError, IndexError, ValueError):
+        return None
+
+
+def installed_df_version(exe: str) -> tuple[int, ...] | None:
+    try:
+        r = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return _version(r.stdout.strip()) if r.returncode == 0 else None
+
+
+def stored_df_version(c: dict) -> tuple[int, ...] | None:
+    try:
+        with gzip.open(df_stored(c), "rt", encoding="utf-8") as f:
+            return _version(json.load(f).get("tool"))
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def df_current(c: dict, installed: tuple[int, ...] | None) -> bool:
+    """A stored output exists and was made by the installed domainfinder (or a later one)."""
+    if not df_stored(c).exists():
+        return False
+    if installed is None or os.environ.get("SF_DF_REFRESH") == "0":
+        return True
+    stored = stored_df_version(c)
+    return stored is not None and stored >= installed
+
+
 def ensure_domainfinder(jobs: list[dict], work: Path) -> None:
-    """Run domainfinder for every company whose output is not in the store yet (serially, so
-    that domainfinder's own sources are not hit in parallel)."""
+    """Run domainfinder for every company whose output is not in the store yet, or was made by an
+    older domainfinder (serially, so that domainfinder's own sources are not hit in parallel)."""
     exe = os.environ.get("SF_DOMAINFINDER", "domainfinder")
+    installed = installed_df_version(exe)
     work.mkdir(parents=True, exist_ok=True)
     for c in jobs:
-        if df_stored(c).exists():
+        if df_current(c, installed):
             continue
+        refresh = df_stored(c).exists()
         out = work / df_name(c)
+        out.unlink(missing_ok=True)
         t = time.time()
         try:
             with open(work / f"{out.stem}.err", "w") as err:
@@ -98,9 +138,9 @@ def ensure_domainfinder(jobs: list[dict], work: Path) -> None:
             rc = type(exc).__name__
         try:
             store_df(out, c)
-            status = "stored"
+            status = "stored" + (" (replaces older version)" if refresh else "")
         except (OSError, ValueError):
-            status = "NO OUTPUT"
+            status = "NO OUTPUT" + (", older version kept" if refresh else "")
         print(time.strftime("%H:%M:%S"), f"domainfinder {c['domain']}: {rc}, {round(time.time() - t)}s, {status}",
               flush=True)
 
@@ -110,9 +150,8 @@ def unpack_df(c: dict, work: Path) -> Path | None:
     if not df_stored(c).exists():
         return None
     out = work / df_name(c)
-    if not out.exists():
-        with gzip.open(df_stored(c), "rb") as fin, open(out, "wb") as fout:
-            shutil.copyfileobj(fin, fout)
+    with gzip.open(df_stored(c), "rb") as fin, open(out, "wb") as fout:  # always the stored version
+        shutil.copyfileobj(fin, fout)
     return out
 
 

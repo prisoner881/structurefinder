@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - No documentation in `docs/` names specific companies any more, apart from the data sources the tool uses: README, METHODOLOGY, SOURCES, OUTPUT and this changelog (including past entries) use industry descriptors, reserved example domains and placeholder names and identifiers instead. The project rule in CLAUDE.md now covers all documentation.
 
 ### Regression harness
+- `tools/regress.py`: stored domainfinder output is kept per domainfinder version. An output made by an older domainfinder than the installed one (its `tool` field against `domainfinder --version`) is produced again with the installed build before structurefinder runs; if that run fails, the older output is kept. `SF_DF_REFRESH=0` keeps stored outputs whatever their version. Stored output is always unpacked afresh for each run.
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
