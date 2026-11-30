@@ -12,8 +12,9 @@ tools/domainfinder/ as gzipped JSON (df_<domain>.json.gz, or the corpus 'df' nam
 company is run only once per domainfinder version: `run` produces any missing output, one company at a
 time, stores it there, and skips a company for which none can be produced. A stored output made by an older
 domainfinder than the installed one (its "tool" field against `domainfinder --version`) is produced again
-with the installed build; if that fails, the older output is kept. SF_DF_REFRESH=0 keeps stored outputs
-whatever their version.
+with the installed build, as is one made without domainfinder's SEC source when that source can now be
+used (DOMAINFINDER_SEC_USER_AGENT, taken from STRUCTUREFINDER_CONTACT when unset); if that fails, the older
+output is kept. SF_DF_REFRESH=0 keeps stored outputs whatever their version.
 
 Environment: STRUCTUREFINDER_CONTACT (required by SEC), SF_DOMAINFINDER (domainfinder executable,
 default "domainfinder"), SF_DF_STORE (overrides tools/domainfinder), SF_DF_TIMEOUT (seconds per domainfinder run,
@@ -99,22 +100,40 @@ def installed_df_version(exe: str) -> tuple[int, ...] | None:
     return _version(r.stdout.strip()) if r.returncode == 0 else None
 
 
-def stored_df_version(c: dict) -> tuple[int, ...] | None:
+def _stored_meta(c: dict) -> dict:
     try:
         with gzip.open(df_stored(c), "rt", encoding="utf-8") as f:
-            return _version(json.load(f).get("tool"))
-    except (OSError, ValueError, AttributeError):
-        return None
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def stored_df_version(c: dict) -> tuple[int, ...] | None:
+    return _version(_stored_meta(c).get("tool"))
+
+
+def df_env() -> dict:
+    """domainfinder's environment: its SEC source (Exhibit 21 subsidiaries) needs a contact, which
+    is taken from STRUCTUREFINDER_CONTACT unless DOMAINFINDER_SEC_USER_AGENT is set."""
+    env = dict(os.environ)
+    if not env.get("DOMAINFINDER_SEC_USER_AGENT") and env.get("STRUCTUREFINDER_CONTACT"):
+        env["DOMAINFINDER_SEC_USER_AGENT"] = f"structurefinder-regress {env['STRUCTUREFINDER_CONTACT']}"
+    return env
 
 
 def df_current(c: dict, installed: tuple[int, ...] | None) -> bool:
-    """A stored output exists and was made by the installed domainfinder (or a later one)."""
+    """A stored output exists, was made by the installed domainfinder (or a later one) and, when the
+    SEC source can now be used, was made with it."""
     if not df_stored(c).exists():
         return False
     if installed is None or os.environ.get("SF_DF_REFRESH") == "0":
         return True
-    stored = stored_df_version(c)
-    return stored is not None and stored >= installed
+    meta = _stored_meta(c)
+    stored = _version(meta.get("tool"))
+    if stored is None or stored < installed:
+        return False
+    return not ("edgar" in (meta.get("sources_disabled") or {}) and df_env().get("DOMAINFINDER_SEC_USER_AGENT"))
 
 
 def ensure_domainfinder(jobs: list[dict], work: Path) -> None:
@@ -133,7 +152,7 @@ def ensure_domainfinder(jobs: list[dict], work: Path) -> None:
         try:
             with open(work / f"{out.stem}.err", "w") as err:
                 rc = subprocess.call([exe, c["domain"], "--json", "-o", str(out)], stdout=subprocess.DEVNULL,
-                                     stderr=err, timeout=float(os.environ.get("SF_DF_TIMEOUT", "3600")))
+                                     stderr=err, env=df_env(), timeout=float(os.environ.get("SF_DF_TIMEOUT", "3600")))
         except (OSError, subprocess.TimeoutExpired) as exc:
             rc = type(exc).__name__
         try:
