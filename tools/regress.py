@@ -9,12 +9,13 @@
 
 Every company goes through domainfinder first (project rule). domainfinder output is kept in
 tools/domainfinder/ as gzipped JSON (df_<domain>.json.gz, or the corpus 'df' name + .gz) so that each
-company is run only once per domainfinder version: `run` produces any missing output, one company at a
-time, stores it there, and skips a company for which none can be produced. A stored output made by an older
-domainfinder than the installed one (its "tool" field against `domainfinder --version`) is produced again
-with the installed build, as is one made without domainfinder's SEC source when that source can now be
-used (DOMAINFINDER_SEC_USER_AGENT, taken from STRUCTUREFINDER_CONTACT when unset); if that fails, the older
-output is kept. SF_DF_REFRESH=0 keeps stored outputs whatever their version.
+company is run only once per domainfinder minor version: `run` produces any missing output, one company at
+a time, stores it there, and skips a company for which none can be produced. A stored output made by an
+older minor version than the installed domainfinder (its "tool" field against `domainfinder --version`:
+1.8.x when 1.9.5 is installed, but not 1.9.1) is produced again with the installed build; if that fails,
+the older output is kept. SF_DF_REFRESH=0 keeps stored outputs whatever their version. domainfinder runs
+one at a time across processes (a lock in the store), so `df` can run well ahead of `run`. Its SEC source
+gets DOMAINFINDER_SEC_USER_AGENT, taken from STRUCTUREFINDER_CONTACT when unset.
 
 Environment: STRUCTUREFINDER_CONTACT (required by SEC), SF_DOMAINFINDER (domainfinder executable,
 default "domainfinder"), SF_DF_STORE (overrides tools/domainfinder), SF_DF_TIMEOUT (seconds per domainfinder run,
@@ -24,6 +25,7 @@ resolved entity, accepted parents and subsidiaries (names), group, and domain co
 
 from __future__ import annotations
 
+import fcntl
 import gzip
 import json
 import os
@@ -32,6 +34,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -124,43 +127,57 @@ def df_env() -> dict:
 
 
 def df_current(c: dict, installed: tuple[int, ...] | None) -> bool:
-    """A stored output exists, was made by the installed domainfinder (or a later one) and, when the
-    SEC source can now be used, was made with it."""
+    """A stored output exists and was made by a domainfinder of the installed build's minor version
+    (1.9.x for 1.9.5) or a later one: patch releases do not call for a rerun."""
     if not df_stored(c).exists():
         return False
     if installed is None or os.environ.get("SF_DF_REFRESH") == "0":
         return True
-    meta = _stored_meta(c)
-    stored = _version(meta.get("tool"))
-    if stored is None or stored < installed:
-        return False
-    return not ("edgar" in (meta.get("sources_disabled") or {}) and df_env().get("DOMAINFINDER_SEC_USER_AGENT"))
+    stored = stored_df_version(c)
+    return stored is not None and stored[:2] >= installed[:2]
+
+
+@contextmanager
+def df_lock():
+    """One domainfinder run at a time across processes (a prefetch running ahead of `run`)."""
+    DF_STORE.mkdir(parents=True, exist_ok=True)
+    with open(DF_STORE / ".lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def ensure_domainfinder(jobs: list[dict], work: Path) -> None:
     """Run domainfinder for every company whose output is not in the store yet, or was made by an
-    older domainfinder (serially, so that domainfinder's own sources are not hit in parallel)."""
+    older minor version (serially, also across processes, so that domainfinder's own sources are
+    not hit in parallel)."""
     exe = os.environ.get("SF_DOMAINFINDER", "domainfinder")
     installed = installed_df_version(exe)
     work.mkdir(parents=True, exist_ok=True)
     for c in jobs:
         if df_current(c, installed):
             continue
-        refresh = df_stored(c).exists()
-        out = work / df_name(c)
-        out.unlink(missing_ok=True)
-        t = time.time()
-        try:
-            with open(work / f"{out.stem}.err", "w") as err:
-                rc = subprocess.call([exe, c["domain"], "--json", "-o", str(out)], stdout=subprocess.DEVNULL,
-                                     stderr=err, env=df_env(), timeout=float(os.environ.get("SF_DF_TIMEOUT", "3600")))
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            rc = type(exc).__name__
-        try:
-            store_df(out, c)
-            status = "stored" + (" (replaces older version)" if refresh else "")
-        except (OSError, ValueError):
-            status = "NO OUTPUT" + (", older version kept" if refresh else "")
+        with df_lock():
+            if df_current(c, installed):      # produced meanwhile by another process
+                continue
+            refresh = df_stored(c).exists()
+            out = work / df_name(c)
+            out.unlink(missing_ok=True)
+            t = time.time()
+            try:
+                with open(work / f"{out.stem}.err", "w") as err:
+                    rc = subprocess.call([exe, c["domain"], "--json", "-o", str(out)], stdout=subprocess.DEVNULL,
+                                         stderr=err, env=df_env(),
+                                         timeout=float(os.environ.get("SF_DF_TIMEOUT", "3600")))
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                rc = type(exc).__name__
+            try:
+                store_df(out, c)
+                status = "stored" + (" (replaces older version)" if refresh else "")
+            except (OSError, ValueError):
+                status = "NO OUTPUT" + (", older version kept" if refresh else "")
         print(time.strftime("%H:%M:%S"), f"domainfinder {c['domain']}: {rc}, {round(time.time() - t)}s, {status}",
               flush=True)
 
@@ -292,10 +309,24 @@ if __name__ == "__main__":
     elif cmd == "diff":
         sys.exit(1 if diff(Path(argv[1]), Path(argv[2])) else 0)
     elif cmd == "df":
-        # produce (and store) missing domainfinder output only:  regress.py df [--only a.com,b.com]
+        # produce (and store) missing or outdated domainfinder output only, e.g. well ahead of `run`:
+        #   regress.py df [--only a.com,b.com] [--sector 53,54,11]   (sectors in the order given)
         only = set(argv[argv.index("--only") + 1].split(",")) if "--only" in argv else None
-        ensure_domainfinder([c for c in corpus() if not only or c["domain"] in only],
-                            Path(os.environ.get("SF_DF_WORK", "/tmp/sf-domainfinder")))
+        jobs = [c for c in corpus() if not only or c["domain"] in only]
+        if "--sector" in argv:
+            order = argv[argv.index("--sector") + 1].split(",")
+            jobs = sorted((c for c in jobs if c["sector"].split()[0] in order),
+                          key=lambda c: order.index(c["sector"].split()[0]))
+        work = Path(os.environ.get("SF_DF_WORK", "/tmp/sf-domainfinder"))
+        last = None
+        for c in jobs:
+            ensure_domainfinder([c], work)
+            sector = c["sector"].split()[0]
+            if last and sector != last:
+                print(time.strftime("%H:%M:%S"), f"domainfinder sector {last} done", flush=True)
+            last = sector
+        if last:
+            print(time.strftime("%H:%M:%S"), f"domainfinder sector {last} done", flush=True)
     elif cmd == "import-df":
         # keep existing domainfinder JSON files:  regress.py import-df DIR  (named like the corpus)
         src = Path(argv[1])
