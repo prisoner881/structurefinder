@@ -55,6 +55,7 @@ def snapshot(d: dict) -> dict:
         "subsidiaries_high": sum(1 for s in d.get("subsidiaries", []) if s.get("confidence") == "high"),
         "subsidiaries_with_domain": sum(1 for s in d.get("subsidiaries", []) if s.get("domain")),
         "brand_domains": len(d.get("brand_domains", [])),
+        "client_domains": len(d.get("client_domains", [])),
         "group_top": g["top"]["name"] if g else None,
         "group_members": len(g["members"]) if g else 0,
         "group_members_with_domain": sum(1 for m in g["members"] if m.get("domain")) if g else 0,
@@ -238,8 +239,9 @@ def diff(old_dir: Path, new_dir: Path) -> int:
                 problems += 1
             if sb - sa:
                 out.append(f"new {key} ({len(sb - sa)}), review: {sorted(sb - sa)[:8]}")
-        for key in ("subsidiaries_with_domain", "brand_domains", "group_members", "group_members_with_domain"):
-            if a.get(key) != b.get(key):
+        for key in ("subsidiaries_with_domain", "brand_domains", "client_domains", "group_members",
+                    "group_members_with_domain"):
+            if (a.get(key) or 0) != (b.get(key) or 0):
                 out.append(f"{key}: {a.get(key)} -> {b.get(key)}")
         if a.get("group_top") != b.get("group_top"):
             out.append(f"group top: {a.get('group_top')} -> {b.get('group_top')}")

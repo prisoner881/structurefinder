@@ -11,6 +11,7 @@ from . import domains as dom
 from .aggregate import aggregate, drop_contradictions, parent_status
 from .attribution import ENTITY, UNDETERMINED, Attribution, RelatedAnalyzer
 from .brands import BrandDomainFinder
+from .clientdomains import split_client_domains
 from .collect import Collector
 from .config import Config
 from .contacts import build_profile
@@ -35,6 +36,7 @@ class Result:
     subsidiaries: list[Relationship] = field(default_factory=list)
     brand_domains: list[BrandDomain] = field(default_factory=list)
     brand_domains_unconfirmed: list[BrandDomain] = field(default_factory=list)
+    client_domains: list[BrandDomain] = field(default_factory=list)   # operated by the entity for its clients
     related: RelatedInput | None = None
     domainfinder_min_score: int | None = None
     attributions: list[Attribution] = field(default_factory=list)
@@ -156,6 +158,15 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
                 result.brand_domains = sorted([b for b in RelatedAnalyzer.brand_domains(result.attributions)
                                                if b.domain not in confirmed] + result.brand_domains,
                                               key=lambda b: (b.confidence != "high", b.domain))
+            if result.brand_domains:
+                own = accepted + group_members
+                result.brand_domains, result.client_domains = split_client_domains(
+                    result.brand_domains,
+                    entity.org.all_names() + [n for r in own for n in r.org.all_names()]
+                    + (result.group.top.org.all_names() if result.group else []),
+                    list(entity.domains) + [f.domain for r in own for f in r.domains]
+                    + (list(result.group.top.domains) if result.group else []),
+                    result.attributions)
 
     result.warnings = list(ctx.warnings)
     result.sources = dict(sorted(ctx.source_status.items()))

@@ -1,0 +1,57 @@
+from structurefinder.attribution import ENTITY, Attribution
+from structurefinder.clientdomains import find_client_templates, split_client_domains
+from structurefinder.models import BrandDomain
+from structurefinder.related import RelatedDomain
+
+CLIENTS = ["firstcounty", "harborbank", "lakesidecu", "millcreekfcu", "pinevalley", "rivertown"]
+OWN = ["Acme Processing, Inc.", "Acme Card Services LLC"]
+
+
+def _templates(domains, names=OWN, own_domains=("acme.example",)):
+    return {(t.affix, t.position): t.domains for t in find_client_templates(list(domains), names, list(own_domains))}
+
+
+def test_prefix_and_suffix_templates_name_clients():
+    secure = [f"secure-{c}.com" for c in CLIENTS[:4]]
+    email = [f"{c}-email.com" for c in CLIENTS[2:]]
+    joined = [f"{c}{x}ips.com" for c in CLIENTS for x in ("", "online")][:10]
+    found = _templates(secure + email + joined + ["acmepay.com", "acme-rewards.com"])
+    assert found[("secure-", "prefix")] == sorted(secure)
+    assert found[("-email", "suffix")] == sorted(email)
+    assert found[("ips", "suffix")] == sorted(joined)
+    assert not any("acme" in d for ds in found.values() for d in ds)
+
+
+def test_too_few_domains_are_left_alone():
+    assert _templates([f"secure-{c}.com" for c in CLIENTS[:3]]) == {}
+    # a suffix written without a hyphen needs more domains
+    assert _templates([f"{c}ips.com" for c in CLIENTS]) == {}
+
+
+def test_brand_families_are_not_client_templates():
+    # the fixed part is the entity's own name or brand ("acme-…", "zest-…" with zest.com its brand)
+    assert _templates([f"acme-{c}.com" for c in CLIENTS]) == {}
+    assert _templates([f"zest-{c}.com" for c in CLIENTS] + ["zest.com"]) == {}
+    # short own names count as whole words ("ax-…" for Ax Holdings)
+    assert _templates([f"ax-{c}.com" for c in CLIENTS], names=["Ax Holdings SA"]) == {}
+    # the varying part is a brand of the entity ("<brand>-latam")
+    brands = ["glowly", "sparkle", "tidyhome", "freshco"]
+    assert _templates([f"{b}-latam.com" for b in brands] + [f"{b}.com" for b in brands]) == {}
+    # environments of the entity's own sites are not clients
+    assert _templates([f"test-{c}.com" for c in CLIENTS] + [f"{c}staging.com" for c in CLIENTS * 2]) == {}
+    # one programme in several regions: the template widens to the shared name
+    assert _templates([f"impact-trailblazer{r}.com" for r in ("", "amer", "apac", "emea")]) == {}
+
+
+def test_split_moves_client_domains_and_annotates_attributions():
+    secure = [f"secure-{c}.com" for c in CLIENTS[:4]]
+    brands = [BrandDomain(d, ["Acme Processing, Inc."], signals=["s"], confidence="high")
+              for d in secure + ["acmepay.com"]]
+    attrs = [Attribution(d, ENTITY, "Acme Processing, Inc.", "registrant names the entity", RelatedDomain(d))
+             for d in secure]
+    kept, clients = split_client_domains(brands, OWN, ["acme.example"], attrs)
+    assert [b.domain for b in kept] == ["acmepay.com"]
+    assert [b.domain for b in clients] == sorted(secure)
+    c = clients[0].to_dict()
+    assert c["template"] == "secure-<client>" and c["operated_for"] and "brands" not in c
+    assert all(a.attributed_to == ENTITY and "operated for a client" in a.basis for a in attrs)

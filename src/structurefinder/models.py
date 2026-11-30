@@ -210,9 +210,12 @@ class BrandDomain:
     signals: list[str] = field(default_factory=list)
     confidence: str | None = None   # high | medium | None (unconfirmed)
     reason: str = ""                # why it is unconfirmed
+    template: str = ""              # client domains: the name template ("secure-<client>")
 
     def to_dict(self) -> dict:
         d = {"domain": self.domain, "brands": self.brands}
+        if self.template:
+            d = {"domain": self.domain, "operated_for": "a client of the entity", "template": self.template}
         if self.confidence:
             d["confidence"] = self.confidence
         else:

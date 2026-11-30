@@ -7,13 +7,13 @@
 
 When the company belongs to a larger group of the same business (for example, a national operating company of a logistics group), it also **climbs to the top of the group** and lists the group's other members, kept separate from the company's own subsidiaries.
 
-It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example the separate app and messaging domains of a social-media company. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP: registrant organisation, or registration contacts at the company's own domain, phone or head-office address) or the site itself.
+It also lists **brand/product domains** operated by the company itself rather than by a subsidiary, for example the separate app and messaging domains of a social-media company. Each one is confirmed independently, through a shared Microsoft Entra tenant, the domain's registration record (RDAP: registrant organisation, or registration contacts at the company's own domain, phone or head-office address) or the site itself. Domains a service provider runs for its customers and names after them (hosted banking portals, client marketing e-mail, client-branded stores) are listed separately as **client domains**.
 
 It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Companies House (free API key), the FDIC BankFind API and (optionally, from downloaded files) the Federal Reserve's National Information Center for US banks, CMS ownership data for US healthcare providers, IRS Form 990 Schedule R for US non-profits, SAM.gov owner data for US federal contractors (optional, free key), the Norwegian Brønnøysund registers and shareholder register (the latter from a downloaded file), the Danish CVR legal-owner register (optional, free credentials), FCC wireless ownership disclosures, FINRA BrokerCheck for broker-dealers, FERC Form 1 for electric utilities (from a downloaded PUDL database), the company's own website, Microsoft Entra tenant discovery and RDAP domain registration data.
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
-Version: **0.18.1**. See the [changelog](CHANGELOG.md).
+Version: **0.19.0**. See the [changelog](CHANGELOG.md).
 
 ## Installation
 

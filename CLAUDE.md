@@ -21,6 +21,7 @@
   - `aggregate.py`: clustering and acceptance rules
   - `domainfind.py`: subsidiary/parent domains
   - `brands.py`: brand/product domains operated by the entity itself
+  - `clientdomains.py`: domains the entity operates for its clients (name templates), split from the brand domains
   - `verify.py`: shared domain-ownership verification signals
   - `group.py`: group context (climbing to the top of the entity's group, group members)
   - `related.py` / `attribution.py`: user-supplied related domains (domainfinder JSON, lists) and their attribution to legal entities

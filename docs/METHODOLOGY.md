@@ -204,6 +204,20 @@ At most `--max-brand-lookups` candidates (default 100) are verified. Stated webs
 
 A confirmed brand domain means the domain is administered or registered by the company. It does not mean the product is current: a social-media company still holds the domains of start-ups it acquired and closed years ago. For attack-surface purposes those domains still belong to the company.
 
+### Domains operated for clients
+
+Service providers register and run domains on behalf of their customers: hosted online banking for client banks (`secure-<bank>.example`), marketing e-mail for client brands (`<client>-email.example`), client-branded merchandise stores (`<client>store.example`), patient portals for pharmaceutical clients (`<drug>portal.example`). The ownership signals rightly tie these domains to the provider, but they are not its brands. They are listed separately, as **client domains** (`client_domains`), and stay reported as operated by the entity; a related domain's attribution stays "entity", with the template added to its basis.
+
+A confirmed brand domain is a client domain when its name follows a **template** shared by several of the entity's brand domains (a fixed prefix or suffix) and the varying part names a client rather than the entity:
+
+- at least **4** domains share a hyphen-separated prefix or suffix (`secure-…`, `…-email`), or at least **10** share a suffix written without a hyphen (`…ips`, `…store`), each with a different varying part of at least 4 characters;
+- the template is widened while three quarters of its domains share the next character, so it ends where the names start to differ (`con-…` over `con-way…`, `impact-…` over `impact-trailblazer<region>`): one programme in several regions or variants is not a set of clients;
+- the fixed part is not the entity's name, a subsidiary's or the group's, nor the name of one of their domains or of the entity's brand domains (`<brand>-<country>` families stay brands), and none of its hyphen-separated words is such a name, however short;
+- the fixed part is not a word marking an environment or a marketing form of the entity's own sites (`test-…`, `staging-…`, `demo-…`, `my-…`, `get…`);
+- a domain whose name carries the entity's (or a subsidiary's or the group's) own name stays a brand domain, as does one whose varying part contains another of the entity's brand-domain names (`<brand>-latam`).
+
+Detection only moves domains between two lists of domains the entity operates; it never adds or removes one.
+
 ## 7. Related domains (domainfinder input)
 
 Domains supplied with `--domainfinder` (only the **owned** section, and only scores of at least 70 by default) or as plain lists are taken to belong to the analysed company's group. domainfinder has already verified them on strong evidence, so structurefinder does not re-verify ownership. For each domain, it works out which legal entity operates it.

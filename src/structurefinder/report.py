@@ -28,12 +28,14 @@ def to_dict(result: Result, show_unconfirmed: bool = False) -> dict:
         out["is_parent"] = bool(result.accepted_subsidiaries)
         out["subsidiaries"] = [s.to_dict() for s in result.accepted_subsidiaries]
         out["brand_domains"] = [b.to_dict() for b in result.brand_domains]
+        out["client_domains"] = [b.to_dict() for b in result.client_domains]
         out["summary"] = {
             "parents": len(result.accepted_parents),
             "subsidiaries": len(result.accepted_subsidiaries),
             "subsidiaries_with_domain": sum(1 for s in result.accepted_subsidiaries if s.domains),
             "subsidiaries_without_domain": sum(1 for s in result.accepted_subsidiaries if not s.domains),
             "brand_domains": len(result.brand_domains),
+            "client_domains": len(result.client_domains),
             "unconfirmed_claims_rejected": sum(1 for r in result.parents + result.subsidiaries if not r.accepted),
             "unconfirmed_brand_domains": len(result.brand_domains_unconfirmed),
         }
@@ -139,6 +141,11 @@ def to_text(result: Result, show_unconfirmed: bool = False) -> str:
         for b in brands:
             w(f"   - {b.domain}  ({', '.join(b.brands) or '-'}; confidence {b.confidence})")
             w(f"       verified by: {'; '.join(b.signals)}")
+        if result.client_domains:
+            w(f"3b. Domains the entity operates for its clients: {len(result.client_domains)}")
+            w("   Registered or run by the entity, but named after a client (not the entity's brands).")
+            for b in result.client_domains:
+                w(f"   - {b.domain}  (template {b.template}; confidence {b.confidence})")
         if result.related is not None:
             _related_text(w, result)
         if show_unconfirmed:
@@ -240,9 +247,9 @@ def to_csv(result: Result, show_unconfirmed: bool = False) -> str:
             "domain_notice": a.basis,
             "evidence_sources": "; ".join(a.related.sources),
         })
-    for b in result.brand_domains + (result.brand_domains_unconfirmed if show_unconfirmed else []):
+    for b in result.brand_domains + result.client_domains + (result.brand_domains_unconfirmed if show_unconfirmed else []):
         writer.writerow({
-            "relation": "brand-domain" if b.confidence else "unconfirmed-brand-domain",
+            "relation": ("client-domain" if b.template else "brand-domain") if b.confidence else "unconfirmed-brand-domain",
             "name": "; ".join(b.brands),
             "confidence": b.confidence or "",
             "domain": b.domain,

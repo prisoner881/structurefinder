@@ -14,6 +14,14 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.19.0] - 2026-11-30
+
+### Added
+- **Client domains.** Service providers register and run domains for their customers, named after them: hosted online banking for client banks and credit unions (`secure-<bank>…`, `<bank>ips…`), marketing e-mail for client brands (`<client>-email…`), client-branded merchandise stores and patient portals for pharmaceutical clients. Ownership signals (a named registrant, a registration contact at the provider's domain) rightly tie them to the provider, and with domainfinder 1.9 and the 0.18 contact signals a payment processor's brand list held some 60 of them. They are now listed separately (`client_domains`, text section 3b, CSV `client-domain`) instead of as the provider's brands. Detection is by name template: several of the entity's brand domains share a fixed prefix or suffix whose varying part names none of the entity's organisations, domains or brands (METHODOLOGY §6). Over the regression corpus it moved domains for four service providers only; brand families such as `<brand>-<country>` stay brands. Related-domain attributions are unchanged ("entity"), with the template added to the basis.
+
+### Regression harness
+- Snapshots and `regress.py diff` include the number of client domains.
+
 ## [0.18.1] - 2026-11-29
 
 ### Changed
