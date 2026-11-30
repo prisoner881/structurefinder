@@ -7,8 +7,9 @@ CLIENTS = ["firstcounty", "harborbank", "lakesidecu", "millcreekfcu", "pinevalle
 OWN = ["Acme Processing, Inc.", "Acme Card Services LLC"]
 
 
-def _templates(domains, names=OWN, own_domains=("acme.example",)):
-    return {(t.affix, t.position): t.domains for t in find_client_templates(list(domains), names, list(own_domains))}
+def _templates(domains, names=OWN, own_domains=("acme.example",), entity_names=None):
+    return {(t.affix, t.position): t.domains
+            for t in find_client_templates(list(domains), names, list(own_domains), entity_names)}
 
 
 def test_prefix_and_suffix_templates_name_clients():
@@ -46,6 +47,21 @@ def test_brand_families_are_not_client_templates():
                        "extra-outremer.com"]) == {}
     # a legal form as the fixed part names companies (joint ventures, affiliates), not clients
     assert _templates([f"{c}-llc.com" for c in CLIENTS]) == {}
+
+
+def test_entity_name_words_mark_the_entitys_own_naming():
+    products = ["sydney", "openroad", "livewell", "brightpath", "tonik", "vivity", "soundcare", "my360",
+                "fullcircle", "resolution"]
+    health = [f"{p}health.com" for p in products]
+    # "<product>health" for Example Health, Inc.: a word of the entity's own name as the fixed part
+    assert _templates(health, entity_names=["Example Health, Inc."]) == {}
+    assert _templates(health, entity_names=["Example Labs, Inc."]) != {}
+    # domains carrying the entity's distinctive first word ("quest" for Quest Diagnostics) are its own
+    quest = [f"{p}quest.com" for p in products]
+    assert _templates(quest, entity_names=["Quest Diagnostics Incorporated"]) == {}
+    # a common first word does not count ("american" in American Example Corp.)
+    american = [f"american{p}ips.com" for p in products]
+    assert _templates(american, entity_names=["American Example Corp."]) != {}
 
 
 def test_template_root_is_the_entitys_own_brand():

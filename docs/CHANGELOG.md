@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.20.2] - 2026-11-30
+
+### Fixed
+- **Client templates: the entity's own naming.** A health insurer's own product domains (`<product>health`, the last word of its own name) and a laboratory group's campaign domains (containing the first word of its name) were listed as operated for clients. A template whose fixed part is a word of the entity's or its group's own name is no longer a client template, and a domain containing the distinctive first word of the entity's name stays a brand domain (METHODOLOGY §6). Over all stored snapshots this removes exactly those two false templates; every other template is unchanged.
+
 ## [0.20.1] - 2026-11-30
 
 ### Fixed

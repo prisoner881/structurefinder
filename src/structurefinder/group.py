@@ -44,12 +44,7 @@ FINANCIAL_OWNER = re.compile(
     r"\b(government|ministry|state of|commonwealth of|republic of|kingdom of|united states of america|"
     r"municipal|city of|county of|province of|sovereign|pension|funds?|private equity|capital partners|"
     r"equity partners|investment partners|buyout|endowment|treasury)\b", re.I)
-# single leading words too common to show two companies are one business
-COMMON_LEAD = frozenset("""
-american national united first general international global new north south east west pacific atlantic
-southern northern central royal standard citizens community peoples people farmers union capital energy
-health us usa great golden premier advanced allied
-""".split())
+COMMON_LEAD = names.COMMON_LEAD
 
 
 @dataclass

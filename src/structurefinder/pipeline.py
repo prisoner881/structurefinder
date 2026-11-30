@@ -168,7 +168,8 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
                     + (result.group.top.org.all_names() if result.group else []),
                     list(entity.domains) + [f.domain for r in own for f in r.domains]
                     + (list(result.group.top.domains) if result.group else []),
-                    result.attributions)
+                    result.attributions,
+                    entity.org.all_names() + (result.group.top.org.all_names() if result.group else []))
 
     result.warnings = list(ctx.warnings)
     result.sources = dict(sorted(ctx.source_status.items()))

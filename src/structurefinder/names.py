@@ -82,6 +82,26 @@ solutions systems technologies technology company co corp inc ltd llc enterprise
 industries partners management capital ventures trust bank investments
 """.split())
 
+# single leading words too common to show two companies are one business
+COMMON_LEAD = frozenset("""
+american national united first general international global new north south east west pacific atlantic
+southern northern central royal standard citizens community peoples people farmers union capital energy
+health us usa great golden premier advanced allied
+""".split())
+
+
+def head_word(name: str | None) -> str | None:
+    """The distinctive first word of a name (\"quest\" for \"Quest Diagnostics Inc.\"): at least
+    four characters and not a word too common to identify a company, else None."""
+    tokens = core(name).split()
+    if not tokens:
+        return None
+    w = tokens[0]
+    if len(w) < 4 or w in COMMON_LEAD or w in GENERIC_WORDS:
+        return None
+    return w
+
+
 # words that mark a name as an organisation even without a legal form
 # ("SunTrust Bank", "Truist Foundation"), unlike a private individual's name
 ORGANISATION_WORDS = frozenset("""

@@ -82,11 +82,22 @@ def _extend(members: dict[str, str], affix: str, position: str) -> tuple[str, di
             affix = affix + ch
 
 
-def find_client_templates(domains: list[str], own_names: list[str], own_domains: list[str]) -> list[ClientTemplate]:
+def find_client_templates(domains: list[str], own_names: list[str], own_domains: list[str],
+                          entity_names: list[str] | None = None) -> list[ClientTemplate]:
     """Templates among ``domains`` (the entity's brand domains) whose varying parts
     name clients.  ``own_names``: the entity's and its subsidiaries' names (and
-    other names); ``own_domains``: the entity's and its subsidiaries' domains."""
+    other names); ``own_domains``: the entity's and its subsidiaries' domains;
+    ``entity_names``: the entity's (and its group's) own names, whose words mark
+    the entity's own naming style."""
     own: set[str] = set()
+    # the words of the entity's own name ("health" in "Example Health, Inc.") and its
+    # distinctive first word ("quest" in "Quest Diagnostics Inc.")
+    entity_words: set[str] = set()
+    for n in entity_names or []:
+        entity_words |= {w for w in names.core(n).split() if len(w) >= MIN_JOINED_AFFIX}
+        head = names.head_word(n)
+        if head:
+            own.add(head)
     for n in own_names:
         own |= {f for f in names.label_forms(n, holding=True) if f}
         own.add(names.brand_core(n).replace(" ", ""))
@@ -125,6 +136,8 @@ def find_client_templates(domains: list[str], own_names: list[str], own_domains:
         seen.add((affix, position))
         if affix.replace("-", "") in known or carries(affix, known_long, known):
             continue                                    # the fixed part is the entity's own name or brand
+        if affix.replace("-", "") in entity_words or any(w in entity_words for w in affix.split("-") if w):
+            continue                                    # a word of the entity's own name ("<x>health")
         if affix.replace("-", "") in NOT_CLIENT_WORDS or any(w in NOT_CLIENT_WORDS for w in affix.split("-")):
             continue                                    # an environment or marketing form ("test-…")
         if any(w and names.has_legal_suffix(f"Example {w}") for w in affix.split("-")):
@@ -161,11 +174,12 @@ def find_client_templates(domains: list[str], own_names: list[str], own_domains:
 
 
 def split_client_domains(brand_domains: list[BrandDomain], own_names: list[str], own_domains: list[str],
-                         attributions: list | None = None) -> tuple[list[BrandDomain], list[BrandDomain]]:
+                         attributions: list | None = None,
+                         entity_names: list[str] | None = None) -> tuple[list[BrandDomain], list[BrandDomain]]:
     """Move the brand domains that follow a client template to a separate list.
     Returns (brand domains, client domains).  The matching related-domain
     attributions (still to the entity) get the template added to their basis."""
-    templates = find_client_templates([b.domain for b in brand_domains], own_names, own_domains)
+    templates = find_client_templates([b.domain for b in brand_domains], own_names, own_domains, entity_names)
     by_domain = {d: t for t in templates for d in t.domains}
     brands, clients = [], []
     for b in brand_domains:
