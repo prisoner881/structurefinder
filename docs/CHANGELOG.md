@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.20.1] - 2026-11-30
+
+### Fixed
+- **Copyright-plus-registration rule (0.20.0) narrowed.** The two statements are not independent where a subsidiary's or brand's domain is registered to the parent and carries the parent's copyright, so the rule could have resolved such a domain to the parent. It now also requires the domain label to begin with the stated company's name (at least 4 characters). Corpus-wide, the client-template root rule of 0.19.4 was checked over all stored snapshots: it changes only the one family it was written for.
+
 ## [0.20.0] - 2026-11-30
 
 ### Added

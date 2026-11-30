@@ -194,11 +194,16 @@ def test_copyright_and_domain_registration_agree():
     # the copyright line and the domain's own registration/certificate both name the company
     w = {"domain:website-legal-name:copyright", "domain:registration-org"}
     acme = cand("ACME LEARNING, INC.", {"sec", "gleif"}, w, cik="1", lei="L1")
-    chosen, status, _how, _ = select([acme], None, "acmelearn.example")
+    chosen, status, _how, _ = select([acme], None, "acmelearning.example")
     assert status == "resolved" and chosen == [acme]
+    # the domain label may extend the name ("acmelearningonline")
+    assert select([acme], None, "acmelearningonline.example")[1] == "resolved"
     # two registry records with that exact name stay ambiguous
     namesake = cand("Acme Learning, Inc.", {"gleif"}, w, lei="L2", jurisdiction="US-NM")
-    assert select([acme, namesake], None, "acmelearn.example")[1] == "ambiguous"
+    assert select([acme, namesake], None, "acmelearning.example")[1] == "ambiguous"
+    # a brand's or subsidiary's domain registered to the parent and carrying its copyright
+    # does not resolve to the parent
+    assert select([acme], None, "brightquiz.example")[1] == "unresolved"
 
 
 def test_registration_org_anchor_only_corroborates_the_copyright_line():

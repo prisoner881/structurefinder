@@ -27,6 +27,9 @@ from .sources import gleif as gleif_mod
 from .sources import sec as sec_mod
 from .sources.website import SiteInfo, fetch_site
 
+# shortest company name a domain label may start with for the copyright-plus-registration rule
+MIN_LABEL_PREFIX = 4
+
 STRONG_DOMAIN_ANCHORS = {
     "domain:wikidata-website", "domain:website-jsonld-sameas", "domain:website-uk-company-number",
     "domain:wikidata-website-of-redirect-target",
@@ -520,6 +523,12 @@ class Resolver:
             def named_like_domain(c: Candidate, **kw) -> bool:
                 return any(labels & names.label_forms(n, **kw) for n in c.org.all_names())
 
+            def label_starts_with_name(c: Candidate) -> bool:
+                # the domain label begins with the company's name ("acmelearning" for Acme, Inc.)
+                return any(lab.startswith(f) for n in c.org.all_names()
+                           for f in names.label_forms(n, broad=True) if len(f) >= MIN_LABEL_PREFIX
+                           for lab in labels)
+
             strong = [c for c in pool if c.domain_anchors & STRONG_DOMAIN_ANCHORS]
             if strong:
                 pool = strong
@@ -533,8 +542,11 @@ class Resolver:
                             <= c.anchors
                             # the copyright line and the domain's own registration (RDAP
                             # registrant or certificate organisation) name the same legal
-                            # entity, which a registry (GLEIF/SEC) holds exactly
-                            or {"domain:website-legal-name:copyright", "domain:registration-org"} <= c.anchors
+                            # entity, which a registry (GLEIF/SEC) holds exactly, and the
+                            # domain is named after it (a subsidiary's or brand's domain is
+                            # often registered to the parent and carries its copyright)
+                            or ({"domain:website-legal-name:copyright", "domain:registration-org"} <= c.anchors
+                                and label_starts_with_name(c))
                             # the copyright holder is named like the domain and is an
                             # exchange-listed SEC filer of exactly that name ("PulteGroup, Inc"
                             # on pultegroup.com)
