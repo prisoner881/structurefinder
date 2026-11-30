@@ -41,6 +41,11 @@ def test_brand_families_are_not_client_templates():
     assert _templates([f"test-{c}.com" for c in CLIENTS] + [f"{c}staging.com" for c in CLIENTS * 2]) == {}
     # one programme in several regions: the template widens to the shared name
     assert _templates([f"impact-trailblazer{r}.com" for r in ("", "amer", "apac", "emea")]) == {}
+    # generic words as the varying part: the entity's own loyalty programme ("extra-bonus", "extra-reward")
+    assert _templates(["extra-bonus.com", "extra-program.com", "extra-program.example", "extra-reward.com",
+                       "extra-outremer.com"]) == {}
+    # a legal form as the fixed part names companies (joint ventures, affiliates), not clients
+    assert _templates([f"{c}-llc.com" for c in CLIENTS]) == {}
 
 
 def test_split_moves_client_domains_and_annotates_attributions():

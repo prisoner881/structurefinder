@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.19.2] - 2026-11-30
+
+### Fixed
+- **Client templates.** A manufacturer's loyalty programme (`extra-bonus`, `extra-program`, `extra-reward`, …) was listed as client domains, and in an older snapshot a construction group's joint-venture domains (`<name>-llc`) qualified as a template. A template whose varying parts are mostly generic words, or whose fixed part is a legal form, is no longer a client template (METHODOLOGY §6). Over the regression snapshots only the four service providers' templates remain.
+
 ## [0.19.1] - 2026-11-30
 
 ### Fixed

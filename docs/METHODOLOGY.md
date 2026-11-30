@@ -214,6 +214,8 @@ A confirmed brand domain is a client domain when its name follows a **template**
 - the template is widened while three quarters of its domains share the next character, so it ends where the names start to differ (`con-…` over `con-way…`, `impact-…` over `impact-trailblazer<region>`): one programme in several regions or variants is not a set of clients;
 - the fixed part is not the entity's name, a subsidiary's or the group's, nor the name of one of their domains or of the entity's brand domains (`<brand>-<country>` families stay brands), and none of its hyphen-separated words is such a name, however short;
 - the fixed part is not a word marking an environment or a marketing form of the entity's own sites (`test-…`, `staging-…`, `demo-…`, `my-…`, `get…`);
+- the fixed part is not a legal form (`<name>-llc`: such domains name companies, such as joint ventures, not client sites);
+- at most half of the varying parts are generic words (program, rewards, bonus, club, card, offers, shop, store, members, …): `extra-bonus`, `extra-program`, `extra-reward` are a programme of the entity's own, not sites named after clients;
 - a domain whose name carries the entity's (or a subsidiary's or the group's) own name stays a brand domain, as does one whose varying part contains another of the entity's brand-domain names (`<brand>-latam`).
 
 Detection only moves domains between two lists of domains the entity operates; it never adds or removes one.

@@ -34,6 +34,16 @@ test tests testing dev devel develop development stage stg staging qa uat sit pr
 demo sandbox beta alpha pilot train training int perf lab labs my get go try use join the
 """.split())
 
+# generic words: when they make up the varying parts ("extra-bonus", "extra-program",
+# "extra-reward"), the domains are a programme or campaign of the entity's own, not
+# sites named after clients
+GENERIC_VARIANTS = frozenset("""
+program programs programme programmes reward rewards bonus bonuses club clubs card cards point points
+offer offers deal deals promo promos promotion promotions shop shops store stores online app apps pay plus
+member members loyalty benefit benefits service services support info news partner partners portal portals
+account accounts gift gifts prize prizes win winner winners contest event events
+""".split())
+
 
 def _label(domain: str) -> str:
     return (registrable_domain(domain) or domain).split(".")[0]
@@ -117,6 +127,8 @@ def find_client_templates(domains: list[str], own_names: list[str], own_domains:
             continue                                    # the fixed part is the entity's own name or brand
         if affix.replace("-", "") in NOT_CLIENT_WORDS or any(w in NOT_CLIENT_WORDS for w in affix.split("-")):
             continue                                    # an environment or marketing form ("test-…")
+        if any(w and names.has_legal_suffix(f"Example {w}") for w in affix.split("-")):
+            continue                                    # "<name>-llc": companies (ventures, affiliates), not clients
         varying: dict[str, str] = {}
         for d, v in members.items():
             flat = v.replace("-", "")
@@ -126,6 +138,9 @@ def find_client_templates(domains: list[str], own_names: list[str], own_domains:
             varying[d] = flat
         if len(set(varying.values())) < (MIN_JOINED if joined else MIN_HYPHENATED):
             continue
+        parts = set(varying.values())
+        if 2 * sum(p in GENERIC_VARIANTS for p in parts) >= len(parts):
+            continue                                    # generic words: the entity's own programme
         t = ClientTemplate(affix, position, sorted(varying))
         for d in t.domains:     # the most widely shared template, then the longest
             if d not in best or (len(t.domains), len(t.affix)) > (len(best[d].domains), len(best[d].affix)):
