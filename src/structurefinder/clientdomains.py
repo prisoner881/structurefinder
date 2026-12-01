@@ -72,6 +72,17 @@ def _splits_a_word(members: dict[str, str], position: str) -> bool:
     return bool(nxt) and 2 * max(nxt.values()) > len(members)
 
 
+def _own_brand_parts(parts: set[str], affix: str, position: str, labels: dict[str, str]) -> int:
+    """How many varying parts name one of the entity's other domains, outside the template
+    ("dillons" in "dillonsgiftcards" beside dillons.example): such a template is the entity's
+    own scheme, one domain per brand or division, not one for clients."""
+    flat_affix = affix.replace("-", "")
+    others = {lab.replace("-", "") for lab in labels.values()}
+    others = {o for o in others if len(o) >= MIN_NAME
+              and not (o.endswith(flat_affix) if position == "suffix" else o.startswith(flat_affix))}
+    return sum(any(o.startswith(p) or p.startswith(o) for o in others) for p in parts)
+
+
 def _extend(members: dict[str, str], affix: str, position: str) -> tuple[str, dict[str, str]]:
     """Widen the affix while three quarters of the members share the next character: a template ends
     where the names start to differ ("con-" over "con-way…" becomes "con-way").
@@ -176,6 +187,8 @@ def find_client_templates(domains: list[str], own_names: list[str], own_domains:
         parts = set(varying.values())
         if 2 * sum(p in GENERIC_VARIANTS for p in parts) >= len(parts):
             continue                                    # generic words: the entity's own programme
+        if 3 * _own_brand_parts(parts, affix, position, labels) >= len(parts):
+            continue                                    # the entity's own brands ("<banner>giftcards")
         t = ClientTemplate(affix, position, sorted(varying))
         for d in t.domains:     # the most widely shared template, then the longest
             if d not in best or (len(t.domains), len(t.affix)) > (len(best[d].domains), len(best[d].affix)):

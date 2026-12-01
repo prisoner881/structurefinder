@@ -99,3 +99,14 @@ def test_word_tail_is_not_a_template():
     # a whole word after varied client names is still a template, however short
     shops = [f"{c}shop.com" for c in many[:10]]
     assert _templates(shops)[("shop", "suffix")] == sorted(shops)
+
+
+def test_template_over_the_entitys_own_brands_is_not_for_clients():
+    # "<banner>giftcards": most banners are also the entity's own domains (northfield.example,
+    # southbrookmarket.example…), so the template is the entity's own scheme, one per banner
+    banners = [f"{a}{b}" for a in ("north", "south", "east", "west") for b in ("field", "brook", "ridge")][:10]
+    cards = [f"{b}giftcards.com" for b in banners]
+    own_sites = [f"{b}market.com" for b in banners[:4]]
+    assert ("giftcards", "suffix") not in _templates(cards + own_sites)
+    # clients rarely have domains among the provider's own: a few matches do not decide
+    assert _templates(cards + own_sites[:2])[("giftcards", "suffix")] == sorted(cards)

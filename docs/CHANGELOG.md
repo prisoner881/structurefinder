@@ -16,6 +16,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: while a domainfinder run holds the store lock (a prefetch running ahead), each structurefinder worker keeps to a third of its usual share of SEC EDGAR's rate limit (`STRUCTUREFINDER_SEC_RATE_SHARE`, 0.20.5). A first version slowed every host this way, and two of the largest groups then exceeded the per-company time limit. domainfinder makes its own SEC requests at about 6.7 per second; together with four workers at their full share, SEC EDGAR's limit of 10 per second was exceeded and one company lost its Exhibit 21 subsidiaries to HTTP 429 responses.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.20.7] - 2026-12-01
+
+### Fixed
+- **Client templates over the entity's own brands.** A grocery group's corporate gift-card domains, one per store banner (`<banner>corporategiftcards`), were listed as operated for clients. When at least a third of a template's varying parts name another of the entity's own domains outside the template (by prefix, either way), the template is the entity's own scheme, one domain per brand or division, and its domains stay brand domains (METHODOLOGY §6). Over all stored snapshots this removes exactly that group's two templates; in every other template at most 16% of the varying parts match the entity's other domains.
+
 ## [0.20.6] - 2026-12-01
 
 ### Fixed
