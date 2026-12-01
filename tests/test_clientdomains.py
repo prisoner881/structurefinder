@@ -87,3 +87,15 @@ def test_split_moves_client_domains_and_annotates_attributions():
     c = clients[0].to_dict()
     assert c["template"] == "secure-<client>" and c["operated_for"] and "brands" not in c
     assert all(a.attributed_to == ENTITY and "operated for a client" in a.basis for a in attrs)
+
+
+def test_word_tail_is_not_a_template():
+    # "…collection", "…recognition", "…promotion": "tion" ends longer words, it is not a word of
+    # its own; most members continue it with the same letter
+    many = [f"{a}{b}" for a in ("north", "south", "east", "west") for b in ("field", "brook", "ridge")]
+    tails = ([f"{c}collection.com" for c in many[:7]] + [f"{c}recognition.com" for c in many[7:10]]
+             + [f"{c}promotion.com" for c in many[10:12]])
+    assert ("tion", "suffix") not in _templates(tails)
+    # a whole word after varied client names is still a template, however short
+    shops = [f"{c}shop.com" for c in many[:10]]
+    assert _templates(shops)[("shop", "suffix")] == sorted(shops)

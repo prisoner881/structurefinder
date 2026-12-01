@@ -16,6 +16,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: while a domainfinder run holds the store lock (a prefetch running ahead), each structurefinder worker keeps to a third of its usual share of SEC EDGAR's rate limit (`STRUCTUREFINDER_SEC_RATE_SHARE`, 0.20.5). A first version slowed every host this way, and two of the largest groups then exceeded the per-company time limit. domainfinder makes its own SEC requests at about 6.7 per second; together with four workers at their full share, SEC EDGAR's limit of 10 per second was exceeded and one company lost its Exhibit 21 subsidiaries to HTTP 429 responses.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.20.6] - 2026-12-01
+
+### Fixed
+- **Client templates: word tails.** An office-supplies group's merchandise domains ending in "…collection", "…recognition" and "…promotion" formed the template `<client>tion`, and a drug wholesaler's "…direct" and "…connect" domains formed `<client>ect`, so generic names (`merchandisecollection`, `onlinecollection`) and the wholesaler's own unit's domains were listed as operated for clients. A suffix written without a hyphen of up to 4 letters is no longer a template when more than half of its domains continue it with the same letter: it is the tail of a longer word (METHODOLOGY §6). Over all stored snapshots this removes exactly those two templates; every other template, including short ones such as `<client>ips`, `<client>fcu` and `<client>shop`, is unchanged.
+
 ## [0.20.5] - 2026-12-01
 
 ### Added

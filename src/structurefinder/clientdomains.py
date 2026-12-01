@@ -26,6 +26,7 @@ MIN_JOINED = 10         # domains sharing a suffix written without a hyphen ("�
 MIN_VARYING = 4         # characters in the varying part
 MIN_JOINED_AFFIX = 3    # characters in a suffix written without a hyphen
 MIN_NAME = 4            # shortest known label used in containment tests
+MAX_FRAGMENT = 4        # a suffix written without a hyphen up to this length may be a word's tail
 
 # words that mark an environment or a marketing form of the entity's own sites
 # ("test-<product>", "staging-<product>", "get<product>"), never a client template
@@ -58,6 +59,17 @@ class ClientTemplate:
     def describe(self) -> str:
         shape = f"{self.affix}<client>" if self.position == "prefix" else f"<client>{self.affix}"
         return f"name follows the template {shape}, shared by {len(self.domains)} of the entity's domains"
+
+
+def _splits_a_word(members: dict[str, str], position: str) -> bool:
+    """A short suffix written without a hyphen that most members continue with the same letter
+    is the tail of a longer word ("tion" in "…collection", "…recognition", "…promotion"), not
+    a word of its own: more than half of the varying parts end with one letter."""
+    nxt: dict[str, int] = defaultdict(int)
+    for v in members.values():
+        if v:
+            nxt[v[-1] if position == "suffix" else v[0]] += 1
+    return bool(nxt) and 2 * max(nxt.values()) > len(members)
 
 
 def _extend(members: dict[str, str], affix: str, position: str) -> tuple[str, dict[str, str]]:
@@ -134,6 +146,8 @@ def find_client_templates(domains: list[str], own_names: list[str], own_domains:
         if (affix, position) in seen:
             continue
         seen.add((affix, position))
+        if joined and len(affix) <= MAX_FRAGMENT and _splits_a_word(members, position):
+            continue                                    # the fixed part ends a longer word ("…tion")
         if affix.replace("-", "") in known or carries(affix, known_long, known):
             continue                                    # the fixed part is the entity's own name or brand
         if affix.replace("-", "") in entity_words or any(w in entity_words for w in affix.split("-") if w):
