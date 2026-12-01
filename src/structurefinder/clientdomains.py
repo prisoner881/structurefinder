@@ -72,12 +72,13 @@ def _splits_a_word(members: dict[str, str], position: str) -> bool:
     return bool(nxt) and 2 * max(nxt.values()) > len(members)
 
 
-def _own_brand_parts(parts: set[str], affix: str, position: str, labels: dict[str, str]) -> int:
-    """How many varying parts name one of the entity's other domains, outside the template
-    ("dillons" in "dillonsgiftcards" beside dillons.example): such a template is the entity's
-    own scheme, one domain per brand or division, not one for clients."""
+def _own_brand_parts(parts: set[str], affix: str, position: str, labels: set[str]) -> int:
+    """How many varying parts name one of the entity's other domains (``labels``: those
+    outside every client template), by prefix either way ("northfield" in
+    "northfieldgiftcards" beside northfieldmarket.example): such a template is the
+    entity's own scheme, one domain per brand or division, not one for clients."""
     flat_affix = affix.replace("-", "")
-    others = {lab.replace("-", "") for lab in labels.values()}
+    others = {lab.replace("-", "") for lab in labels}
     others = {o for o in others if len(o) >= MIN_NAME
               and not (o.endswith(flat_affix) if position == "suffix" else o.startswith(flat_affix))}
     return sum(any(o.startswith(p) or p.startswith(o) for o in others) for p in parts)
@@ -152,6 +153,7 @@ def find_client_templates(domains: list[str], own_names: list[str], own_domains:
 
     best: dict[str, ClientTemplate] = {}
     seen: set[tuple[str, str]] = set()
+    candidates: list[tuple[ClientTemplate, set[str]]] = []
     for (affix, position, joined), members in groups.items():
         affix, members = _extend(dict(members), affix, position)
         if (affix, position) in seen:
@@ -187,9 +189,14 @@ def find_client_templates(domains: list[str], own_names: list[str], own_domains:
         parts = set(varying.values())
         if 2 * sum(p in GENERIC_VARIANTS for p in parts) >= len(parts):
             continue                                    # generic words: the entity's own programme
-        if 3 * _own_brand_parts(parts, affix, position, labels) >= len(parts):
+        candidates.append((ClientTemplate(affix, position, sorted(varying)), parts))
+    # the entity's domains outside every candidate template (a client served in several
+    # templates, "secure-<bank>" and "<bank>-email", is not one of the entity's own brands)
+    templated = {d for t, _parts in candidates for d in t.domains}
+    untemplated = {labels[d] for d in labels if d not in templated}
+    for t, parts in candidates:
+        if 3 * _own_brand_parts(parts, t.affix, t.position, untemplated) >= len(parts):
             continue                                    # the entity's own brands ("<banner>giftcards")
-        t = ClientTemplate(affix, position, sorted(varying))
         for d in t.domains:     # the most widely shared template, then the longest
             if d not in best or (len(t.domains), len(t.affix)) > (len(best[d].domains), len(best[d].affix)):
                 best[d] = t
