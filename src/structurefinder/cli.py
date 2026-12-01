@@ -76,6 +76,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="comma-separated domains known to belong to the group (repeatable)")
     p.add_argument("--max-related-lookups", type=int, default=None,
                    help="maximum registrant (RDAP) lookups for related domains from plain lists (default: 300)")
+    p.add_argument("--max-tenant-references", type=int, default=None,
+                   help="maximum related domains whose Microsoft Entra tenant is used as a reference "
+                        "point for domain verification (default: 150)")
     p.add_argument("--max-related-orgs", type=int, default=None,
                    help="maximum GLEIF checks for organisations named on related domains (default: 40)")
     p.add_argument("--no-reverse-sec", action="store_true",
@@ -117,6 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         max_brand_lookups=args.max_brand_lookups,
         max_related_lookups=args.max_related_lookups,
         max_related_orgs=args.max_related_orgs,
+        max_tenant_references=args.max_tenant_references,
         domainfinder_min_score=args.domainfinder_min_score,
         cache_ttl_hours=args.cache_ttl,
         workers=args.workers,

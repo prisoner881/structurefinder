@@ -260,7 +260,7 @@ Matching order: an exact name match (legal form included) with the entity or an 
 
 Domains registered to a sister company (same parent) stay unconfirmed, unless the sister is a confirmed member of the entity's group (section 7a). Then they are attributed `group`.
 
-**Reference points.** Related domains operated by the entity are added to domain verification (redirects to them, their Entra tenants).
+**Reference points.** Related domains operated by the entity are added to domain verification (redirects to them, their Entra tenants). The Entra tenants of up to 150 of them are used (`--max-tenant-references`), so that large groups, whose subsidiaries are often administered in a divisional tenant that only a few group domains share, do not depend on where those domains fall in the list.
 
 ## 7a. Group context (climbing to the top of the group)
 

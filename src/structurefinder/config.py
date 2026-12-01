@@ -48,6 +48,9 @@ class Config:
     domainfinder_min_score: int = 70  # only domainfinder 'owned' domains scoring at least this
     max_related_lookups: int = 300   # RDAP registrant lookups for plain-list domains
     max_related_orgs: int = 40       # GLEIF checks for organisations named on related domains
+    # related domains whose Microsoft Entra tenant becomes a reference point for domain
+    # verification (one cached lookup each); a low cap makes results depend on list order
+    max_tenant_references: int = 150
     max_brand_lookups: int = 100
     reverse_sec_search: bool = True
     max_children_per_source: int = 2000

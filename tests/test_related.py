@@ -373,3 +373,22 @@ def test_local_presence_country():
     from structurefinder.jurisdictions import local_presence_country
     assert local_presence_country("acme.ca") == "CA" and local_presence_country("acme.com.au") == "AU"
     assert local_presence_country("acme.co.uk") is None and local_presence_country("acme.com") is None
+
+
+def test_tenant_reference_points_do_not_depend_on_list_order():
+    # a large related-domain list (alphabetical) with the subsidiaries' tenant near its end
+    from structurefinder.verify import DomainVerifier
+
+    class _Entra:
+        def tenant_id(self, d):
+            return {"zeta-facilities.example": "t-ops", "sub.example": "t-ops"}.get(d)
+
+    svc = type("Svc", (), {"ctx": Context(Config(cache_dir=None)), "entra": _Entra()})()
+    related = [f"acme-{i:02d}.example" for i in range(60)] + ["zeta-facilities.example"]
+    assert Config().max_tenant_references >= len(related)
+    v = DomainVerifier(svc, make_entity())
+    v.add_group_domains(related, own=False, max_tenants=Config().max_tenant_references)
+    assert v.tenant_signal("sub.example")
+    capped = DomainVerifier(svc, make_entity())
+    capped.add_group_domains(related, own=False, max_tenants=25)
+    assert capped.tenant_signal("sub.example") is None

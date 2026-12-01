@@ -137,7 +137,8 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
                 verifier.add_group_domains(result.group.top.domains)
                 build_profile(svc, result.group.top.org, result.group.top.domains, verifier.contact_profile)
             if analyzer:
-                verifier.add_group_domains(analyzer.entity_domains(), own=False)
+                verifier.add_group_domains(analyzer.entity_domains(), own=False,
+                                           max_tenants=config.max_tenant_references)
             accepted = result.accepted_parents + result.accepted_subsidiaries
             finder = DomainFinder(svc, entity, verifier)
             finder.run(accepted)

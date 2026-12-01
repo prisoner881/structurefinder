@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.20.3] - 2026-12-01
+
+### Fixed
+- **Entra reference tenants no longer depend on list order.** Only the first 25 related domains' Microsoft Entra tenants were used as reference points for domain verification. With a larger, alphabetically sorted domainfinder output, a construction group's divisional tenant (shared by only a few of its 69 related domains, all late in the alphabet) dropped out, and 13 subsidiaries lost the domains they had been verified by. Up to 150 related domains are now used (`--max-tenant-references`). Over the corpus, 125 of 271 companies have more than 25 related domains operated by the entity. Reference tenants only corroborate domains for relationships that are already accepted; they never create a relationship.
+
 ## [0.20.2] - 2026-11-30
 
 ### Fixed

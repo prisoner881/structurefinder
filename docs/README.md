@@ -13,7 +13,7 @@ It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Co
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
-Version: **0.20.2**. See the [changelog](CHANGELOG.md).
+Version: **0.20.3**. See the [changelog](CHANGELOG.md).
 
 ## Installation
 
@@ -144,6 +144,7 @@ Only domainfinder's **owned** domains with a score of at least 70 are used (`--d
 | `--domainfinder-min-score N` | Only use domainfinder owned domains scoring at least N (default 70) |
 | `--related-domains FILE` / `--related-domain LIST` | Plain lists of the group's domains; repeatable |
 | `--max-related-lookups N` / `--max-related-orgs N` | Limits for RDAP lookups on plain-list domains (300) and GLEIF checks of organisations named on them (40) |
+| `--max-tenant-references N` | Related domains whose Microsoft Entra tenant is used as a reference point for domain verification (150) |
 | `--norway-shareholders FILE` | Norwegian shareholder register file (Aksjonærregisteret, .csv or .zip) for Norwegian entities (env `STRUCTUREFINDER_NO_SHAREHOLDERS`) |
 | `--cvr-user USER` / `--cvr-password PW` | Danish CVR system-to-system credentials; dormant without them (env `STRUCTUREFINDER_CVR_USER` / `STRUCTUREFINDER_CVR_PASSWORD`) |
 | `--sam-key KEY` | SAM.gov public API key: immediate/highest owners reported by US federal contractors; dormant without a key (env `STRUCTUREFINDER_SAM_KEY`) |
