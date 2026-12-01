@@ -170,6 +170,7 @@ class Resolver:
     def __init__(self, svc: Services):
         self.svc = svc
         self.ctx = svc.ctx
+        self._registered: set[str] = set()   # the domain's registration organisations (canonical)
 
     # -- candidate builders ---------------------------------------------
     def _from_gleif(self, rec: dict, anchor: str | None = None) -> Candidate:
@@ -429,6 +430,8 @@ class Resolver:
         self._vet_wikidata_ids(cands, notes, domain)
         cands = merge_candidates(cands)
         self._mark_registration_org(cands, seed_orgs or [])
+        self._registered = {names.canonical(n) for n in seed_orgs or [] if names.has_legal_suffix(n)}
+        self._registered.discard("")
         self._apply_name_anchors(cands, name)
         relevant = [c for c in cands if c.anchors]
         relevant = self._enrich(relevant, notes)
@@ -470,6 +473,40 @@ class Resolver:
                     and registered & {names.canonical(n) for n in c.org.all_names()}):
                 c.anchors.add("domain:registration-org")
 
+    REGISTRY_IDS = ("lei", "cik", "ch_number", "rssd", "fdic_cert", "no_orgnr", "dk_cvr")
+
+    def _registered_legal_form(self, winner: Candidate, c: Candidate) -> bool:
+        """``c`` is the legal company behind a winner that has no registry identifier and
+        no legal form (a Wikidata item for the group or brand: "Acme Group"):
+        domainfinder's GLEIF match for the domain is ``c``, the domain's own registration
+        names ``c`` exactly, the winner's distinctive name is part of ``c``'s ("acme" in
+        "Deutsche Acme AG"), and no GLEIF parent of ``c`` carries that name too."""
+        if any(getattr(winner.org, k, None) for k in self.REGISTRY_IDS):
+            return False
+        if "domain:domainfinder-gleif" not in c.anchors or not c.org.lei:
+            return False
+        if not (getattr(self, "_registered", None) or set()) & {names.canonical(n) for n in c.org.all_names()}:
+            return False
+        if any(names.has_legal_suffix(n) for n in winner.org.all_names()):
+            return False        # the winner is itself a legal company ("Acme SpA"), not a group item
+        theirs = {w for n in c.org.all_names() for w in names.brand_core(n).split()}
+        cores = [set(core.split()) for core in (names.brand_core(n) for n in winner.org.all_names())
+                 if core and names.is_distinctive(core)]
+        if not any(core <= theirs for core in cores):
+            return False
+        heads = {h for h in (names.head_word(n) for n in winner.org.all_names()) if h}
+        # a GLEIF parent that also carries the name (or its distinctive first word:
+        # "Acme Sohn AG" above "Acme Pharma GmbH" for "Acme Ingelheim") is the group's top; the domain's
+        # registrant is then one of its operating companies, not the group
+        for level in ("direct", "ultimate"):
+            rec, _rel, _exc = self.svc.gleif.parent(c.org.lei, level)
+            if rec:
+                pname = ((rec.get("attributes") or {}).get("entity") or {}).get("legalName", {}).get("name", "")
+                above = {w for w in names.brand_core(pname).split()}
+                if any(core <= above for core in cores) or heads & above:
+                    return False
+        return True
+
     def _absorb_consistent(self, winner: Candidate, cands: list[Candidate], name: str | None,
                            notes: list[str]) -> Candidate:
         """Fold other candidates into the winner when they are clearly the same
@@ -492,13 +529,19 @@ class Resolver:
                 continue
             if not jurisdictions.compatible(winner.org.jurisdiction, c.org.jurisdiction):
                 continue
+            legal_form = False
             if not names.any_names_match(winner.org.all_names(), c.org.all_names()):
-                continue
+                legal_form = self._registered_legal_form(winner, c)
+                if not legal_form:
+                    continue
             # one record per registry: never absorb a second LEI/CIK/company number
             if any(getattr(c.org, k) and getattr(winner.org, k) for k in ("lei", "cik", "ch_number", "rssd")):
                 continue
             winner.absorb(c)
-            why = "same domain and matching name" if c.domain_anchors else "exact match for the supplied legal name"
+            why = ("the legal company behind it: the domain is registered to it and domainfinder's "
+                   "GLEIF match names it" if legal_form
+                   else "same domain and matching name" if c.domain_anchors
+                   else "exact match for the supplied legal name")
             notes.append(f"Linked '{c.org.name}' ({', '.join(sorted(c.sources))}) to the entity: {why}.")
         return winner
 

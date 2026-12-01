@@ -295,3 +295,73 @@ def test_top_of_group_with_same_named_records_lacking_parent_links():
     other = cand("Globex Corporation", {"gleif"}, D, lei="L-X")
     links = FakeLinks(gleif={"L-DE": "L-US", "L-NL": "L-US"})
     assert select([de, top, nl, other], None, "cargill.com", links)[1] == "ambiguous"
+
+
+def _absorb(winner, others, registered, links=None):
+    from structurefinder import names
+    resolver = Resolver.__new__(Resolver)
+    resolver.svc = links or FakeLinks()
+    resolver._registered = {names.canonical(n) for n in registered}
+    notes = []
+    return resolver._absorb_consistent(winner, [winner] + others, None, notes), notes
+
+
+def test_group_item_gets_the_registered_legal_company():
+    # the domain is listed by a Wikidata item for the group (no registry identifier);
+    # domainfinder's GLEIF match and the domain's registration name the legal company
+    def parties():
+        group = cand("Acme Group", {"wikidata"}, D, wikidata="QG")
+        legal = cand("Deutsche Acme Aktiengesellschaft", {"gleif"}, {"domain:domainfinder-gleif"},
+                     lei="L-ACME", jurisdiction="DE")
+        return group, legal
+    group, legal = parties()
+    won, notes = _absorb(group, [legal], ["Deutsche Acme Aktiengesellschaft"])
+    assert won.org.lei == "L-ACME" and "registered to it" in notes[-1]
+    # the registration names someone else: not folded in
+    group, legal = parties()
+    assert _absorb(group, [legal], ["Example Holdings Ltd"])[0].org.lei is None
+    # the winner has its own registry identifier: not folded in
+    group, legal = parties()
+    group.org.cik = "123"
+    assert _absorb(group, [legal], ["Deutsche Acme Aktiengesellschaft"])[0].org.lei is None
+    # the winner's name is not part of the legal company's name
+    other = cand("Example Group", {"wikidata"}, D, wikidata="QE")
+    _group, legal = parties()
+    assert _absorb(other, [legal], ["Deutsche Acme Aktiengesellschaft"])[0].org.lei is None
+    # the winner is itself a legal company ("Acme SpA"), not a group item
+    spa = cand("Acme SpA", {"wikidata"}, D, wikidata="QS")
+    _group, legal = parties()
+    assert _absorb(spa, [legal], ["Deutsche Acme Aktiengesellschaft"])[0].org.lei is None
+
+
+class ParentNamed(FakeLinks):
+    def __init__(self, parent_name):
+        super().__init__()
+        rec = {"id": "L-TOP", "attributes": {"entity": {"legalName": {"name": parent_name}}}}
+
+        class G:
+            def record(self, lei):
+                return None
+
+            def parent(self, lei, level):
+                return rec, None, None
+        self.gleif = G()
+
+
+def test_registered_operating_company_of_a_named_group_is_not_the_group():
+    # the domain is registered to an operating company whose GLEIF parent also carries the
+    # name: that parent is the group's top, so the group item does not take the company in
+    group = cand("Acme", {"wikidata"}, D, wikidata="QG")
+    pharma = cand("Acme Pharma GmbH & Co. KG", {"gleif"}, {"domain:domainfinder-gleif"}, lei="L-OP")
+    won, _ = _absorb(group, [pharma], ["Acme Pharma GmbH & Co. KG"], ParentNamed("Acme Sohn AG & Co. KG"))
+    assert won.org.lei is None
+    # ...also when the parent carries only the distinctive first word of a two-word name
+    group = cand("Acme Rivertown", {"wikidata"}, D, wikidata="QG")
+    pharma = cand("Acme Rivertown Pharma GmbH & Co. KG", {"gleif"}, {"domain:domainfinder-gleif"}, lei="L-OP")
+    won, _ = _absorb(group, [pharma], ["Acme Rivertown Pharma GmbH & Co. KG"], ParentNamed("C.H. Acme Sohn AG"))
+    assert won.org.lei is None
+    # a parent with another name (a family holding) does not stop it
+    group = cand("Acme", {"wikidata"}, D, wikidata="QG")
+    holding = cand("Acme Holding A/S", {"gleif"}, {"domain:domainfinder-gleif"}, lei="L-H")
+    won, _ = _absorb(group, [holding], ["Acme Holding A/S"], ParentNamed("Example Family Invest A/S"))
+    assert won.org.lei == "L-H"
