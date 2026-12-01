@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.20.4] - 2026-12-01
+
+### Fixed
+- **The parent of the companies listing a website.** An industrial group's domain stayed ambiguous: three of its national subsidiaries list the domain as their website in Wikidata, while the group's own item now lists a new brand's site, so the group itself was tied to the domain only on weaker evidence (domainfinder's GLEIF match, the domain's registration and the site's copyright line). When no candidate is the top of the group, a parent tied to the domain on that weaker evidence is now chosen (anchor `domain:parent-of-website-listers`), but only if it is the only such candidate, at least one of the companies listing the website is recorded below it, and each of the others is a record without an LEI or SEC CIK named after the parent or the domain label (METHODOLOGY §2). A listing company with its own identifiers that is not recorded below the parent, or an unrelated one, still leaves the result ambiguous. Resolving all 271 corpus companies with the old and the new rules changes exactly that one result.
+
 ## [0.20.3] - 2026-12-01
 
 ### Fixed

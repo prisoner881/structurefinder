@@ -170,6 +170,33 @@ def test_top_of_group_by_extended_name_without_identifiers():
     assert select([ala, other], None, "lung.org")[1] == "ambiguous"
 
 
+def test_parent_of_group_companies_listing_its_website():
+    # national subsidiaries list the parent's website; the parent itself is tied to the
+    # domain only by domainfinder's GLEIF match and the site's copyright line
+    parent = cand("ACME CORPORATION", {"gleif", "sec", "wikidata"},
+                  {"domain:domainfinder-gleif", "domain:website-legal-name:copyright"},
+                  lei="L-P", cik="77", wikidata="QP")
+    de = cand("Acme Deutschland Holding GmbH", {"wikidata"}, D, wikidata="QD")
+    india = cand("Acme (India)", {"wikidata"}, D, wikidata="QI")
+    italy = cand("AC Italia Holding", {"wikidata"}, D, wikidata="QT")
+    links = FakeLinks(ex21={"77": ("acc-p", ["Acme Deutschland Holding GmbH"])})
+    chosen, status, how, notes = select([de, india, italy, parent], None, "ac.example", links)
+    assert status == "resolved" and chosen == [parent] and how == "domain:parent-of-website-listers"
+    assert "chose their parent" in notes[-1]
+    # nothing recorded below the parent: names alone do not decide
+    assert select([india, italy, parent], None, "ac.example", FakeLinks())[1] == "ambiguous"
+    # a lister with its own identifiers that is not recorded below stays a conflict
+    other = cand("Acme Industries Inc.", {"sec", "wikidata"}, D, cik="88", wikidata="QO")
+    assert select([de, other, parent], None, "ac.example", links)[1] == "ambiguous"
+    # an unrelated lister (not named after the parent or the domain) stays a conflict
+    club = cand("Some Football Club", {"wikidata"}, D, wikidata="QF")
+    assert select([de, club, parent], None, "ac.example", links)[1] == "ambiguous"
+    # without its own evidence for the domain the parent is not considered
+    bare = cand("ACME CORPORATION", {"gleif", "sec", "wikidata"}, {"domain:website-legal-name:copyright"},
+                lei="L-P", cik="77", wikidata="QP")
+    assert select([de, india, bare], None, "ac.example", links)[1] == "ambiguous"
+
+
 def test_top_of_group_cycle_stays_ambiguous():
     a = cand("Alpha Holdings Inc.", {"wikidata"}, D, wikidata="QA")
     b = cand("Alpha Inc.", {"wikidata"}, D, wikidata="QB")

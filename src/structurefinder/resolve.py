@@ -529,12 +529,8 @@ class Resolver:
                            for f in names.label_forms(n, broad=True) if len(f) >= MIN_LABEL_PREFIX
                            for lab in labels)
 
-            strong = [c for c in pool if c.domain_anchors & STRONG_DOMAIN_ANCHORS]
-            if strong:
-                pool = strong
-            else:
-                pool = [c for c in pool
-                        if c.name_anchors or (not name and (
+            def weak_evidence(c: Candidate) -> bool:
+                return bool(c.name_anchors or (not name and (
                             c.anchors & {"domain:website-legal-name:jsonld-legalName", "domain:domainfinder-gleif"}
                             # the site's schema.org name and its copyright line agree on a name
                             # that a registry (GLEIF/SEC) holds exactly
@@ -551,7 +547,14 @@ class Resolver:
                             # exchange-listed SEC filer of exactly that name ("PulteGroup, Inc"
                             # on pultegroup.com)
                             or ("domain:website-legal-name:copyright" in c.anchors and "sec" in c.sources
-                                and named_like_domain(c))))]
+                                and named_like_domain(c)))))
+
+            strong = [c for c in pool if c.domain_anchors & STRONG_DOMAIN_ANCHORS]
+            weak = [c for c in pool if weak_evidence(c)]
+            if strong:
+                pool = strong
+            else:
+                pool = weak
             if len(pool) > 1:
                 # Tie-break: exactly one candidate whose name *is* the domain label
                 # (instagram.com -> "Instagram"; exeloncorp.com -> "Exelon").  Guards against
@@ -578,6 +581,16 @@ class Resolver:
                 top = self._group_top(pool, notes)
                 if top:
                     return [top], "resolved", "domain:top-of-group"
+                # several group companies list the domain as their website, and their
+                # common parent is tied to the domain on its own weaker evidence
+                # (domainfinder's GLEIF match, a legal name on the site, the domain's
+                # registration): the parent, if it is the only one
+                parent = self._parent_of_listers(pool, [c for c in weak if c not in pool], labels)
+                if parent is not None:
+                    notes.append(f"Several of its group companies list {domain} as their website "
+                                 f"({', '.join(c.org.name for c in pool)}); chose their parent, "
+                                 "which the domain itself also points to.")
+                    return [parent], "resolved", "domain:parent-of-website-listers"
                 # last resort: exactly one candidate is named like the domain once a
                 # trailing "Holdings", "Group", "International"... is dropped ("MGM Resorts
                 # International" on mgmresorts.com), and no other candidate is its parent
@@ -709,6 +722,44 @@ class Resolver:
                 if (len(tb) > len(ta) or (or_equal and len(tb) == len(ta))) and tb[:len(ta)] == ta:
                     return a
         return None
+
+    def _parent_of_listers(self, pool: list[Candidate], others: list[Candidate],
+                           labels: set[str]) -> Candidate | None:
+        """The one candidate among *others* (tied to the domain on weaker evidence) that
+        the group companies in *pool* listing the domain as their website belong to.
+
+        At least one of them must be recorded below it (GLEIF, Wikidata or Exhibit 21;
+        transitively); each of the rest must be a record without an LEI or SEC CIK
+        named as the parent's distinctive name, or the domain label, with more words
+        ("Acme (India)", "Acme Italia Holding" on acme.example).  The parent itself
+        is recorded below none of them."""
+        def named_after(p: Candidate, o: Candidate) -> bool:
+            if self._extends_name(p, o):
+                return True
+            return any(len(t) > 1 and t[0] in labels
+                       for t in (names.brand_core(n).split() for n in o.org.all_names()))
+
+        found = []
+        for p in others:
+            group = pool + [p]
+            links = self._parent_links(group)
+
+            def ancestors(c: Candidate) -> set[int]:
+                seen, todo = set(), list(links[id(c)])
+                while todo:
+                    x = todo.pop()
+                    if x not in seen:
+                        seen.add(x)
+                        todo.extend(links.get(x, {}))
+                return seen
+
+            if ancestors(p):
+                continue
+            below = [c for c in pool if id(p) in ancestors(c)]
+            rest = [c for c in pool if id(p) not in ancestors(c)]
+            if below and all(not c.org.lei and not c.org.cik and named_after(p, c) for c in rest):
+                found.append(p)
+        return found[0] if len(found) == 1 else None
 
     def _group_top(self, pool: list[Candidate], notes: list[str]) -> Candidate | None:
         """The top of the group when several of its companies list the domain.
