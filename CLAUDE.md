@@ -2,7 +2,7 @@
 
 ## Project rules
 
-- **Documentation lives in `docs/`.** It must contain at least `README.md` and `CHANGELOG.md`. Any further documentation goes in `docs/` too (currently `METHODOLOGY.md`, `SOURCES.md`, `OUTPUT.md`). Keep these up to date with every change that affects behaviour, sources, options or output.
+- **Documentation lives in `docs/`.** It must contain at least `README.md` and `CHANGELOG.md`. Any further documentation goes in `docs/` too (currently `METHODOLOGY.md`, `SOURCES.md`, `OUTPUT.md`, `HANDOFF.md`). Keep these up to date with every change that affects behaviour, sources, options or output.
 - **Version** is defined once, in `src/structurefinder/__init__.py` (`__version__`); `pyproject.toml` reads it from there. Every change gets a version bump and a `docs/CHANGELOG.md` entry:
   - each **major feature** → increment the second number and reset the third (0.1.3 → 0.2.0);
   - each **minor bug fix** → increment the third number (0.2.0 → 0.2.1);

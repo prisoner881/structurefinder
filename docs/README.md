@@ -181,6 +181,7 @@ More detail:
 - [METHODOLOGY.md](METHODOLOGY.md): resolution anchors, evidence tiers, acceptance rules, domain verification.
 - [SOURCES.md](SOURCES.md): each data source, what it is used for, rate limits and terms.
 - [OUTPUT.md](OUTPUT.md): JSON/CSV output reference.
+- [HANDOFF.md](HANDOFF.md): project handoff: current status, working environment, regression workflow, changes with their impact, open work, known limitations and domainfinder issues.
 
 ## Known limitations
 
