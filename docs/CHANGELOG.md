@@ -13,8 +13,13 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: domainfinder's SEC source (Exhibit 21 subsidiaries) is enabled for regression runs: `DOMAINFINDER_SEC_USER_AGENT` is taken from `STRUCTUREFINDER_CONTACT` when not set. Output already made without it is not rerun for that reason alone.
 - `tools/regress.py`: domainfinder runs one at a time across processes (a lock file in the store), so `regress.py df --sector 53,54,…` can produce output well ahead of `run`, in the order of the sectors given; it reports when each sector is done. Stored output is always unpacked afresh for each run.
 - `tools/regress.py`: the per-run domainfinder time limit (default one hour) can be raised with `SF_DF_TIMEOUT` (seconds), for the largest groups whose domainfinder runs take longer.
-- `tools/regress.py`: while a domainfinder run holds the store lock (a prefetch running ahead), each structurefinder worker keeps to a third of its usual share of every host's rate limit. domainfinder makes its own SEC requests at about 6.7 per second; together with four workers at their full share, SEC EDGAR's limit of 10 per second was exceeded and one company lost its Exhibit 21 subsidiaries to HTTP 429 responses.
+- `tools/regress.py`: while a domainfinder run holds the store lock (a prefetch running ahead), each structurefinder worker keeps to a third of its usual share of SEC EDGAR's rate limit (`STRUCTUREFINDER_SEC_RATE_SHARE`, 0.20.5). A first version slowed every host this way, and two of the largest groups then exceeded the per-company time limit. domainfinder makes its own SEC requests at about 6.7 per second; together with four workers at their full share, SEC EDGAR's limit of 10 per second was exceeded and one company lost its Exhibit 21 subsidiaries to HTTP 429 responses.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
+
+## [0.20.5] - 2026-12-01
+
+### Added
+- `STRUCTUREFINDER_SEC_RATE_SHARE=M`: a separate rate share for the SEC EDGAR hosts only (default: `STRUCTUREFINDER_RATE_SHARE`). SEC's limit of 10 requests per second applies per user across all tools, so when another tool (such as domainfinder) queries SEC at the same time, only the SEC hosts need to slow down (docs/SOURCES.md).
 
 ## [0.20.4] - 2026-12-01
 

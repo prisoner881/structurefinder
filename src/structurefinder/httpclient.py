@@ -38,6 +38,14 @@ HOST_INTERVALS = {
     "apps.irs.gov": 0.5,
 }
 DEFAULT_INTERVAL = 0.5  # any other host (company websites)
+SEC_HOSTS = frozenset({"data.sec.gov", "www.sec.gov", "efts.sec.gov"})
+
+
+def _share(value: str | None, default: int) -> int:
+    try:
+        return max(1, int(value)) if value else default
+    except ValueError:
+        return default
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 _SECRET_PARAMS = re.compile(r"((?:api_key|apikey|access-token|token|key)=)[^&\s'\"]+", re.I)
@@ -80,10 +88,11 @@ class HttpClient:
         self.timeout = timeout
         # When N structurefinder processes run side by side (batch runs), each keeps
         # to 1/N of every host's rate limit: STRUCTUREFINDER_RATE_SHARE=N.
-        try:
-            self.rate_share = max(1, int(os.environ.get("STRUCTUREFINDER_RATE_SHARE", "1")))
-        except ValueError:
-            self.rate_share = 1
+        self.rate_share = _share(os.environ.get("STRUCTUREFINDER_RATE_SHARE"), 1)
+        # SEC EDGAR's limit (10 requests per second) applies per user across all tools; when
+        # another tool queries SEC at the same time, the SEC hosts alone can take a smaller
+        # share: STRUCTUREFINDER_SEC_RATE_SHARE=M (default: the general share).
+        self.sec_rate_share = _share(os.environ.get("STRUCTUREFINDER_SEC_RATE_SHARE"), self.rate_share)
         self._local = threading.local()
         self._host_locks: dict[str, threading.Lock] = {}
         self._host_last: dict[str, float] = {}
@@ -106,7 +115,8 @@ class HttpClient:
     def _wait_for_host(self, host: str) -> None:
         with self._meta_lock:
             lock = self._host_locks.setdefault(host, threading.Lock())
-        interval = HOST_INTERVALS.get(host, DEFAULT_INTERVAL) * self.rate_share
+        share = self.sec_rate_share if host in SEC_HOSTS else self.rate_share
+        interval = HOST_INTERVALS.get(host, DEFAULT_INTERVAL) * share
         with lock:
             last = self._host_last.get(host, 0.0)
             delay = last + interval - time.monotonic()

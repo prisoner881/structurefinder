@@ -113,7 +113,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 
 ## Running several processes at once
 
-Rate limits are kept per process. When several structurefinder processes run side by side (batch or regression runs), set `STRUCTUREFINDER_RATE_SHARE` to the number of processes, so that together they stay within each host's limit (e.g. SEC's 10 requests per second). `tools/regress.py` sets it automatically, and triples it while a domainfinder run is in progress, because domainfinder makes its own SEC requests at about two thirds of SEC's limit.
+Rate limits are kept per process. When several structurefinder processes run side by side (batch or regression runs), set `STRUCTUREFINDER_RATE_SHARE` to the number of processes, so that together they stay within each host's limit (e.g. SEC's 10 requests per second). `STRUCTUREFINDER_SEC_RATE_SHARE` sets a separate share for the SEC hosts only (default: the general share), for when another tool queries SEC at the same time: SEC's limit applies per user across all tools. `tools/regress.py` sets both automatically; while a domainfinder run is in progress it triples the SEC share, because domainfinder makes its own SEC requests at about two thirds of SEC's limit.
 
 ## IRS Form 990 Schedule R (US non-profits)
 
