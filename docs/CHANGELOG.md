@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Documentation
 - README brought up to date: version line (it still said 0.6.0), domainfinder first in the usage examples, group context, current resolution and acceptance rules, tier-A/B sources, limitations for large private companies and image-only Exhibit 21s. The README's version line is now kept in step with each release (CLAUDE.md).
-- No documentation in `docs/` names specific companies any more, apart from the data sources the tool uses: README, METHODOLOGY, SOURCES, OUTPUT and this changelog (including past entries) use industry descriptors, reserved example domains and placeholder names and identifiers instead. The project rule in CLAUDE.md now covers all documentation.
+- No documentation in `docs/` names specific companies any more, apart from the data sources the tool uses: README, METHODOLOGY, SOURCES, OUTPUT and this changelog (including past entries) use industry descriptors, reserved example domains and placeholder names and identifiers instead. The project rule in CLAUDE.md now covers all documentation. The owner's own pipeline tools (domainfinder, Hypermass) stay named, like the data sources.
 
 ### Regression harness
 - `tools/regress.py`: stored domainfinder output is kept per domainfinder minor version. An output made by an older minor version than the installed domainfinder (1.8.x when 1.9.5 is installed; 1.9.1 output is kept) (its `tool` field against `domainfinder --version`) is produced again with the installed build before structurefinder runs; if that run fails, the older output is kept. `SF_DF_REFRESH=0` keeps stored outputs whatever their version.
