@@ -15,7 +15,9 @@ older minor version than the installed domainfinder (its "tool" field against `d
 1.8.x when 1.9.5 is installed, but not 1.9.1) is produced again with the installed build; if that fails,
 the older output is kept. SF_DF_REFRESH=0 keeps stored outputs whatever their version. domainfinder runs
 one at a time across processes (a lock in the store), so `df` can run well ahead of `run`. Its SEC source
-gets DOMAINFINDER_SEC_USER_AGENT, taken from STRUCTUREFINDER_CONTACT when unset.
+gets DOMAINFINDER_SEC_USER_AGENT, taken from STRUCTUREFINDER_CONTACT when unset. Each structurefinder
+process keeps to 1/workers of every host's rate limit (STRUCTUREFINDER_RATE_SHARE), and to a third of
+that while a domainfinder run holds the lock, since domainfinder makes its own SEC requests.
 
 Environment: STRUCTUREFINDER_CONTACT (required by SEC), SF_DOMAINFINDER (domainfinder executable,
 default "domainfinder"), SF_DF_STORE (overrides tools/domainfinder), SF_DF_TIMEOUT (seconds per domainfinder run,
@@ -149,6 +151,25 @@ def df_lock():
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
+def df_busy() -> bool:
+    """Whether another process is running domainfinder now (holds the store lock)."""
+    try:
+        with open(DF_STORE / ".lock", "a") as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(f, fcntl.LOCK_UN)
+            return False
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+
+
+# domainfinder paces SEC EDGAR like structurefinder (one request per 0.15 s, about 6.7 per
+# second); while it runs alongside, the structurefinder workers together keep to a third of
+# that, so both stay inside SEC's 10 requests per second.
+DF_BUSY_SHARE = 3
+
+
 def ensure_domainfinder(jobs: list[dict], work: Path) -> None:
     """Run domainfinder for every company whose output is not in the store yet, or was made by an
     older minor version (serially, also across processes, so that domainfinder's own sources are
@@ -216,7 +237,9 @@ def run(outdir: Path, only: set[str] | None, workers: int, extra: list[str]) -> 
         t = time.time()
         with open(outdir / f"{tag}.json", "w") as o, open(outdir / f"{tag}.err", "w") as e:
             try:
-                rc = subprocess.call(args, stdout=o, stderr=e, env=env, timeout=2400)
+                share = workers * (DF_BUSY_SHARE if df_busy() else 1)
+                rc = subprocess.call(args, stdout=o, stderr=e, timeout=2400,
+                                     env=dict(env, STRUCTUREFINDER_RATE_SHARE=str(share)))
             except subprocess.TimeoutExpired:
                 rc = "timeout"
         try:
