@@ -194,6 +194,7 @@ domainfinder 1.9.5 finds far fewer owned domains for some large groups than 1.7.
 | An electric cooperative (22) | Organisation name taken from the copyright line (an abbreviation) finds no GLEIF match; 1.7.0 matched the cooperative's full legal name | Entity unresolved; 3 subsidiaries lost |
 | A technology holding company and a Latin American telecoms group (51) | Zero owned domains | No brand domains from domainfinder |
 | A cable and media group (51) | Exits with status 3 | Check its stored output |
+| An online retailer (44-45), 1.9.16 | Its cloud division's domains are never candidates: the cloud's resource domain is on domainfinder's common-third-party skip list although it is registered to the seed's own organisation, and the cloud brand's own domain is reachable only through links on two owned domains' pages, which the second pass does not follow (it follows CSP and redirect targets) | The cloud subsidiary shows only the retailer's own domain |
 
 Common thread: in several cases the lost domains **redirect to the seed**, which 1.7.0 scored as strong evidence. The runs went through a TLS-intercepting proxy, which may affect certificate-based evidence; worth ruling out before blaming the scoring.
 
