@@ -91,3 +91,42 @@ def test_related_domains_in_reports():
     assert "4. Related domains supplied: 1" in report.to_text(res)
     rows = list(csv.DictReader(io.StringIO(report.to_csv(res))))
     assert any(r["relation"] == "related-domain:entity" and r["domain"] == "acme-old.com" for r in rows)
+
+
+def test_research_list_needs_tier_a_and_two_source_families():
+    from structurefinder.aggregate import needs_domain_research
+    sec = Evidence("sec", "sec:exhibit21", "A", "Listed in Exhibit 21")
+    gleif = Evidence("gleif", "gleif:direct-child-relationship", "A", "GLEIF parent")
+    wd = Evidence("wikidata", "wikidata:P355", "B", "has subsidiary")
+    hint = Evidence("website", "website:link", "C", "linked from the site")
+
+    def sub(evidence, confidence="high", domains=(), accepted=True):
+        return Relationship(SUBSIDIARY, OrgRef("Acme Example GmbH"), ["direct"], confidence, list(evidence), accepted,
+                            domains=list(domains))
+    assert needs_domain_research(sub([sec, gleif]))
+    assert needs_domain_research(sub([gleif, wd]))
+    assert not needs_domain_research(sub([sec]))                       # one source family only
+    assert not needs_domain_research(sub([sec, hint]))                 # a tier-C hint does not count
+    assert not needs_domain_research(sub([wd, Evidence("website", "w", "B", "s")], confidence="medium"))
+    assert not needs_domain_research(sub([sec, gleif], domains=[DomainFinding("acmeexample.com", "m", [])]))
+    assert not needs_domain_research(sub([sec, gleif], accepted=False))
+    parent = Relationship(PARENT, OrgRef("Acme Top"), ["direct"], "high", [sec, gleif], True)
+    assert not needs_domain_research(parent)
+
+
+def test_research_list_in_every_output():
+    result = make_result()
+    gleif = Evidence("gleif", "gleif:direct-child-relationship", "A", "GLEIF parent")
+    result.subsidiaries[1].evidence.append(gleif)          # Acme Holdings B.V.: SEC + GLEIF, no domain
+    d = json.loads(report.to_json(result))
+    assert d["summary"]["research_needed"] == 1
+    listed = d["research_needed"]["subsidiaries_without_domain"]
+    assert [x["name"] for x in listed] == ["Acme Holdings B.V."]
+    assert listed[0]["source_families"] == ["gleif", "sec"] and "further research" in d["research_needed"]["note"]
+    text = report.to_text(result)
+    assert "5. Needs further research" in text and "Acme Holdings B.V. [NL]  (sources: gleif, sec)" in text
+    rows = {r["name"]: r for r in csv.DictReader(io.StringIO(report.to_csv(result))) if r["relation"] == "subsidiary"}
+    assert rows["Acme Holdings B.V."]["needs_research"] == "yes" and rows["Acme Labs LLC"]["needs_research"] == ""
+    # one source family only: nothing listed
+    d = json.loads(report.to_json(make_result()))
+    assert d["summary"]["research_needed"] == 0 and d["research_needed"]["subsidiaries_without_domain"] == []

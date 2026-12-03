@@ -6,6 +6,7 @@ import csv
 import io
 import json
 
+from .aggregate import needs_domain_research, source_families
 from .models import Relationship
 from .pipeline import Result
 
@@ -38,6 +39,11 @@ def to_dict(result: Result, show_unconfirmed: bool = False) -> dict:
             "client_domains": len(result.client_domains),
             "unconfirmed_claims_rejected": sum(1 for r in result.parents + result.subsidiaries if not r.accepted),
             "unconfirmed_brand_domains": len(result.brand_domains_unconfirmed),
+            "research_needed": len(result.research_needed),
+        }
+        out["research_needed"] = {
+            "note": RESEARCH_NOTE,
+            "subsidiaries_without_domain": [_research_dict(s) for s in result.research_needed],
         }
         if result.group:
             out["group"] = result.group.to_dict()
@@ -71,6 +77,21 @@ def to_dict(result: Result, show_unconfirmed: bool = False) -> dict:
     out["warnings"] = result.warnings
     out["sources"] = result.sources
     return out
+
+
+RESEARCH_NOTE = ("Needs further research: these subsidiaries belong to the entity beyond reasonable doubt "
+                 "(a tier-A source and at least two independent source families), but no domain could be "
+                 "found or verified for them. They may have none, share the entity's domains, or use a "
+                 "domain the sources do not reveal.")
+
+
+def _research_dict(r: Relationship) -> dict:
+    d = r.org.to_dict()
+    d["relationship"] = r.levels
+    d["confidence"] = r.confidence
+    d["source_families"] = source_families(r)
+    d["evidence"] = [e.to_dict() for e in r.evidence]
+    return d
 
 
 def to_json(result: Result, show_unconfirmed: bool = False) -> str:
@@ -148,6 +169,14 @@ def to_text(result: Result, show_unconfirmed: bool = False) -> str:
                 w(f"   - {b.domain}  (template {b.template}; confidence {b.confidence})")
         if result.related is not None:
             _related_text(w, result)
+        research = result.research_needed
+        w("")
+        w(f"5. Needs further research: subsidiaries with very strong ownership evidence but no domain: {len(research)}")
+        if research:
+            w("   Tier-A source and at least two independent source families; no domain found or verified.")
+            for r in research:
+                j = f" [{r.org.jurisdiction}]" if r.org.jurisdiction else ""
+                w(f"   - {r.org.name}{j}  (sources: {', '.join(source_families(r))})")
         if show_unconfirmed:
             rejected = [r for r in result.parents + result.subsidiaries if not r.accepted]
             if rejected:
@@ -197,7 +226,7 @@ def _rel_text(w, r: Relationship) -> None:
 
 CSV_FIELDS = ["relation", "name", "jurisdiction", "relationship", "confidence", "domain", "all_domains",
               "domain_status", "domain_notice", "lei", "cik", "wikidata", "uk_company_number", "rssd", "fdic_cert", "ein", "no_orgnr", "dk_cvr",
-              "evidence_sources", "evidence_urls"]
+              "evidence_sources", "evidence_urls", "needs_research"]
 
 
 def to_csv(result: Result, show_unconfirmed: bool = False) -> str:
@@ -236,6 +265,7 @@ def to_csv(result: Result, show_unconfirmed: bool = False) -> str:
             "dk_cvr": ids.get("dk_cvr", ""),
             "evidence_sources": " ".join(sorted({f"{e.source}:{e.tier}" for e in r.evidence})),
             "evidence_urls": " ".join(dict.fromkeys(e.url for e in r.evidence if e.url)),
+            "needs_research": "yes" if id(r) not in group_ids and needs_domain_research(r) else "",
         })
     for a in result.attributions:
         writer.writerow({

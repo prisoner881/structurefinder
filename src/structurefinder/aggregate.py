@@ -15,7 +15,7 @@ Tier-C evidence never counts.
 from __future__ import annotations
 
 from . import jurisdictions, matching, names
-from .models import (DIRECT, INDIRECT, PARENT, TIER_A, TIER_B, ULTIMATE, UNSPECIFIED, Claim,
+from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, ULTIMATE, UNSPECIFIED, Claim,
                      OrgRef, Relationship)
 
 SOURCE_NAME_PRIORITY = {"sec": 0, "companies_house": 1, "gleif": 2, "wikidata": 3, "website": 4}
@@ -84,6 +84,24 @@ def _levels(relation: str, claims: list[Claim]) -> list[str]:
 def _display_name(org: OrgRef, claims: list[Claim]) -> str:
     by_source = sorted(claims, key=lambda c: SOURCE_NAME_PRIORITY.get(c.evidence.source, 9))
     return names.display_name(*[c.org.name for c in by_source], org.name)
+
+
+# subsidiaries listed for further research: accepted on a tier-A source AND supported by at
+# least this many independent source families (tier A or B)
+RESEARCH_MIN_FAMILIES = 2
+
+
+def source_families(rel: Relationship) -> list[str]:
+    """The independent source families (tier A or B) that support a relationship."""
+    return sorted({e.source for e in rel.evidence if e.tier in (TIER_A, TIER_B)})
+
+
+def needs_domain_research(rel: Relationship) -> bool:
+    """An accepted subsidiary whose ownership is beyond doubt but for which no domain was
+    found: high confidence (a tier-A source) and at least two independent source families
+    (e.g. GLEIF and SEC Exhibit 21).  It belongs to the entity; its domain needs research."""
+    return (rel.accepted and rel.relation == SUBSIDIARY and not rel.domains
+            and rel.confidence == "high" and len(source_families(rel)) >= RESEARCH_MIN_FAMILIES)
 
 
 def decide(relation: str, org: OrgRef, claims: list[Claim]) -> Relationship:

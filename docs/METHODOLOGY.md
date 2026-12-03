@@ -163,6 +163,7 @@ Domains are looked up for every **accepted** parent and subsidiary.
 
    A website that shows only the legal name is not enough, because another company with the same name in another state could own that domain.
 3. If nothing is found, the relationship is still reported with `domain_status: "not_found"` and the notice **"Domain could not be obtained."** Organisations beyond `--max-domain-lookups` get `domain_status: "not_attempted"` and an explanatory notice.
+4. **Needs further research.** An accepted subsidiary without a domain is also listed in `research_needed` when its ownership is beyond reasonable doubt: it is accepted at high confidence (a tier-A source) **and** supported by at least two independent source families at tier A or B (for example GLEIF and SEC Exhibit 21, or GLEIF and Wikidata). Those companies belong to the entity; what is missing is their domain, which a person can look for. They may have none (holding, finance and service companies often do not), share the entity's own domains, or use one the sources do not reveal. Subsidiaries accepted on a single source family are not listed, nor are group members, parents or unconfirmed claims. The list changes nothing about acceptance or domain discovery.
 
 Each domain lists the method and the verification signals that support it.
 

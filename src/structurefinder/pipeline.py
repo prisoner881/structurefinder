@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from . import __version__
 from . import domains as dom
-from .aggregate import aggregate, drop_contradictions, parent_status
+from .aggregate import aggregate, drop_contradictions, needs_domain_research, parent_status
 from .attribution import ENTITY, UNDETERMINED, Attribution, RelatedAnalyzer
 from .brands import BrandDomainFinder
 from .clientdomains import split_client_domains
@@ -54,6 +54,11 @@ class Result:
     @property
     def accepted_subsidiaries(self) -> list[Relationship]:
         return [s for s in self.subsidiaries if s.accepted]
+
+    @property
+    def research_needed(self) -> list[Relationship]:
+        """Accepted subsidiaries with very strong ownership evidence but no domain."""
+        return [s for s in self.subsidiaries if needs_domain_research(s)]
 
 
 def run(name: str | None, domain: str | None, config: Config | None = None,

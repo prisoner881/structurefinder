@@ -3,7 +3,7 @@
 `structurefinder` is a best-effort Python tool that takes a company name and/or root domain and answers two questions:
 
 1. **Is the company a subsidiary of another company?** If so, which one(s).
-2. **Is the company a parent of subsidiaries?** If so, which ones, and a **web domain for each subsidiary** where one can be found. If no domain is found, the subsidiary is still listed with the notice *"Domain could not be obtained."*
+2. **Is the company a parent of subsidiaries?** If so, which ones, and a **web domain for each subsidiary** where one can be found. If no domain is found, the subsidiary is still listed with the notice *"Domain could not be obtained."* Subsidiaries whose ownership is beyond reasonable doubt (a tier-A source and at least two independent source families) but which have no domain are also collected in a **"needs further research"** list.
 
 When the company belongs to a larger group of the same business (for example, a national operating company of a logistics group), it also **climbs to the top of the group** and lists the group's other members, kept separate from the company's own subsidiaries.
 
@@ -13,7 +13,7 @@ It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Co
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
-Version: **0.20.9**. See the [changelog](CHANGELOG.md).
+Version: **0.21.0**. See the [changelog](CHANGELOG.md).
 
 ## Installation
 
@@ -171,7 +171,7 @@ Exit codes: `0` when the entity was resolved, `2` for a usage error, and `3` whe
    - **B**: credible but noisy. Wikidata, the company website, GLEIF entity-supplied data, name-based SEC matches, SAM.gov, FCC, BrokerCheck, domain registration.
    - **C**: hints only.
 3. **Accept** a relationship only with at least one tier-A source (high confidence), a current self-reported GLEIF relationship, or at least two independent source families at tier B (medium confidence). A single source such as Wikidata on its own is never enough.
-4. **Find domains** for accepted relationships. Stated websites come first. Otherwise a few candidate domains are guessed from the name and kept only if verified, for example by sharing the parent's Microsoft Entra tenant, being registered to the parent, or the site naming the parent.
+4. **Find domains** for accepted relationships. Stated websites come first. Otherwise a few candidate domains are guessed from the name and kept only if verified, for example by sharing the parent's Microsoft Entra tenant, being registered to the parent, or the site naming the parent. Subsidiaries with very strong ownership evidence but no domain are listed for further research.
 5. **Find brand/product domains** the company operates itself, including those of merged predecessors. Candidates come from Wikidata, from FDIC merger history for banks, and from the company's current and former names. Each is confirmed independently before it is reported.
 6. **Group context.** If the entity has a parent of the same business (a strong link, and a shared name or domain), the tool climbs to the top of the group (at most `--max-group-depth` levels) and lists the group's members.
 7. **Related domains.** The domains domainfinder found are attributed to the legal entities that operate them.

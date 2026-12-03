@@ -43,7 +43,16 @@
     "brand_domains": 17,
     "client_domains": 0,
     "unconfirmed_claims_rejected": 36,
-    "unconfirmed_brand_domains": 5
+    "unconfirmed_brand_domains": 5,
+    "research_needed": 3
+  },
+  "research_needed": {                         // accepted subsidiaries with very strong evidence but no domain
+    "note": "Needs further research: these subsidiaries belong to the entity beyond reasonable doubt ...",
+    "subsidiaries_without_domain": [
+      {"name": "Acme Holdings B.V.", "identifiers": {"lei": "..."}, "jurisdiction": "NL",
+       "relationship": ["direct"], "confidence": "high", "source_families": ["gleif", "sec"],
+       "evidence": [ <evidence>, ... ]}
+    ]
   },
   "related_domains": {                         // only when related domains were supplied
     "inputs": {"domainfinder": [{"file": "df_run1.json", "seed": "examplebank.example", "owned_used": 42,
@@ -154,13 +163,15 @@ A domain the entity registers or runs for one of its clients (METHODOLOGY §6, "
 
 ## Text
 
-A human-readable summary: the entity, then "1. Is it a subsidiary?", "2. Is it a parent?" (each relationship with its domain or the notice, and evidence tiers), "2b. Group" (the group top, how it was reached, and the group members), "3. Brand/product domains" (each domain with its brands, confidence and verification), "3b. Domains the entity operates for its clients" (when there are any) and, when related domains were supplied, "4. Related domains" (grouped by attribution), followed by warnings and source status.
+A human-readable summary: the entity, then "1. Is it a subsidiary?", "2. Is it a parent?" (each relationship with its domain or the notice, and evidence tiers), "2b. Group" (the group top, how it was reached, and the group members), "3. Brand/product domains" (each domain with its brands, confidence and verification), "3b. Domains the entity operates for its clients" (when there are any) and, when related domains were supplied, "4. Related domains" (grouped by attribution), and "5. Needs further research" (accepted subsidiaries with very strong ownership evidence but no domain, each with its source families), followed by warnings and source status.
 
 ## CSV
 
 One row per accepted parent/subsidiary (`relation` = `parent` / `subsidiary`) and group member (`relation` = `group_member`), then one per related domain (`relation` = `related-domain:<attribution>`, `name` = operating organisation, `domain_notice` = basis), then one per confirmed brand domain (`relation` = `brand-domain`; `name` lists the brands) and client domain (`relation` = `client-domain`). With `--show-unconfirmed`, `unconfirmed-*` rows are added. Columns:
 
-`relation, name, jurisdiction, relationship, confidence, domain, all_domains, domain_status, domain_notice, lei, cik, wikidata, uk_company_number, rssd, fdic_cert, ein, no_orgnr, dk_cvr, evidence_sources, evidence_urls`
+`relation, name, jurisdiction, relationship, confidence, domain, all_domains, domain_status, domain_notice, lei, cik, wikidata, uk_company_number, rssd, fdic_cert, ein, no_orgnr, dk_cvr, evidence_sources, evidence_urls, needs_research`
+
+`needs_research` is `yes` on a subsidiary row that is in the "needs further research" list (JSON `research_needed`), and empty otherwise.
 
 ## Exit codes
 
