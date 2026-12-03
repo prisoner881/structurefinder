@@ -4,14 +4,14 @@ As of 2026-12-01.
 
 ## Status at a glance
 
-structurefinder is at **0.20.9**, committed and pushed on branch `claude/pensive-newton-33opjq` of `prisoner881/structurefinder`; all offline tests pass. The final per-sector regression pass is one sector (finance) from done.
+structurefinder is at **0.21.0**, committed and pushed on branch `claude/pensive-newton-33opjq` of `prisoner881/structurefinder`; all offline tests pass. The final per-sector regression pass is one sector (finance) from done.
 
 | Item | State |
 | --- | --- |
-| domainfinder runs for the whole corpus (271 companies, 1.9.5) | Done; outputs committed in `tools/domainfinder/` |
+| domainfinder runs for the whole corpus (271 companies, 1.9.5) | Done; outputs committed in `tools/domainfinder/`. domainfinder is now 1.9.16 (a patch release, so stored 1.9.5 outputs stay); the software company in sector 51 was rerun on 1.9.16 |
 | Final sector reruns 11, 21, 22, 23, 31-33, 42, 44-45, 48-49 | Done and analysed |
 | Sector 51 (information) | Done (part on 0.20.8, part on 0.20.9); all 37 resolve, no lost relationships; brand-domain drops not yet traced |
-| Sector 52 (finance) | Running on 0.20.9 when this was written (`final.sh 52`) |
+| Sector 52 (finance) | Final rerun interrupted by a container restart after 4 of 20 companies; rerun it |
 | Sectors 53 to 92 | Analysed earlier on 0.19.x/0.20.x; not rerun on 0.20.9 |
 | Scoring of evaluation loops 4 and 5 | Not started |
 | Final recap of all changes for the project owner | Not started (the change table below is its raw material) |
@@ -105,6 +105,7 @@ The session took structurefinder from 0.17.x to 0.20.9: one new evidence type (r
 
 | Version | Change | Why | Measured impact |
 | --- | --- | --- | --- |
+| 0.21.0 | "Needs further research" list: accepted subsidiaries with a tier-A source and at least two independent source families but no domain (JSON `research_needed`, text section 5, CSV `needs_research`) | The owner asked for a list of certain subsidiaries whose domains need a person to find | 1,826 of 36,939 domainless subsidiaries listed, at 112 of 271 companies |
 | 0.20.9 | A group item with no registry identifier or legal form takes in the legal company that domainfinder's GLEIF match and the domain's registration both name, unless a same-named GLEIF parent sits above it | An airline group resolved to a bare Wikidata group item; its own legal company showed as unconfirmed and its domains were lost | 4 of 271 resolutions change, each gaining the group top's LEI |
 | 0.20.8 | Own-brand template check compares only with domains outside every client template | 0.20.7 would have hidden templates of providers serving one client in several templates | Same corpus result as intended for 0.20.7 |
 | 0.20.7 | Template over the entity's own brands (a third of varying parts match its other domains) is not a client template | A grocery group's per-banner gift-card sites were listed as client domains | Removes that group's 2 templates; all others at most 16% |
@@ -157,7 +158,7 @@ Against the 0.17.2 baseline, every rerun sector gained subsidiaries with a domai
 
 The next owner finishes the finance sector, scores the two newest evaluation loops, and writes the owner's recap; nothing else is half done in the code.
 
-- [ ] **Sector 52 (finance):** analyse `f_52.diff` and `f_52.prev.diff` when `final.sh 52` prints "done 52"; triage as in the workflow; commit any new domainfinder outputs.
+- [ ] **Sector 52 (finance):** rerun it (`final.sh 52`; the first attempt was cut off by a container restart), then analyse `f_52.diff` and `f_52.prev.diff`; triage as in the workflow; commit any new domainfinder outputs.
 - [ ] **Sector 51 leftovers:** trace the brand-domain drops against the previous run (a hosting provider 39 to 31, a CRM vendor 155 to 145 brand domains, the latter partly moved to 11 client domains); check the new marketing e-mail client template.
 - [ ] **Sectors 53 to 92 on 0.20.9:** optional rerun; they were analysed on 0.19.0 to 0.20.2, so the 0.20.3 to 0.20.9 fixes are untested there except through corpus-wide checks.
 - [ ] **Score evaluation loops 4 and 5** with `score_expect.py <snapshot dir> 4|5` (scores each corpus entry's `expect` answer key: an expected subsidiary counts as found if its distinctive words appear in a found name or its compacted name in a found domain). Loop 4: 22 private companies; loop 5: 18 telecoms and hosting providers.
