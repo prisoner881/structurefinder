@@ -19,6 +19,8 @@ class Context:
             cache_dir=config.cache_dir,
             ttl_seconds=config.cache_ttl_hours * 3600,
             timeout=config.timeout,
+            source_proxy=config.source_proxy or "",
+            source_ca=config.source_ca or "",
         )
         self._lock = threading.Lock()
         self.source_status: dict[str, str] = {}

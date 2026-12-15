@@ -55,6 +55,9 @@ class Config:
     reverse_sec_search: bool = True
     max_children_per_source: int = 2000
     workers: int = 12
+    # a shared cache for lookups at public sources (sourcecache); company websites never go there
+    source_proxy: str | None = None  # e.g. http://127.0.0.1:3128
+    source_ca: str | None = None     # its CA certificate
 
     @classmethod
     def from_env(cls, **overrides) -> "Config":
@@ -70,6 +73,8 @@ class Config:
                              if os.environ.get("STRUCTUREFINDER_NO_SHAREHOLDERS") else None),
             nic_dir=Path(os.environ["STRUCTUREFINDER_NIC_DIR"]) if os.environ.get("STRUCTUREFINDER_NIC_DIR") else None,
             cache_dir=default_cache_dir(),
+            source_proxy=os.environ.get("STRUCTUREFINDER_SOURCE_PROXY") or None,
+            source_ca=os.environ.get("STRUCTUREFINDER_SOURCE_CA") or None,
         )
         for key, value in overrides.items():
             if value is not None:

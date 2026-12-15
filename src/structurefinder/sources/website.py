@@ -249,7 +249,7 @@ def fetch_site(ctx: Context, domain: str, max_extra_pages: int = 4, quick: bool 
     retries = 0 if quick else 1
     resp = None
     for start in (f"https://{domain}/", f"https://www.{domain}/"):
-        resp = ctx.http.get(start, user_agent=ctx.config.web_user_agent, timeout=timeout,
+        resp = ctx.http.get(start, user_agent=ctx.config.web_user_agent, direct=True, timeout=timeout,
                             retries=retries, max_bytes=3_000_000, headers={"Accept": "text/html,application/xhtml+xml"})
         if resp.ok and "html" in resp.headers.get("content-type", "html"):
             break
@@ -268,7 +268,7 @@ def fetch_site(ctx: Context, domain: str, max_extra_pages: int = 4, quick: bool 
         if link not in to_visit and link not in info.pages:
             to_visit.append(link)
     for link in to_visit[:max_extra_pages]:
-        r = ctx.http.get(link, user_agent=ctx.config.web_user_agent, timeout=timeout,
+        r = ctx.http.get(link, user_agent=ctx.config.web_user_agent, direct=True, timeout=timeout,
                          retries=retries, max_bytes=3_000_000, headers={"Accept": "text/html,application/xhtml+xml"})
         if not r.ok or "html" not in r.headers.get("content-type", "html"):
             continue

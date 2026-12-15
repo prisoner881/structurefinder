@@ -13,7 +13,7 @@ It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Co
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
-Version: **0.21.0**. See the [changelog](CHANGELOG.md).
+Version: **0.22.0**. See the [changelog](CHANGELOG.md).
 
 ## Installation
 
@@ -162,6 +162,16 @@ Only domainfinder's **owned** domains with a score of at least 70 are used (`--d
 | `-v` / `-vv` | Progress / debug logging (including every HTTP request) to stderr |
 
 Exit codes: `0` when the entity was resolved, `2` for a usage error, and `3` when the entity was unresolved or ambiguous. Output is still written in the last case.
+
+## Shared source cache (optional)
+
+With [sourcecache](https://github.com/prisoner881/sourcecache) running:
+
+```
+structurefinder --domain example.com --source-proxy http://127.0.0.1:3128 --source-ca /path/to/sourcecache-ca.pem
+```
+
+(or `STRUCTUREFINDER_SOURCE_PROXY` and `STRUCTUREFINDER_SOURCE_CA`). Lookups at public sources (GLEIF, SEC, Wikidata, RDAP, Entra and the others) then go through it; company websites never do. Don't use `HTTPS_PROXY` for this: it would apply to websites too. Hosts the cache does not serve are asked directly.
 
 ## How it works (short version)
 

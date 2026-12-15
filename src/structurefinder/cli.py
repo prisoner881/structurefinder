@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .httpclient import source_cache_problem
 from .config import Config, default_cache_dir
 from .pipeline import run
 from .report import RENDERERS
@@ -87,6 +88,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="also output claims that did not meet the evidence threshold (clearly marked)")
     p.add_argument("--cache-dir", help=f"HTTP cache directory (default: {default_cache_dir()})")
     p.add_argument("--no-cache", action="store_true", help="disable the HTTP cache")
+    p.add_argument("--source-proxy", help="send lookups at public sources through this shared cache (sourcecache), "
+                                          "e.g. http://127.0.0.1:3128; company websites never go there "
+                                          "(env: STRUCTUREFINDER_SOURCE_PROXY)")
+    p.add_argument("--source-ca", help="the source cache's CA certificate (env: STRUCTUREFINDER_SOURCE_CA)")
     p.add_argument("--cache-ttl", type=float, default=None, help="cache lifetime in hours (default: 24)")
     p.add_argument("--workers", type=int, default=None, help="parallel workers for domain verification (default: 12)")
     p.add_argument("--verbose", "-v", action="count", default=0, help="log progress to stderr (-vv for debug)")
@@ -125,6 +130,14 @@ def main(argv: list[str] | None = None) -> int:
         cache_ttl_hours=args.cache_ttl,
         workers=args.workers,
     )
+    if args.source_proxy:
+        config.source_proxy = args.source_proxy
+    if args.source_ca:
+        config.source_ca = args.source_ca
+    if config.source_proxy:
+        why = source_cache_problem(config.source_proxy, config.source_ca)
+        if why:
+            parser.exit(2, f"structurefinder: {why}\n")
     if args.cache_dir:
         config.cache_dir = Path(args.cache_dir)
     if args.no_cache:

@@ -17,6 +17,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `tools/regress.py`: while a domainfinder run holds the store lock (a prefetch running ahead), each structurefinder worker keeps to a third of its usual share of SEC EDGAR's rate limit (`STRUCTUREFINDER_SEC_RATE_SHARE`, 0.20.5). A first version slowed every host this way, and two of the largest groups then exceeded the per-company time limit. domainfinder makes its own SEC requests at about 6.7 per second; together with four workers at their full share, SEC EDGAR's limit of 10 per second was exceeded and one company lost its Exhibit 21 subsidiaries to HTTP 429 responses.
 - Corpus: three entries (a private conglomerate, a carmaker and a federal power utility) used a domain that only redirects to the company's real root (domainfinder flagged the supplied root as wrong). They now use the real root, so domainfinder runs on it. The redirect-resolution path they used to exercise stays covered by unit tests.
 
+## [0.22.0] - 2026-12-15
+
+### Added
+- **Lookups at public sources through a shared cache** ([sourcecache](https://github.com/prisoner881/sourcecache)), off unless set: `--source-proxy` / `STRUCTUREFINDER_SOURCE_PROXY` and `--source-ca` / `STRUCTUREFINDER_SOURCE_CA`. Company websites never go through it. Hosts it does not serve (keyed services such as Companies House or SAM.gov) are asked directly from then on. A run stops at the start if the cache does not answer; one that fails later is a failed lookup like any other, never a reason to go around it. structurefinder's own disk cache still comes first.
+
 ## [0.21.0] - 2026-12-03
 
 ### Added

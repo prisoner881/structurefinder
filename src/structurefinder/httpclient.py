@@ -79,9 +79,32 @@ class Response:
         return self.error or f"HTTP {self.status}"
 
 
+def _not_a_source(url: str, exc: Exception) -> bool:
+    """The source cache refused the host: a 403 to the CONNECT (https) or a closed connection (http).
+    A cache that is down raises other errors, and those stay failures."""
+    if isinstance(exc, requests.exceptions.ProxyError):
+        return "403" in str(exc)
+    return isinstance(exc, requests.exceptions.ConnectionError) and url.lower().startswith("http://")
+
+
+def trust_bundle(ca: str, cache_dir: Path | None) -> str:
+    """A file with the usual certificate authorities plus the source cache's own (requests takes one file)."""
+    import certifi
+
+    out = Path(cache_dir or Path.home() / ".cache" / "structurefinder") / "source-cache-bundle.pem"
+    data = Path(certifi.where()).read_bytes() + b"\n" + Path(ca).read_bytes()
+    if not out.exists() or out.read_bytes() != data:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix(".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(out)
+    return str(out)
+
+
 class HttpClient:
     def __init__(self, user_agent: str, cache_dir: Path | None = None,
-                 ttl_seconds: float = 86400, timeout: float = 30.0):
+                 ttl_seconds: float = 86400, timeout: float = 30.0,
+                 source_proxy: str = "", source_ca: str = ""):
         self.user_agent = user_agent
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.ttl = ttl_seconds
@@ -94,6 +117,11 @@ class HttpClient:
         # share: STRUCTUREFINDER_SEC_RATE_SHARE=M (default: the general share).
         self.sec_rate_share = _share(os.environ.get("STRUCTUREFINDER_SEC_RATE_SHARE"), self.rate_share)
         self._local = threading.local()
+        # Optional: lookups at public sources go through a shared cache (sourcecache). Company
+        # websites never do (get(..., direct=True)); hosts it refuses are asked directly from then on.
+        self.source_proxy = source_proxy
+        self._verify: str | bool = trust_bundle(source_ca, self.cache_dir) if source_proxy and source_ca else True
+        self.direct_hosts: set[str] = set()
         self._host_locks: dict[str, threading.Lock] = {}
         self._host_last: dict[str, float] = {}
         self._meta_lock = threading.Lock()
@@ -105,12 +133,31 @@ class HttpClient:
                 self.cache_dir = None
 
     # -- internals -----------------------------------------------------
-    def _session(self) -> requests.Session:
-        s = getattr(self._local, "session", None)
+    def _session(self, proxied: bool = False) -> requests.Session:
+        name = "proxied" if proxied else "session"
+        s = getattr(self._local, name, None)
         if s is None:
             s = requests.Session()
-            self._local.session = s
+            if proxied:
+                s.trust_env = False  # HTTPS_PROXY must not apply on top
+                s.proxies = {"http": self.source_proxy, "https": self.source_proxy}
+                s.verify = self._verify
+            setattr(self._local, name, s)
         return s
+
+    def _send(self, method: str, url: str, direct: bool = False, **kw) -> requests.Response:
+        """One request: through the source cache when one is set (unless ``direct``), else directly."""
+        host = urlsplit(url).hostname or ""
+        if self.source_proxy and not direct and host not in self.direct_hosts:
+            try:
+                return self._session(True).request(method, url, **kw)
+            except requests.RequestException as exc:
+                if not _not_a_source(url, exc):
+                    raise
+                log.debug("%s is not served by the source cache; asking it directly", host)
+                with self._meta_lock:
+                    self.direct_hosts.add(host)
+        return self._session().request(method, url, **kw)
 
     def _wait_for_host(self, host: str) -> None:
         with self._meta_lock:
@@ -160,7 +207,9 @@ class HttpClient:
     # -- public --------------------------------------------------------
     def get(self, url: str, params: dict | None = None, headers: dict | None = None, *,
             auth: tuple | None = None, use_cache: bool = True, max_bytes: int = 8_000_000,
-            timeout: float | None = None, retries: int = 3, user_agent: str | None = None) -> Response:
+            timeout: float | None = None, retries: int = 3, user_agent: str | None = None,
+            direct: bool = False) -> Response:
+        """``direct=True``: never through the source cache (a company's own website)."""
         full_url = url + ("?" + urlencode(params, doseq=True) if params else "")
         hdrs = {"User-Agent": user_agent or self.user_agent}
         if headers:
@@ -177,8 +226,8 @@ class HttpClient:
         for attempt in range(retries + 1):
             self._wait_for_host(host)
             try:
-                with self._session().get(full_url, headers=hdrs, auth=auth, stream=True,
-                                         timeout=timeout or self.timeout, allow_redirects=True) as r:
+                with self._send("GET", full_url, direct, headers=hdrs, auth=auth, stream=True,
+                                timeout=timeout or self.timeout, allow_redirects=True) as r:
                     chunks, size = [], 0
                     for chunk in r.iter_content(65536):
                         chunks.append(chunk)
@@ -223,7 +272,7 @@ class HttpClient:
         for attempt in range(retries + 1):
             self._wait_for_host(host)
             try:
-                r = self._session().post(url, data=data, headers=hdrs, timeout=timeout or self.timeout)
+                r = self._send("POST", url, data=data, headers=hdrs, timeout=timeout or self.timeout)
                 resp = Response(r.status_code, r.url, r.text, {"content-type": r.headers.get("Content-Type", "")})
             except requests.RequestException as exc:
                 resp = Response(error=f"{type(exc).__name__}: {exc}"[:300], url=url)
@@ -244,7 +293,7 @@ class HttpClient:
         tmp = dest.with_suffix(dest.suffix + ".part")
         try:
             dest.parent.mkdir(parents=True, exist_ok=True)
-            with self._session().get(url, headers={"User-Agent": self.user_agent}, stream=True, timeout=timeout) as r:
+            with self._send("GET", url, headers={"User-Agent": self.user_agent}, stream=True, timeout=timeout) as r:
                 if r.status_code != 200:
                     log.debug("download %s -> HTTP %s", url, r.status_code)
                     return dest if dest.exists() else None
@@ -265,7 +314,7 @@ class HttpClient:
         for attempt in range(3):
             self._wait_for_host(host)
             try:
-                r = self._session().get(url, headers={"User-Agent": self.user_agent, "Range": rng}, timeout=timeout)
+                r = self._send("GET", url, headers={"User-Agent": self.user_agent, "Range": rng}, timeout=timeout)
             except requests.RequestException as exc:
                 log.debug("range %s %s failed: %s", url, rng, exc)
                 time.sleep(2 ** attempt)
@@ -279,3 +328,20 @@ class HttpClient:
             return None
         return None
 
+
+
+def source_cache_problem(proxy: str, ca: str | None) -> str:
+    """Why the source cache cannot be used, or "". Checked before a run: otherwise every source
+    lookup of the run would fail and the result would rest on missing evidence."""
+    import socket
+
+    parts = urlsplit(proxy)
+    if parts.scheme != "http" or not parts.hostname or not parts.port:
+        return f"--source-proxy: not an address like http://127.0.0.1:3128: {proxy}"
+    if ca and not Path(ca).is_file():
+        return f"--source-ca: no such file: {ca}"
+    try:
+        socket.create_connection((parts.hostname, parts.port), 5).close()
+    except OSError as exc:
+        return f"the source cache at {proxy} does not answer ({type(exc).__name__})"
+    return ""
