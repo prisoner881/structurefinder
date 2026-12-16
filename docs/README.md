@@ -171,7 +171,7 @@ With [sourcecache](https://github.com/prisoner881/sourcecache) running:
 structurefinder --domain example.com --source-proxy http://127.0.0.1:3128 --source-ca /path/to/sourcecache-ca.pem
 ```
 
-(or `STRUCTUREFINDER_SOURCE_PROXY` and `STRUCTUREFINDER_SOURCE_CA`). Lookups at public sources (GLEIF, SEC, Wikidata, RDAP, Entra and the others) then go through it; company websites never do. Don't use `HTTPS_PROXY` for this: it would apply to websites too. Hosts the cache does not serve are asked directly.
+(or `STRUCTUREFINDER_SOURCE_PROXY` and `STRUCTUREFINDER_SOURCE_CA`). Lookups at public sources (GLEIF, SEC, Wikidata, RDAP, Entra and the others) then go through it. Company websites go through its web port when `--web-proxy http://127.0.0.1:3129` (`STRUCTUREFINDER_WEB_PROXY`) is set, which keeps them for 30 days; without it they are fetched directly. Don't use `HTTPS_PROXY` for this: it would apply to everything. Hosts the cache does not serve are asked directly. With both ports set, `--no-cache` loses nothing: sourcecache keeps every answer and gives an expired one when a fresh lookup fails.
 
 ## How it works (short version)
 

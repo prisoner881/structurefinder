@@ -58,6 +58,7 @@ class Config:
     # a shared cache for lookups at public sources (sourcecache); company websites never go there
     source_proxy: str | None = None  # e.g. http://127.0.0.1:3128
     source_ca: str | None = None     # its CA certificate
+    web_proxy: str | None = None     # its web port, for company websites, e.g. http://127.0.0.1:3129
 
     @classmethod
     def from_env(cls, **overrides) -> "Config":
@@ -75,6 +76,7 @@ class Config:
             cache_dir=default_cache_dir(),
             source_proxy=os.environ.get("STRUCTUREFINDER_SOURCE_PROXY") or None,
             source_ca=os.environ.get("STRUCTUREFINDER_SOURCE_CA") or None,
+            web_proxy=os.environ.get("STRUCTUREFINDER_WEB_PROXY") or None,
         )
         for key, value in overrides.items():
             if value is not None:

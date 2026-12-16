@@ -104,7 +104,7 @@ def trust_bundle(ca: str, cache_dir: Path | None) -> str:
 class HttpClient:
     def __init__(self, user_agent: str, cache_dir: Path | None = None,
                  ttl_seconds: float = 86400, timeout: float = 30.0,
-                 source_proxy: str = "", source_ca: str = ""):
+                 source_proxy: str = "", source_ca: str = "", web_proxy: str = ""):
         self.user_agent = user_agent
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.ttl = ttl_seconds
@@ -120,7 +120,10 @@ class HttpClient:
         # Optional: lookups at public sources go through a shared cache (sourcecache). Company
         # websites never do (get(..., direct=True)); hosts it refuses are asked directly from then on.
         self.source_proxy = source_proxy
-        self._verify: str | bool = trust_bundle(source_ca, self.cache_dir) if source_proxy and source_ca else True
+        # Optional: company websites through the shared cache's web port (any site's pages, kept 30 days).
+        self.web_proxy = web_proxy
+        self._verify: str | bool = (trust_bundle(source_ca, self.cache_dir)
+                                    if (source_proxy or web_proxy) and source_ca else True)
         self.direct_hosts: set[str] = set()
         self._host_locks: dict[str, threading.Lock] = {}
         self._host_last: dict[str, float] = {}
@@ -133,14 +136,15 @@ class HttpClient:
                 self.cache_dir = None
 
     # -- internals -----------------------------------------------------
-    def _session(self, proxied: bool = False) -> requests.Session:
-        name = "proxied" if proxied else "session"
+    def _session(self, proxied: bool = False, web: bool = False) -> requests.Session:
+        name = "web" if web else "proxied" if proxied else "session"
         s = getattr(self._local, name, None)
         if s is None:
             s = requests.Session()
-            if proxied:
+            if proxied or web:
+                proxy = self.web_proxy if web else self.source_proxy
                 s.trust_env = False  # HTTPS_PROXY must not apply on top
-                s.proxies = {"http": self.source_proxy, "https": self.source_proxy}
+                s.proxies = {"http": proxy, "https": proxy}
                 s.verify = self._verify
             setattr(self._local, name, s)
         return s
@@ -148,6 +152,13 @@ class HttpClient:
     def _send(self, method: str, url: str, direct: bool = False, **kw) -> requests.Response:
         """One request: through the source cache when one is set (unless ``direct``), else directly."""
         host = urlsplit(url).hostname or ""
+        if direct and self.web_proxy:
+            r = self._session(web=True).request(method, url, **kw)
+            if r.headers.get("X-Source-Cache", "").startswith("ERROR"):  # the cache could not reach the site
+                text = r.text.strip()[:200]
+                r.close()
+                raise requests.ConnectionError(f"via the source cache: {text}")
+            return r
         if self.source_proxy and not direct and host not in self.direct_hosts:
             try:
                 return self._session(True).request(method, url, **kw)
@@ -209,7 +220,8 @@ class HttpClient:
             auth: tuple | None = None, use_cache: bool = True, max_bytes: int = 8_000_000,
             timeout: float | None = None, retries: int = 3, user_agent: str | None = None,
             direct: bool = False) -> Response:
-        """``direct=True``: never through the source cache (a company's own website)."""
+        """``direct=True``: a company's own website: never through the source cache's proxy port; through
+        its web port when one is set (``web_proxy``), else directly."""
         full_url = url + ("?" + urlencode(params, doseq=True) if params else "")
         hdrs = {"User-Agent": user_agent or self.user_agent}
         if headers:

@@ -92,6 +92,8 @@ def build_parser() -> argparse.ArgumentParser:
                                           "e.g. http://127.0.0.1:3128; company websites never go there "
                                           "(env: STRUCTUREFINDER_SOURCE_PROXY)")
     p.add_argument("--source-ca", help="the source cache's CA certificate (env: STRUCTUREFINDER_SOURCE_CA)")
+    p.add_argument("--web-proxy", help="fetch company websites through the source cache's web port, which keeps "
+                                       "them, e.g. http://127.0.0.1:3129 (env: STRUCTUREFINDER_WEB_PROXY)")
     p.add_argument("--cache-ttl", type=float, default=None, help="cache lifetime in hours (default: 24)")
     p.add_argument("--workers", type=int, default=None, help="parallel workers for domain verification (default: 12)")
     p.add_argument("--verbose", "-v", action="count", default=0, help="log progress to stderr (-vv for debug)")
@@ -134,8 +136,10 @@ def main(argv: list[str] | None = None) -> int:
         config.source_proxy = args.source_proxy
     if args.source_ca:
         config.source_ca = args.source_ca
-    if config.source_proxy:
-        why = source_cache_problem(config.source_proxy, config.source_ca)
+    if args.web_proxy:
+        config.web_proxy = args.web_proxy
+    for proxy in (config.source_proxy, config.web_proxy):
+        why = source_cache_problem(proxy, config.source_ca) if proxy else ""
         if why:
             parser.exit(2, f"structurefinder: {why}\n")
     if args.cache_dir:

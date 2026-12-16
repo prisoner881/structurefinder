@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- **Company websites through the shared cache's web port** (sourcecache 0.12.0), off unless set: `--web-proxy` / `STRUCTUREFINDER_WEB_PROXY`. The cache keeps the pages for 30 days and stands in with a recent copy for a bot check or a site that does not answer. Its error for a site it could not reach (`X-Source-Cache: ERROR`) counts as no answer, not as the site's own status. With both ports set, structurefinder needs no disk cache of its own (`--no-cache`).
+
 ### Documentation
 - README brought up to date: version line (it still said 0.6.0), domainfinder first in the usage examples, group context, current resolution and acceptance rules, tier-A/B sources, limitations for large private companies and image-only Exhibit 21s. The README's version line is now kept in step with each release (CLAUDE.md).
 - No documentation in `docs/` names specific companies any more, apart from the data sources the tool uses: README, METHODOLOGY, SOURCES, OUTPUT and this changelog (including past entries) use industry descriptors, reserved example domains and placeholder names and identifiers instead. The project rule in CLAUDE.md now covers all documentation. The owner's own pipeline tools (domainfinder, Hypermass) stay named, like the data sources.
