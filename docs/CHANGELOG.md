@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- **The shared source cache by default.** With no addresses given, structurefinder asks sourcecache's `/discover` (sourcecache 0.17.1) and uses its proxy, web port and CA certificate, with no disk cache of its own; when it is not running, everything is asked directly. `--no-source-cache` / `STRUCTUREFINDER_SOURCE_CACHE=off` turns it off.
+- **`--fresh`** (`STRUCTUREFINDER_FRESH=1`): sourcecache fetches again every answer the run needs, even unexpired ones (header `X-Source-Cache-Fresh-After`), for an organization that has just been bought or sold, merged or renamed.
 - **Company websites through the shared cache's web port** (sourcecache 0.12.0), off unless set: `--web-proxy` / `STRUCTUREFINDER_WEB_PROXY`. The cache keeps the pages for 30 days and stands in with a recent copy for a bot check or a site that does not answer. Its error for a site it could not reach (`X-Source-Cache: ERROR`) counts as no answer, not as the site's own status. With both ports set, structurefinder needs no disk cache of its own (`--no-cache`).
 
 ### Documentation

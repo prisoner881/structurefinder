@@ -94,6 +94,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--source-ca", help="the source cache's CA certificate (env: STRUCTUREFINDER_SOURCE_CA)")
     p.add_argument("--web-proxy", help="fetch company websites through the source cache's web port, which keeps "
                                        "them, e.g. http://127.0.0.1:3129 (env: STRUCTUREFINDER_WEB_PROXY)")
+    p.add_argument("--no-source-cache", action="store_true",
+                   help="ask public sources and websites directly; by default the shared source cache (sourcecache) "
+                        "is used when it is running (env: STRUCTUREFINDER_SOURCE_CACHE=off)")
+    p.add_argument("--fresh", action="store_true",
+                   help="the source cache fetches again every answer this run needs, even unexpired ones, keeps the "
+                        "new ones and serves them: for an organization that has just been bought or sold, merged or "
+                        "renamed (env: STRUCTUREFINDER_FRESH=1)")
     p.add_argument("--cache-ttl", type=float, default=None, help="cache lifetime in hours (default: 24)")
     p.add_argument("--workers", type=int, default=None, help="parallel workers for domain verification (default: 12)")
     p.add_argument("--verbose", "-v", action="count", default=0, help="log progress to stderr (-vv for debug)")
@@ -138,6 +145,18 @@ def main(argv: list[str] | None = None) -> int:
         config.source_ca = args.source_ca
     if args.web_proxy:
         config.web_proxy = args.web_proxy
+    from . import sharedcache
+
+    note = sharedcache.apply_defaults(config, "structurefinder", "STRUCTUREFINDER", off=args.no_source_cache)
+    if args.fresh or sharedcache.env_fresh("STRUCTUREFINDER"):
+        if not config.source_proxy:
+            parser.exit(2, "structurefinder: --fresh needs the source cache (sourcecache); none is in use\n")
+        import time
+
+        config.fresh_after = time.time()
+        note += "; fresh data asked for"
+    if note and args.verbose:
+        print(note, file=sys.stderr)
     for proxy in (config.source_proxy, config.web_proxy):
         why = source_cache_problem(proxy, config.source_ca) if proxy else ""
         if why:

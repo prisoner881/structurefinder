@@ -104,8 +104,10 @@ def trust_bundle(ca: str, cache_dir: Path | None) -> str:
 class HttpClient:
     def __init__(self, user_agent: str, cache_dir: Path | None = None,
                  ttl_seconds: float = 86400, timeout: float = 30.0,
-                 source_proxy: str = "", source_ca: str = "", web_proxy: str = ""):
+                 source_proxy: str = "", source_ca: str = "", web_proxy: str = "",
+                 fresh_after: float | None = None):
         self.user_agent = user_agent
+        self.fresh_after = fresh_after  # --fresh: goes with every request through the source cache
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.ttl = ttl_seconds
         self.timeout = timeout
@@ -146,6 +148,9 @@ class HttpClient:
                 s.trust_env = False  # HTTPS_PROXY must not apply on top
                 s.proxies = {"http": proxy, "https": proxy}
                 s.verify = self._verify
+                from .sharedcache import fresh_headers
+
+                s.headers.update(fresh_headers(self.fresh_after))  # never on direct requests
             setattr(self._local, name, s)
         return s
 

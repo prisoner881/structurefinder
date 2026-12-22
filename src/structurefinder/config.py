@@ -59,6 +59,7 @@ class Config:
     source_proxy: str | None = None  # e.g. http://127.0.0.1:3128
     source_ca: str | None = None     # its CA certificate
     web_proxy: str | None = None     # its web port, for company websites, e.g. http://127.0.0.1:3129
+    fresh_after: float | None = None  # --fresh: the source cache refetches anything it stored before this
 
     @classmethod
     def from_env(cls, **overrides) -> "Config":

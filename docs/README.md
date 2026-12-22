@@ -163,9 +163,13 @@ Only domainfinder's **owned** domains with a score of at least 70 are used (`--d
 
 Exit codes: `0` when the entity was resolved, `2` for a usage error, and `3` when the entity was unresolved or ambiguous. Output is still written in the last case.
 
-## Shared source cache (optional)
+## Shared source cache (used by default)
 
-With [sourcecache](https://github.com/prisoner881/sourcecache) running:
+When [sourcecache](https://github.com/prisoner881/sourcecache) is running, structurefinder uses it with no settings: at start-up it asks sourcecache's admin port (`http://127.0.0.1:8099/discover`) for its proxy, web port and CA certificate. Lookups at public sources then go through its proxy and company websites through its web port, and structurefinder keeps no disk cache of its own. When it is not running, everything is asked directly and the disk cache is used. `-v` shows which (`source cache: ...`). `--no-source-cache` or `STRUCTUREFINDER_SOURCE_CACHE=off` turns it off; `STRUCTUREFINDER_SOURCE_CACHE=<url>` names another discovery address; addresses given by hand (below) win.
+
+**`--fresh`** (`STRUCTUREFINDER_FRESH=1`): for an organization that has just been bought or sold, merged or renamed. sourcecache fetches again every answer this run needs, even unexpired ones, keeps the new ones and serves them (the run's start time goes with every request through it). Repeats later in the run, and other tools, get the new copies.
+
+By hand, for example with sourcecache elsewhere:
 
 ```
 structurefinder --domain example.com --source-proxy http://127.0.0.1:3128 --source-ca /path/to/sourcecache-ca.pem

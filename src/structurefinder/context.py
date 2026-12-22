@@ -22,6 +22,7 @@ class Context:
             source_proxy=config.source_proxy or "",
             source_ca=config.source_ca or "",
             web_proxy=config.web_proxy or "",
+            fresh_after=config.fresh_after,
         )
         self._lock = threading.Lock()
         self.source_status: dict[str, str] = {}
