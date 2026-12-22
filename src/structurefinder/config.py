@@ -81,7 +81,17 @@ class Config:
         for key, value in overrides.items():
             if value is not None:
                 setattr(cfg, key, value)
+        if "cache_dir" not in overrides:
+            cfg.cache_dir = cfg.default_cache()
         return cfg
+
+    def default_cache(self) -> Path | None:
+        """The HTTP cache directory to use when none was chosen: none when the shared cache
+        (sourcecache) handles both public sources and websites, since it keeps everything
+        structurefinder would; STRUCTUREFINDER_CACHE=1 keeps the own cache anyway."""
+        if self.source_proxy and self.web_proxy and os.environ.get("STRUCTUREFINDER_CACHE") != "1":
+            return None
+        return default_cache_dir()
 
     @property
     def api_user_agent(self) -> str:

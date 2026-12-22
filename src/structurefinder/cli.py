@@ -86,7 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip the SEC full-text search for registrants listing the company as a subsidiary")
     p.add_argument("--show-unconfirmed", action="store_true",
                    help="also output claims that did not meet the evidence threshold (clearly marked)")
-    p.add_argument("--cache-dir", help=f"HTTP cache directory (default: {default_cache_dir()})")
+    p.add_argument("--cache-dir", help=f"HTTP cache directory (default: {default_cache_dir()}; none when --source-proxy and --web-proxy are both set, unless STRUCTUREFINDER_CACHE=1)")
     p.add_argument("--no-cache", action="store_true", help="disable the HTTP cache")
     p.add_argument("--source-proxy", help="send lookups at public sources through this shared cache (sourcecache), "
                                           "e.g. http://127.0.0.1:3128; company websites never go there "
@@ -142,6 +142,7 @@ def main(argv: list[str] | None = None) -> int:
         why = source_cache_problem(proxy, config.source_ca) if proxy else ""
         if why:
             parser.exit(2, f"structurefinder: {why}\n")
+    config.cache_dir = config.default_cache()  # the proxies may have come from the command line
     if args.cache_dir:
         config.cache_dir = Path(args.cache_dir)
     if args.no_cache:
