@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-29
+
+### Changed
+- **A related domain named after exactly one subsidiary goes to that subsidiary, whoever in the group registered it.** The rule applied only when the registrant was the entity itself. It was passed over when a sister company (often a holding or brand company) was the registrant, when the website redirects to the entity, and when the registrant is hidden or names no organisation. The subsidiary was then reported without a domain although domainfinder had found it. Which domains belong to the group does not change, only which of its companies they are assigned to. See METHODOLOGY §7.
+
+### Fixed
+- Exhibit 21 lists filed as one run of text with the columns "Country (State) Percent": state and percentage were read as the beginning of the next company's name, "(Nevada) 100% Acme LLC". They now give the jurisdiction and the share, so minority holdings are left out. The numbers of nested lists, "(ii) Acme Pty Ltd", are no longer part of the name.
+
 ## [0.24.0] - 2026-12-29
 
 ### Added

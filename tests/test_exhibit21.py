@@ -207,3 +207,24 @@ def test_running_text_with_columns_read_one_after_the_other_is_not_used():
 
 def test_legal_description_alone_is_not_a_name():
     assert _names("<p>Acme Stores, LLC</p><p>A limited liability company</p>") == [("Acme Stores, LLC", None)]
+
+
+def test_running_text_with_country_state_and_percentage():
+    text = ("LIST OF SUBSIDIARIES Name of Subsidiary Country (State) Percent Ownership "
+            "Acme Holdings Inc. United States (Nevada) 100% Acme Player LLC United States (Delaware) 100% "
+            "Acme (Global) Limited United Kingdom 100% Acme Dash LLC United States (Delaware) 95% "
+            "Acme Minority LLC United States (Texas) 40% Acme Canada Ltd. Canada (Alberta) 100% "
+            "Acme Tools Inc. United States (Ohio) 100% ") + "Acme Malta Limited Malta 100% " + " " * 5
+    text = text + " ".join(f"Acme {w} LLC United States (Nevada) 100%" for w in ("Red", "Blue", "Green", "White"))
+    entries = parse_exhibit(f"<p>{text}</p>", ["Parent Corp"])
+    got = {e.name: e.jurisdiction for e in entries}
+    assert got["Acme Player LLC"] == "US-DE" and got["Acme Dash LLC"] == "US-DE"
+    assert got["Acme Tools Inc."] == "US-OH" and got["Acme Malta Limited"] == "MT"
+    assert "Acme Canada Ltd." in got and "Acme (Global) Limited" in got
+    assert "Acme Minority LLC" not in got                       # not a majority
+    assert not [n for n in got if n.startswith("(") or "%" in n]
+
+
+def test_number_of_a_nested_list_is_not_part_of_the_name():
+    html = "<table><tr><td>(ii) Acme Hire Pty Ltd</td><td>Australia</td></tr></table>"
+    assert [e.name for e in parse_exhibit(html, ["Parent Corp"])] == ["Acme Hire Pty Ltd"]

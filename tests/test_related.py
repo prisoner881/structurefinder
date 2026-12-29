@@ -288,6 +288,39 @@ def test_centrally_registered_domain_goes_to_its_subsidiary(tmp_path):
     assert attrs["bbt.com"].attributed_to == "entity"
 
 
+def test_domain_named_after_one_subsidiary_is_that_subsidiarys():
+    # whoever in the group registered it, wherever it redirects, and with the registrant hidden
+    ri = RelatedInput()
+    ri.add(RelatedDomain("truistlogistics.com", registrant_org="Truist Brands Holding, Inc."))
+    ri.add(RelatedDomain("truistbrandsholding.com", registrant_org="Truist Brands Holding, Inc."))
+    ri.add(RelatedDomain("truist-shop.com", registrant_org="Truist Brands Holding, Inc."))
+    ri.add(RelatedDomain("oakbuilders.com", final_domain="truist.com"))
+    ri.add(RelatedDomain("riverinsurance.com", registrant_org="c/o whoisproxy.example"))
+    ri.add(RelatedDomain("truisttitle.com", final_domain="truist.com"))
+    ri.add(RelatedDomain("oak-news.com", final_domain="truist.com"))
+    analyzer = RelatedAnalyzer(_FakeSvc(), make_entity(), ri)
+    ev = Evidence("sec", "sec:exhibit21", TIER_A, "x")
+
+    def sub(name):
+        return Relationship(SUBSIDIARY, OrgRef(name), ["unspecified"], "high", [ev], True, domain_status="not_found")
+
+    subs = [sub(n) for n in ("Truist Logistics, Inc.", "Truist Brands Holding, Inc.", "Oak Builders, LLC",
+                             "River Insurance Corp.", "Truist Title, LLC", "Truist Title, Inc.")]
+    attrs = {a.domain: a for a in analyzer.attribute([], subs)}
+    assert attrs["truistlogistics.com"].organisation == "Truist Logistics, Inc."
+    assert "Truist Brands Holding" in attrs["truistlogistics.com"].basis
+    assert attrs["oakbuilders.com"].organisation == "Oak Builders, LLC"
+    assert "redirects to truist.com" in attrs["oakbuilders.com"].basis
+    assert attrs["riverinsurance.com"].organisation == "River Insurance Corp."
+    assert all(s.domain_status == "found" for s in subs[:4])
+    # the registrant's own domain and its other domains stay with the registrant
+    assert attrs["truistbrandsholding.com"].organisation == "Truist Brands Holding, Inc."
+    assert attrs["truist-shop.com"].organisation == "Truist Brands Holding, Inc."
+    # named after two companies, or after none: as before
+    assert attrs["truisttitle.com"].attributed_to == "entity"
+    assert attrs["oak-news.com"].attributed_to == "entity"
+
+
 def test_related_domains_do_not_block_subsidiary_domain_discovery():
     from structurefinder.domainfind import DomainFinder
     from structurefinder.verify import DomainVerifier

@@ -289,6 +289,10 @@ class RelatedAnalyzer:
                 to_entity(d, rd, "the analysed entity's own domain")
                 continue
             op = rd.operator(self.entity_names)
+            # The domain is the group's (that is established); when it is named after exactly one
+            # subsidiary, it is that subsidiary's, whoever in the group registered it or hosts it.
+            named_sub = (None if d in by_domain
+                         else self._named_sub(d, [r for r in accepted if fits(r, d)], group_ids))
             if op:
                 name, basis = op
                 said = f"{basis} names {name}"
@@ -307,7 +311,11 @@ class RelatedAnalyzer:
                 elif key in entity_canon:
                     to_entity(d, rd, f"{basis} names the entity ({name})")
                 elif exact_rel:
-                    to_rel(d, rd, exact_rel, said)
+                    if named_sub is not None and named_sub is not exact_rel and exact_rel.relation == SUBSIDIARY:
+                        to_rel(d, rd, named_sub, f"{said}, another company of the group; domain name matches "
+                                                 "the subsidiary's name")
+                    else:
+                        to_rel(d, rd, exact_rel, said)
                 elif self._predecessor(name):
                     to_entity(d, rd, f"{said}, a predecessor or former name ({self._predecessor(name)})")
                 elif self._is_entity(name):
@@ -321,6 +329,9 @@ class RelatedAnalyzer:
                     to_rel(d, rd, renamed_rel, f"{said} (same name, different legal form: presumably a change of "
                                                "legal form)")
                 elif not names.looks_like_organisation(name):
+                    if named_sub is not None:
+                        to_rel(d, rd, named_sub, "domain name matches the subsidiary's name")
+                        continue
                     if by_contacts(d, rd):
                         continue
                     out.append(Attribution(d, UNDETERMINED, None,
@@ -334,6 +345,10 @@ class RelatedAnalyzer:
                 to_rel(d, rd, by_domain[d], "domain of this organisation")
                 continue
             final = rd.final_domain
+            if named_sub is not None:
+                to_rel(d, rd, named_sub, "domain name matches the subsidiary's name"
+                       + (f"; website redirects to {final}" if final and final != d else ""))
+                continue
             if final and final != d and final in self.entity.domains:
                 to_entity(d, rd, f"website redirects to the entity's domain {final}")
                 continue
@@ -379,6 +394,10 @@ class RelatedAnalyzer:
         r = by_domain.get(d)
         if r is not None and r.relation == SUBSIDIARY and id(r) not in group_ids:
             return r
+        return self._named_sub(d, accepted, group_ids)
+
+    def _named_sub(self, d: str, accepted: list[Relationship], group_ids: set[int]) -> Relationship | None:
+        """The only subsidiary whose name the domain name is, unless it is the entity's name too."""
         label = _label(d)
         if len(label) < 4:
             return None

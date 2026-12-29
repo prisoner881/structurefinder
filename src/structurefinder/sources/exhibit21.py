@@ -64,6 +64,9 @@ _PCT_IN_NAME = re.compile(r"\s*[\(\[]?(\d{1,3}(?:\.\d+)?)\s*%\s*(?:owned|ownersh
 _DESCRIPTION_ONLY = re.compile(
     r"^an?\s+(?:[A-Z][\w.]+\s+){0,2}(?:limited liability company|limited partnership|corporation|company|partnership)$", re.I)
 
+# "(ii) Acme Pty Ltd": the entry's number in a nested list
+_LIST_NUMBER = re.compile(r"^\((?:[ivx]{1,5}|[a-z]|\d{1,3})\)\s+(?=\S)")
+
 MAX_NAME_WORDS = 16
 # words that occur in sentences/footnotes but practically never in company names
 _SENTENCE_WORDS = re.compile(r"\b(?:is|are|was|were|not|that|which|would|has|have|been|our|we|its|than|such|these|those)\b", re.I)
@@ -73,6 +76,7 @@ def _clean(text: str) -> str:
     text = text.replace("\xa0", " ")
     text = re.sub(r"\s+", " ", text).strip()
     text = _LEADING_JUNK.sub("", text)
+    text = _LIST_NUMBER.sub("", text)
     text = _TRAILING_JUNK.sub("", text)
     return text.strip(" :;,")
 
@@ -131,7 +135,8 @@ _FORM = (r"(?:Incorporated|Inc|INC|LTD|CORP|SNC|AG|SA|L\.L\.C|LLC|Limited Partne
          r"L\.P|LP|PLC|GmbH|B\.V|N\.V|S\.?A\.?\s+de\s+C\.?V|S\.?\s?de\s+R\.?L\.?(?:\s+de\s+C\.?V)?|S\.A\.S|SAS|S\.A)\b\.?")
 _FORMS = re.compile(rf"(?<![\w.]){_FORM}(?:,?\s+{_FORM})*")
 _JUR = "|".join(re.escape(j) for j in sorted(JURISDICTION_NAMES, key=len, reverse=True))
-_RUNNING = re.compile(rf"(?P<name>\S.*?(?<![\w.]){_FORM}(?:,?\s+{_FORM})*)\s+(?P<jur>(?i:{_JUR}))(?=\s|$)")
+_RUNNING = re.compile(rf"(?P<name>\S.*?(?<![\w.]){_FORM}(?:,?\s+{_FORM})*)\s+(?P<jur>(?i:{_JUR}))"
+                      rf"(?:\s*\((?P<state>(?i:{_JUR}))\))?(?:\s+(?P<pct>\d{{1,3}}(?:\.\d+)?)\s*%)?(?=\s|$)")
 _COLUMN_TITLES = re.compile(
     r"^.{0,120}?\b(?:jurisdiction|state|country|place)\b.{0,40}?\bof\s+(?:incorporation|organi[sz]ation|formation)\s+", re.I)
 _TWO_JURISDICTIONS = re.compile(rf"\b(?i:{_JUR})\s+(?i:{_JUR})\b")
@@ -155,11 +160,12 @@ def parse_running_text(line: str, excluded: list[str]) -> list[Ex21Entry]:
     out = []
     for m in found:
         name = m.group("name")
-        if len(_FORMS.findall(name)) != 1 or _TWO_JURISDICTIONS.search(name):
+        if len(_FORMS.findall(name)) != 1 or _TWO_JURISDICTIONS.search(name) or "%" in name:
             continue
         if re.search(rf"\b(?i:{_JUR})\s+{re.escape(name.split()[0])}\s", name):
             continue  # "Acme Fund Ohio Acme Tools Inc.": the first name had no legal form
-        e = _entry(name, m.group("jur"), None, excluded)
+        # "Acme Inc. United States (Nevada) 100%": the state is the jurisdiction
+        e = _entry(name, m.group("state") or m.group("jur"), float(m.group("pct")) if m.group("pct") else None, excluded)
         if e:
             out.append(e)
     return out
