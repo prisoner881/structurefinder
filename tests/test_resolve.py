@@ -365,3 +365,70 @@ def test_registered_operating_company_of_a_named_group_is_not_the_group():
     holding = cand("Acme Holding A/S", {"gleif"}, {"domain:domainfinder-gleif"}, lei="L-H")
     won, _ = _absorb(group, [holding], ["Acme Holding A/S"], ParentNamed("Example Family Invest A/S"))
     assert won.org.lei == "L-H"
+
+
+class SaysWebsite(FakeLinks):
+    """SEC source whose filers' annual reports state these websites (CIK -> domains)."""
+    def __init__(self, sites):
+        super().__init__()
+        self.asked = []
+        self.sec.states_website = lambda cik, domain: self.asked.append(cik) or domain in sites.get(cik, ())
+
+
+def test_exact_listed_name_needs_the_annual_report_to_name_the_domain():
+    acme = cand("Acme Widgets, Inc.", {"sec"}, {"name:exact"}, cik="0000000001")
+    chosen, status, how, _ = select([acme], "Acme Widgets, Inc.", "acme.com", SaysWebsite({"0000000001": ["acme.com"]}))
+    assert status == "resolved" and chosen == [acme] and how == "domain:sec-annual-report-website"
+    # an unrelated company of the same legal name: its domain is not in the listed company's report
+    assert select([acme], "Acme Widgets, Inc.", "acme-widgets.example", SaysWebsite({"0000000001": ["acme.com"]}))[1] == "ambiguous"
+    # without a domain there is nothing to confirm the name with
+    links = SaysWebsite({"0000000001": ["acme.com"]})
+    assert select([acme], "Acme Widgets, Inc.", None, links)[1] == "ambiguous" and not links.asked
+
+
+def test_exact_listed_name_two_filers_or_no_legal_form():
+    a = cand("Acme Inc.", {"sec"}, {"name:exact"}, cik="0000000001")
+    b = cand("Acme Inc.", {"sec"}, {"name:exact"}, cik="0000000002")
+    links = SaysWebsite({"0000000001": ["acme.com"], "0000000002": ["acme.com"]})
+    assert select([a, b], "Acme Inc.", "acme.com", links)[1] == "ambiguous"
+    core = cand("Acme Inc.", {"sec"}, {"name:core"}, cik="0000000001")
+    assert select([core], "Acme", "acme.com", links)[1] == "ambiguous" and not links.asked
+
+
+def test_annual_report_decides_between_namesakes_in_different_registers():
+    listed = cand("Acme Corporation", {"sec"}, {"name:exact"}, cik="0000000001", jurisdiction="US-WI")
+    private = cand("ACME CORPORATION", {"gleif"}, {"name:exact"}, lei="L1", jurisdiction="US-MN")
+    links = SaysWebsite({"0000000001": ["acme.com"]})
+    assert select([listed, private], "Acme Corporation", "acme.com", links)[0] == [listed]
+    assert select([listed, private], "Acme Corporation", "acme-mn.example", links)[1] == "ambiguous"
+
+
+def test_stated_websites():
+    from structurefinder.sources.sec import stated_websites as sites
+    assert sites("<p>Our website address is <b>www.example.com</b>.</p>") == ["example.com"]
+    assert sites("The Company\u2019s Internet address is http://www.example.com/investors.") == ["example.com"]
+    assert sites("We maintain a website at www.example.co.uk, where") == ["example.co.uk"]
+    assert sites("Acme's corporate website (ir.example.com)", "ACME CORP") == ["example.com"]
+    # other organisations' sites, e-mail addresses, and the XBRL namespace are no statement
+    assert sites("filings are on the SEC's website at www.sec.gov") == []
+    assert sites("on our website or on the SEC's site at www.sec.gov") == []
+    assert sites("Nasdaq's website at www.example.org", "ACME CORP") == []
+    assert sites("write to ir@example.com") == []
+    assert sites('<html xmlns:acme="http://www.example.net/20251231">') == []
+
+
+def test_states_website_uses_the_newest_full_annual_report():
+    from datetime import date, timedelta
+    from types import SimpleNamespace
+    from structurefinder.sources.sec import Sec
+    day = lambda n: (date.today() - timedelta(days=n)).isoformat()
+    src = Sec.__new__(Sec)
+    recent = {"form": ["8-K", "10-K/A", "10-K", "10-K"], "accessionNumber": ["1-1", "2-2", "3-3", "4-4"],
+              "primaryDocument": ["a.htm", "b.htm", "c.htm", "d.htm"], "filingDate": [day(1), day(5), day(30), day(400)]}
+    src.submissions = lambda cik: {"name": "ACME CORP", "filings": {"recent": recent}}
+    got = []
+    src._get = lambda url, params=None: got.append(url) or SimpleNamespace(text="Our website is www.example.com.")
+    assert src.states_website("1", "www.example.com") and got == ["https://www.sec.gov/Archives/edgar/data/1/33/c.htm"]
+    assert not src.states_website("1", "example.org")
+    recent["filingDate"] = [day(1), day(5), day(4000), day(4400)]
+    assert not src.states_website("1", "example.com")          # too old to rely on

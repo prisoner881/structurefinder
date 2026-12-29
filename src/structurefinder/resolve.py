@@ -663,6 +663,14 @@ class Resolver:
         exact_any = [c for c in named if "name:exact" in c.anchors]
         if names.has_legal_suffix(name) and len(exact_gleif) == 1 and len(exact_any) == 1:
             return exact_gleif, "resolved", "name:exact-unique-in-gleif"
+        # one exchange-listed SEC registrant of exactly that name: only if its own annual
+        # report gives the input domain as its website, since unrelated companies do share
+        # exact legal names ("Acme Corporation" of two states)
+        exact_sec = [c for c in exact_any if "sec" in c.sources and c.org.cik]
+        if (domain and names.has_legal_suffix(name) and len(exact_sec) == 1
+                and self.svc.sec.states_website(exact_sec[0].org.cik, domain)):
+            notes.append(f"The annual report of '{exact_sec[0].org.name}' gives {domain} as its website.")
+            return exact_sec, "resolved", "domain:sec-annual-report-website"
         if named:
             notes.append(f"Organisations matching '{name}' could not be confirmed by a second source "
                          "or a unique exact legal-name match.")

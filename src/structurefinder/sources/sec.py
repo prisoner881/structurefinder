@@ -8,13 +8,14 @@ https://www.sec.gov/os/accessing-edgar-data
 
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
 from bs4 import BeautifulSoup
 
-from .. import names
+from .. import domains as dom, names
 from ..context import Context
 from ..models import OrgRef
 from .exhibit21 import Ex21Entry, parse_exhibit
@@ -136,6 +137,26 @@ class Sec:
             ein=valid_ein(sub.get("ein")),
         )
 
+    # -- the registrant's own website ----------------------------------------
+    def states_website(self, cik: str | int, domain: str) -> bool:
+        """Does the registrant's newest annual report give ``domain`` as its own website?"""
+        target = dom.registrable_domain(domain)
+        sub = self.submissions(cik)
+        if not target or not sub:
+            return False
+        for filing in self._annual_filings(sub):
+            if not filing["document"] or filing["form"].endswith("/A"):
+                continue        # an amendment often repeats only a part of the report
+            try:
+                if date.today() - date.fromisoformat(filing["filing_date"]) > MAX_EXHIBIT_AGE:
+                    return False
+            except ValueError:
+                continue
+            resp = self._get(ARCHIVE_URL.format(cik=int(cik), acc_nodash=filing["accession"].replace("-", ""))
+                             + filing["document"])
+            return bool(resp) and target in stated_websites(resp.text, sub.get("name"))
+        return False
+
     # -- subsidiary exhibits -----------------------------------------------
     def _annual_filings(self, sub: dict) -> list[dict]:
         recent = sub.get("filings", {}).get("recent", {})
@@ -146,6 +167,7 @@ class Sec:
                 out.append({
                     "form": form,
                     "accession": recent["accessionNumber"][i],
+                    "document": (recent.get("primaryDocument") or [""] * len(forms))[i],
                     "filing_date": recent["filingDate"][i],
                     "report_date": (recent.get("reportDate") or [None] * len(forms))[i] or None,
                 })
@@ -230,6 +252,34 @@ class Sec:
                 if cik not in ciks:
                     ciks.append(cik)
         return ciks[:max_filers]
+
+
+# "our website (address) is www.example.com", "the Company's Internet site at example.com",
+# "we maintain a website at ...", "Acme's website, ...".  The owner before "website" keeps out
+# other organisations' sites that a report also names ("Nasdaq's website", www.sec.gov)
+_SITE = (r"(?:[a-z-]+\s+){0,4}?(?:web ?-?sites?|web ?-?pages?|home ?-?page|internet (?:address|site)|web address)\b")
+_SELF = r"the (?:company|corporation|registrant|partnership|trust|bank|fund|group|issuer)"
+_HOST = re.compile(r"(?<![@\w.-])(?:https?://)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24})(?![\w-]|\.[a-z0-9])", re.I)
+OWN_SITE_WINDOW = 160       # characters after "our website" in which its address follows
+
+
+def stated_websites(document: str, filer: str | None = None) -> list[str]:
+    """Registrable domains an annual report states as the filer's own website, in order of
+    appearance.  The filing's XBRL namespace is no evidence: filing agents make such
+    addresses up from the filer's name or reuse another filer's."""
+    text = html.unescape(re.sub(r"<[^>]+>", " ", document)).replace("\u2019", "'")
+    text = re.sub(r"\s+", " ", text)
+    first_word = re.match(r"[A-Za-z0-9.&-]{3,}", filer or "")
+    self_ = _SELF + (("|" + re.escape(first_word.group(0))) if first_word else "")
+    own = re.compile(rf"\b(?:(?:our|its|(?:{self_})(?: [a-z.,&]+){{0,3}}?'s?)\s+{_SITE}"
+                     rf"|(?:we|{self_})(?: [a-z.,&]+){{0,3}}? (?:also )?(?:maintains?|has|have|operates?|hosts?) an? {_SITE})", re.I)
+    out: list[str] = []
+    for m in own.finditer(text):
+        host = _HOST.search(text, m.end(), m.end() + OWN_SITE_WINDOW)
+        site = dom.registrable_domain(host.group(1)) if host else None
+        if site and site != "sec.gov" and site not in out:
+            out.append(site)
+    return out
 
 
 def valid_ein(value) -> str | None:
