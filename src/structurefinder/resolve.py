@@ -38,6 +38,7 @@ STRONG_DOMAIN_ANCHORS = {
     # an item found by the name the website gives itself, whose website is the domain
     "domain:wikidata-website-site-name", "domain:wikidata-website-of-redirect-target-site-name",
 }
+MAX_REPORTS_READ = 8        # annual reports read to find the listed company behind a domain
 ID_SOURCES = {"gleif", "wikidata", "sec", "companies_house"}
 
 
@@ -442,6 +443,13 @@ class Resolver:
             top = self._top_with_redirect_target(chosen, site, domain, notes)
             if top is not None:
                 chosen, status, how = [top], "resolved", "domain:top-of-group-with-redirect-target"
+        if domain and not name and site is not None:
+            listed = self._listed_by_report(cands, site, domain)
+            if listed is not None and not (status == "resolved" and chosen[0].org.cik == listed.org.cik):
+                before = f" instead of '{chosen[0].org.name}'" if status == "resolved" else ""
+                notes.append(f"The annual report of the listed company '{listed.org.name}' gives {domain} "
+                             f"as its website; it is used{before}.")
+                chosen, status, how = [listed], "resolved", "domain:sec-annual-report-website"
         if status == "resolved" and domain:
             chosen = [self._absorb_consistent(chosen[0], relevant, name, notes)]
         notes[:] = list(dict.fromkeys(notes))
@@ -461,6 +469,32 @@ class Resolver:
                 notes.append(f"Using the supplied legal name '{name}' as an alias of the resolved entity.")
             res.entity = self._to_entity(c, domain, notes)
         return res
+
+    def _listed_by_report(self, cands: list[Candidate], site: SiteInfo, domain: str) -> Candidate | None:
+        """The one exchange-listed SEC registrant that is named like a candidate, like the site
+        or like the domain, and whose newest annual report gives the domain as its website.
+        Similar names only choose whose report is read; the report decides."""
+        wanted = {f for n in [n for c in cands for n in c.org.all_names()] + list(site.site_names or [])
+                  + [n for n, _how, _url in site.legal_names] for f in names.label_forms(n, broad=True)}
+        wanted |= self._label_variants(domain.split(".")[0].replace("-", ""))
+        wanted = {w for w in wanted if len(w) >= 3}
+        ciks: list[str] = []
+        for t in self.svc.sec.tickers():
+            cik = str(t["cik_str"])
+            if cik not in ciks and wanted & names.label_forms(sec_mod.clean_sec_name(t.get("title")), broad=True):
+                ciks.append(cik)
+        if len(ciks) > MAX_REPORTS_READ:
+            return None
+        stated = [cik for cik in ciks if self.svc.sec.states_website(cik, domain)]
+        if len(stated) != 1:
+            return None
+        for c in cands:
+            if c.org.cik and int(c.org.cik) == int(stated[0]):
+                return c
+        found = self._from_sec(stated[0])
+        if found is not None and domain not in found.domains:
+            found.domains.insert(0, domain)
+        return found
 
     @staticmethod
     def _mark_registration_org(cands: list[Candidate], seed_orgs: list[str]) -> None:

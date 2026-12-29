@@ -448,3 +448,27 @@ def test_states_website_uses_the_newest_full_annual_report():
     assert not src.states_website("1", "example.org")
     recent["filingDate"] = [day(1), day(5), day(4000), day(4400)]
     assert not src.states_website("1", "example.com")          # too old to rely on
+
+
+def test_listed_company_behind_a_domain_is_chosen_by_its_annual_report():
+    from types import SimpleNamespace
+    from structurefinder.sources.sec import Sec
+    r = Resolver.__new__(Resolver)
+    sec = Sec.__new__(Sec)
+    sec._tickers = None
+    rows = [{"cik_str": 1, "title": "GLOBE HOLDINGS CO."}, {"cik_str": 2, "title": "ACME ENTERTAINMENT CORP."},
+            {"cik_str": 3, "title": "OTHER INC."}]
+    sites = {1: "globe.example", 2: "acme-live.com"}
+    asked = []
+    sec.tickers = lambda: rows
+    sec.states_website = lambda cik, domain: asked.append(int(cik)) or sites.get(int(cik)) == domain
+    r.svc = SimpleNamespace(sec=sec)
+    r._from_sec = lambda cik, anchor=None: cand(f"filer {cik}", {"sec"}, set(), cik=str(cik).zfill(10))
+    site = SimpleNamespace(site_names=["Acme Entertainment"], legal_names=[])
+    renamed = cand("Globe Holdings Co.", {"gleif"}, {"domain:wikidata-website"})
+    got = r._listed_by_report([renamed], site, "acme-live.com")
+    assert got.org.cik == "0000000002" and sorted(asked) == [1, 2]       # only namesakes' reports are read
+    # nobody states the domain, or two registrants do: no answer
+    assert r._listed_by_report([renamed], site, "acme.example") is None
+    sites[1] = "acme-live.com"
+    assert r._listed_by_report([renamed], site, "acme-live.com") is None
