@@ -33,7 +33,8 @@
   "is_subsidiary": false,            // true if at least one parent was accepted
   "parent_status": {"status": "no_parent_reported", "detail": "..."},
   "parents": [ <relationship>, ... ],
-  "is_parent": true,                 // true if at least one subsidiary was accepted
+  "is_parent": true,                 // true if at least one subsidiary was accepted, null if none was found (not known)
+  "subsidiary_status": {"status": "filed_list", "detail": "..."},  // filed_list, partial (single finds) or not_known
   "subsidiaries": [ <relationship>, ... ],
   "brand_domains": [ <brand domain>, ... ],   // domains operated by the entity itself
   "client_domains": [ <client domain>, ... ], // domains the entity operates for its clients (named after them)

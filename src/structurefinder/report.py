@@ -11,6 +11,18 @@ from .models import Relationship
 from .pipeline import Result
 
 
+def subsidiary_status(result: Result) -> dict:
+    """What the number of subsidiaries is worth: a filed list, single finds, or nothing known."""
+    subs = result.accepted_subsidiaries
+    if not subs:
+        return {"status": "not_known", "detail": "The company structure is not known: no subsidiary was found with "
+                "sufficient evidence. This is not proof that none exists."}
+    if any(e.source == "sec" for s in subs for e in s.evidence):
+        return {"status": "filed_list", "detail": "Based on a subsidiary list filed with the SEC, which may leave out "
+                "minor subsidiaries."}
+    return {"status": "partial", "detail": "Single finds without a filed subsidiary list; others may exist."}
+
+
 def to_dict(result: Result, show_unconfirmed: bool = False) -> dict:
     res = result.resolution
     entity = res.entity.to_dict() if res.entity else None
@@ -26,7 +38,9 @@ def to_dict(result: Result, show_unconfirmed: bool = False) -> dict:
         out["is_subsidiary"] = bool(result.accepted_parents)
         out["parent_status"] = result.parent_status
         out["parents"] = [p.to_dict() for p in result.accepted_parents]
-        out["is_parent"] = bool(result.accepted_subsidiaries)
+        # no subsidiary found is no proof that there is none (private companies publish no list)
+        out["is_parent"] = True if result.accepted_subsidiaries else None
+        out["subsidiary_status"] = subsidiary_status(result)
         out["subsidiaries"] = [s.to_dict() for s in result.accepted_subsidiaries]
         out["brand_domains"] = [b.to_dict() for b in result.brand_domains]
         out["client_domains"] = [b.to_dict() for b in result.client_domains]
@@ -142,7 +156,8 @@ def to_text(result: Result, show_unconfirmed: bool = False) -> str:
             _rel_text(w, p)
         w("")
         subs = result.accepted_subsidiaries
-        w(f"2. Is it a parent? {'YES' if subs else 'NO EVIDENCE'}  ({len(subs)} subsidiaries)")
+        w(f"2. Is it a parent? {'YES' if subs else 'NOT KNOWN'}  ({len(subs)} subsidiaries found)")
+        w(f"   {subsidiary_status(result)['detail']}")
         for s in subs:
             _rel_text(w, s)
         w("")

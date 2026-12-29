@@ -45,6 +45,15 @@ def test_json_report():
     assert d2["unconfirmed"]["parents"][0]["name"] == "Rumoured Parent"
 
 
+def test_no_subsidiary_found_is_not_known_rather_than_none():
+    r = make_result()
+    assert json.loads(report.to_json(r))["subsidiary_status"]["status"] in ("filed_list", "partial")
+    r.subsidiaries = []
+    d = json.loads(report.to_json(r))
+    assert d["is_parent"] is None and d["subsidiary_status"]["status"] == "not_known"
+    assert "NOT KNOWN" in report.to_text(r)
+
+
 def test_text_report_mentions_missing_domain():
     text = report.to_text(make_result())
     assert "Acme Holdings B.V." in text and "Domain could not be obtained." in text
