@@ -6,7 +6,10 @@ The exhibits have no fixed format.  Common shapes handled here:
 * lines: ``Name (Jurisdiction)``
 * lines: ``Name ........ Jurisdiction`` / ``Name<tab>Jurisdiction``
 * lines: ``Name, a Delaware corporation``
+* lines: ``Name [Delaware]``, and any of these followed by ``, doing business as ...``
 * bare lines ending in a legal form (``Acme Widgets, LLC``)
+* running text ``Name, Inc. Delaware Other Name, LLC Texas ...`` (the hidden text of
+  an exhibit filed as page images)
 
 An entry is kept only if it carries a legal form or a recognised jurisdiction,
 and is dropped if a stated ownership percentage is 50% or less.
@@ -20,7 +23,7 @@ from dataclasses import dataclass
 from bs4 import BeautifulSoup
 
 from .. import names
-from ..jurisdictions import is_bare_jurisdiction, normalize_jurisdiction
+from ..jurisdictions import JURISDICTION_NAMES, is_bare_jurisdiction, normalize_jurisdiction
 
 
 @dataclass
@@ -46,12 +49,20 @@ _HEADER = re.compile(
 _LEADING_JUNK = re.compile(r"^\s*(?:[-•·*▪●]+|\(?\d{1,3}[.)]|\(?[a-z][.)])\s+")
 _TRAILING_JUNK = re.compile(r"(?:\s*(?:\(\d{1,2}\)|\*+|†|‡|\[\d{1,2}\]|\(\w\)))+\s*$")
 _PAREN = re.compile(r"^(?P<name>.+?)\s*\((?P<jur>[^()]{2,60})\)\s*$")
+_BRACKET = re.compile(r"^(?P<name>.+?)\s*\[(?P<jur>[^\[\]]{2,60})\]$")
 _SEPARATED = re.compile(r"^(?P<name>.+?)(?:\t+|\s{3,}|\s*[.·…_]{3,}\s*|\s+[-–—]\s+)(?P<jur>[^\t]{2,60})$")
 _COMMA_JUR = re.compile(r"^(?P<name>.+?),\s+(?P<jur>[A-Z][A-Za-z .'()-]{1,40})$")
 _A_STATE_CORP = re.compile(
     r"^(?P<name>.+?),?\s+an?\s+(?P<jur>[A-Z][A-Za-z .]+?)\s+(?:corporation|limited liability company|"
     r"limited partnership|general partnership|company|partnership|corp\.?|business trust|statutory trust)\.?$")
+# ", doing business as Acme Grill": trade names after the legal name
+_DBA = re.compile(r"[,;]?\s+(?:also\s+)?(?:doing business as|d/b/a)\s.*$", re.I)
+_DBA_HEADING = re.compile(r"^(?:also\s+)?(?:doing business (?:as|under)|d/b/a)\b[^\[\]]*:?$", re.I)
 _PCT_IN_NAME = re.compile(r"\s*[\(\[]?(\d{1,3}(?:\.\d+)?)\s*%\s*(?:owned|ownership|interest)?[\)\]]?\s*$", re.I)
+
+# the legal description alone, on its own line under the name
+_DESCRIPTION_ONLY = re.compile(
+    r"^an?\s+(?:[A-Z][\w.]+\s+){0,2}(?:limited liability company|limited partnership|corporation|company|partnership)$", re.I)
 
 MAX_NAME_WORDS = 16
 # words that occur in sentences/footnotes but practically never in company names
@@ -74,6 +85,8 @@ def _plausible_name(name: str, excluded: list[str]) -> bool:
     if len(name.split()) > MAX_NAME_WORDS or len(name) > 200:
         return False
     if _SENTENCE_WORDS.search(name):
+        return False
+    if _DESCRIPTION_ONLY.match(name):
         return False
     if is_bare_jurisdiction(name):  # a bare jurisdiction, not a company
         return False
@@ -103,8 +116,9 @@ def parse_line(line: str, excluded: list[str]) -> Ex21Entry | None:
     raw = _LEADING_JUNK.sub("", line.replace("\xa0", " ").strip())
     if not raw:
         return None
+    raw = _DBA.sub("", raw)
     collapsed = _clean(raw)
-    for pattern in (_A_STATE_CORP, _PAREN, _SEPARATED, _COMMA_JUR):
+    for pattern in (_A_STATE_CORP, _PAREN, _BRACKET, _SEPARATED, _COMMA_JUR):
         for candidate in ((raw, collapsed) if pattern is _SEPARATED else (collapsed,)):
             m = pattern.match(candidate)
             if m and normalize_jurisdiction(m.group("jur")):
@@ -112,7 +126,46 @@ def parse_line(line: str, excluded: list[str]) -> Ex21Entry | None:
     return _entry(collapsed, None, None, excluded)
 
 
-_ROW_NUMBER = re.compile(r"^\(?\d{1,4}[.)]?$")
+# Running text: names and jurisdictions one after the other, without any separator.
+_FORM = (r"(?:Incorporated|Inc|INC|LTD|CORP|SNC|AG|SA|L\.L\.C|LLC|Limited Partnership|Limited|Ltd|Corporation|Corp|Company|Co|L\.L\.P|LLP|"
+         r"L\.P|LP|PLC|GmbH|B\.V|N\.V|S\.?A\.?\s+de\s+C\.?V|S\.?\s?de\s+R\.?L\.?(?:\s+de\s+C\.?V)?|S\.A\.S|SAS|S\.A)\b\.?")
+_FORMS = re.compile(rf"(?<![\w.]){_FORM}(?:,?\s+{_FORM})*")
+_JUR = "|".join(re.escape(j) for j in sorted(JURISDICTION_NAMES, key=len, reverse=True))
+_RUNNING = re.compile(rf"(?P<name>\S.*?(?<![\w.]){_FORM}(?:,?\s+{_FORM})*)\s+(?P<jur>(?i:{_JUR}))(?=\s|$)")
+_COLUMN_TITLES = re.compile(
+    r"^.{0,120}?\b(?:jurisdiction|state|country|place)\b.{0,40}?\bof\s+(?:incorporation|organi[sz]ation|formation)\s+", re.I)
+_TWO_JURISDICTIONS = re.compile(rf"\b(?i:{_JUR})\s+(?i:{_JUR})\b")
+_MIN_RUNNING_FORMS = 5
+
+
+def parse_running_text(line: str, excluded: list[str]) -> list[Ex21Entry]:
+    """Entries of a long text in which each name is followed by its jurisdiction
+    and then by the next name. Exhibits filed as page images carry their list only
+    like this. The end of a name is known only from its legal form directly before
+    a jurisdiction, so the text is used only if nearly all legal forms in it are
+    followed by one (not when the columns were read one after the other), and a
+    stretch that may hold two names is left out."""
+    text = _COLUMN_TITLES.sub("", " ".join(line.replace("\xa0", " ").split()))
+    forms = len(_FORMS.findall(text))
+    if forms < _MIN_RUNNING_FORMS:
+        return []
+    found = list(_RUNNING.finditer(text))
+    if len(found) < 0.8 * forms:
+        return []
+    out = []
+    for m in found:
+        name = m.group("name")
+        if len(_FORMS.findall(name)) != 1 or _TWO_JURISDICTIONS.search(name):
+            continue
+        if re.search(rf"\b(?i:{_JUR})\s+{re.escape(name.split()[0])}\s", name):
+            continue  # "Acme Fund Ohio Acme Tools Inc.": the first name had no legal form
+        e = _entry(name, m.group("jur"), None, excluded)
+        if e:
+            out.append(e)
+    return out
+
+
+_ROW_NUMBER = re.compile(r"^(?:\(?\d{1,4}[.)]?|[IVX]{1,5})$")  # also the level in the group (I, II, III)
 # Section headings of entities that are not subsidiaries ("Joint ventures and
 # associates", "Equity method investees", "Other unconsolidated investments"): the
 # heading starts with the keyword, optionally after a qualifier, and uses its plural or
@@ -269,16 +322,26 @@ def parse_exhibit(content: str, filer_names: list[str] | None = None) -> list[Ex
         br.replace_with("\n")
     for tag in soup.find_all(["p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "pre"]):
         tag.insert_after("\n")
-    skipping = False
+    skipping = trade_names = False
     for line in soup.get_text().splitlines():
         heading = section_heading(line)
         if heading:
             skipping = heading == "skip"
             continue
+        if _DBA_HEADING.match(_clean(line)):
+            trade_names = True  # "Also doing business as:", then one trade name per line
+            continue
         if skipping:
             continue
+        running = parse_running_text(line, excluded) if len(line) > 300 else []
+        if running:
+            entries.extend(running)
+            continue
         e = parse_line(line, excluded)
+        if e and trade_names and not e.jurisdiction:
+            continue
         if e:
+            trade_names = False
             entries.append(e)
 
     seen, out = set(), []

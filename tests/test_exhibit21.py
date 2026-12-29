@@ -159,3 +159,51 @@ def test_entries_named_like_headings_are_kept():
                     "Other unconsolidated investments", "Associates and joint ventures",
                     "JOINT VENTURES"):
         assert section_heading(heading) == "skip", heading
+
+
+def _names(html):
+    return [(e.name, e.jurisdiction) for e in parse_exhibit(html, ["Acme Corp."])]
+
+
+def test_jurisdiction_in_square_brackets_and_trade_names_below():
+    html = ("<p>Acme Stores, LLC [Delaware]</p><p>Also Doing Business As:</p><p>Corner Foods Co.</p><p>Main Market</p>"
+            "<p>Acme Realty Company [Ohio]</p>")
+    assert _names(html) == [("Acme Stores, LLC", "US-DE"), ("Acme Realty Company", "US-OH")]
+
+
+def test_doing_business_as_after_the_legal_description():
+    html = ("<div>1.&#160;&#160;&#160;&#160;Acme Grill, Inc., a Florida corporation, doing business as Grill House and Bay 9</div>"
+            "<div>2.&#160;&#160;&#160;&#160;Acme N, LLC, a Texas limited liability company, doing business as Grill House</div>")
+    assert _names(html) == [("Acme Grill, Inc.", "US-FL"), ("Acme N, LLC", "US-TX")]
+
+
+def test_level_column_in_roman_numerals():
+    row = "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>"
+    html = "<table>" + row.format("I", "Acme Tools, Inc.", "100.0000", "Ohio") + row.format(
+        "III", "Acme Joint, LLC", "50.0000", "Texas") + row.format("VIII", "Acme Pipes Ltd.", "100.0000", "Canada") + "</table>"
+    assert _names(html) == [("Acme Tools, Inc.", "US-OH"), ("Acme Pipes Ltd.", "CA")]
+
+
+RUNNING = ("Entity Jurisdiction of Organization Acme Corp. Delaware Acme Tools Company, LLC New York Acme Pipes S.A de C.V. Mexico "
+           "Acme Canada Corporation Nova Scotia Acme (Asia) Pte Ltd Singapore Virginia Beach Acme, LLC Virginia "
+           "Acme Fund North Carolina Acme Trust GP Corp. Canada Acme Services UK Limited England and Wales "
+           "Acme West Ltd British Columbia Acme East, Inc. New Jersey ")
+
+
+def test_running_text_of_an_exhibit_filed_as_images():
+    assert len(RUNNING) > 300
+    assert _names(f"<div><img src='x.jpg'><font>{RUNNING}</font></div>") == [
+        ("Acme Tools Company, LLC", "US-NY"), ("Acme Pipes S.A de C.V.", "MX"), ("Acme Canada Corporation", "CA-NS"),
+        ("Acme (Asia) Pte Ltd", "SG"), ("Virginia Beach Acme, LLC", "US-VA"),
+        # "Acme Fund North Carolina Acme Trust GP Corp." may be two names: left out
+        ("Acme Services UK Limited", "GB"), ("Acme West Ltd", "CA-BC"), ("Acme East, Inc.", "US-NJ")]
+
+
+def test_running_text_with_columns_read_one_after_the_other_is_not_used():
+    text = " ".join(f"Acme Unit {w} Holdings, LLC" for w in ("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight",
+                                                            "Nine", "Ten", "Eleven", "Twelve")) + " Delaware Ohio Texas"
+    assert _names(f"<div>{text}</div>") == []
+
+
+def test_legal_description_alone_is_not_a_name():
+    assert _names("<p>Acme Stores, LLC</p><p>A limited liability company</p>") == [("Acme Stores, LLC", None)]

@@ -201,7 +201,7 @@ More detail:
 
 - Coverage is best for US public companies, companies with an LEI and UK companies. US state registries do not publish ownership, so **small private US companies will usually come back as "none found"**. That is the intended conservative result.
 - **Large private companies** (for example, family-owned confectionery, media and industrial conglomerates) have no Exhibit 21 and often no LEI for the group's top company. Their subsidiaries are often known only to Wikidata, which on its own is not enough evidence; such claims appear only with `--show-unconfirmed`.
-- Exhibit 21 lists that are scanned images, or whose text runs all names together, cannot be parsed reliably and are skipped.
+- Exhibit 21 lists that are scanned images without text cannot be read. A text that runs all names together is read only where nearly every name has a legal form followed by its jurisdiction; otherwise it is skipped, and names it cannot separate with certainty are left out.
 - SEC Exhibit 21 lists only *significant* subsidiaries, and GLEIF only covers entities that have an LEI. Neither is a complete list.
 - Many subsidiaries (holding companies, finance vehicles) have no website of their own. These are listed with "Domain could not be obtained."
 - Brand domains depend on Wikidata listing the brand or on the company's own names. A brand domain whose registrant is hidden by a privacy service, that publishes no usable registration contacts and that isn't in the company's Microsoft Entra tenant, can usually not be confirmed. It is then reported only with `--show-unconfirmed`.

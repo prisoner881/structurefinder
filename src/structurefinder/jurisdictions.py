@@ -127,6 +127,8 @@ for _fed in ("federal", "united states federal", "federal united states", "offic
 _LOOKUP["washington d c"] = "US-DC"
 _LOOKUP["washington dc"] = "US-DC"
 _LOOKUP["d c"] = "US-DC"
+# Names to look for inside running text (no abbreviations: "co", "de" and "sa" are also words of names)
+JURISDICTION_NAMES = frozenset(j for j in _LOOKUP if len(j) >= 4)
 
 
 def _clean(text: str) -> str:
