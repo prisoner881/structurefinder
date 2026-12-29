@@ -643,6 +643,15 @@ class Resolver:
                     notes.append(f"Other organisations also list {domain} as their website ({others}); "
                                  f"chose the one whose name matches the domain.")
                     return broad, "resolved", "domain:name-matches-domain-label"
+                # a spun-off or renamed company: registries and encyclopedias still tie the old
+                # and the new company of the same name to the domain.  Exactly one candidate
+                # whose own newest annual report gives the domain as its website is the one
+                stated = [c for c in pool if c.org.cik and self.svc.sec.states_website(c.org.cik, domain)]
+                if len(stated) == 1:
+                    others = ", ".join(c.org.name for c in pool if c is not stated[0])
+                    notes.append(f"Other organisations are linked to {domain} too ({others}); the annual "
+                                 f"report of '{stated[0].org.name}' gives it as its website.")
+                    return stated, "resolved", "domain:sec-annual-report-website"
                 notes.append("More than one organisation is linked to the domain.")
                 return pool, "ambiguous", None
             if not name:

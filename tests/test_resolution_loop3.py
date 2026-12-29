@@ -52,6 +52,7 @@ class _Wd:
 
 def _sec(tickers, orgrefs):
     s = Sec.__new__(Sec)
+    s.states_website = lambda cik, domain: False
     s.enabled = True
     s._tickers = tickers
     s.orgref = lambda cik: orgrefs.get(str(cik).zfill(10))

@@ -30,6 +30,9 @@ class FakeLinks:
                 return []
 
         class S:
+            def states_website(self, cik, domain):
+                return False
+
             def subsidiary_list(self, cik):
                 from structurefinder.sources.exhibit21 import Ex21Entry
                 from structurefinder.sources.sec import SubsidiaryList
@@ -415,6 +418,19 @@ def test_stated_websites():
     assert sites("Nasdaq's website at www.example.org", "ACME CORP") == []
     assert sites("write to ir@example.com") == []
     assert sites('<html xmlns:acme="http://www.example.net/20251231">') == []
+
+
+def test_renamed_company_and_the_new_one_with_its_old_name():
+    tied = {"domain:website-legal-name:jsonld-name", "name:exact"}
+    old = cand("Globe Holdings Co.", {"gleif"}, tied)
+    new = cand("Acme Entertainment Corp.", {"sec"}, tied, cik="0000000002")
+    chosen, status, how, _ = select([old, new], "Acme Entertainment Corp.", "acme-live.com", SaysWebsite({"0000000002": ["acme-live.com"]}))
+    assert status == "resolved" and chosen == [new] and how == "domain:sec-annual-report-website"
+    # nobody's report, or both reports, give the domain: still undecided
+    assert select([old, new], "Acme Entertainment Corp.", "acme-live.com", SaysWebsite({}))[1] == "ambiguous"
+    old2 = cand("Globe Holdings Co.", {"sec"}, tied, cik="0000000001")
+    both = SaysWebsite({"0000000001": ["acme-live.com"], "0000000002": ["acme-live.com"]})
+    assert select([old2, new], "Acme Entertainment Corp.", "acme-live.com", both)[1] == "ambiguous"
 
 
 def test_states_website_uses_the_newest_full_annual_report():
