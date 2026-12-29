@@ -22,6 +22,7 @@ from .matching import IdentifierAssigner
 from .models import PARENT, SUBSIDIARY, BrandDomain, Relationship
 from .related import RelatedInput, load_inputs
 from .resolve import Resolution, Resolver
+from .separate import SeparateCompany, separate_companies
 from .services import Services
 from .verify import DomainVerifier
 
@@ -42,6 +43,7 @@ class Result:
     attributions: list[Attribution] = field(default_factory=list)
     group: Group | None = None
     parent_status: dict = field(default_factory=dict)
+    separate_companies: list[SeparateCompany] = field(default_factory=list)   # listed on their own; not the entity's
     warnings: list[str] = field(default_factory=list)
     sources: dict = field(default_factory=dict)
     generated_at: str = ""
@@ -122,6 +124,12 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
             if drop_contradictions(result.parents, result.subsidiaries):
                 log.info("rejected subsidiary claims that are also accepted parents")
             result.parent_status = parent_status(result.parents, parent_info)
+            try:
+                result.separate_companies = separate_companies(svc, entity, result.accepted_parents,
+                                                               result.accepted_subsidiaries)
+            except Exception as exc:  # extra information; never sink the run
+                log.exception("separate companies failed")
+                ctx.warn(f"Separately listed companies could not be looked up: {exc}")
             if config.group:
                 try:
                     result.group = GroupBuilder(svc, entity).build(result.parents, result.subsidiaries)

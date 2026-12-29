@@ -36,6 +36,8 @@
   "is_parent": true,                 // true if at least one subsidiary was accepted, null if none was found (not known)
   "subsidiary_status": {"status": "filed_list", "detail": "..."},  // filed_list, partial (single finds) or not_known
   "subsidiaries": [ <relationship>, ... ],
+  "separate_companies": [ {"name": "...", "cik": "...", "website": "example.com",   // other listed companies tied to the
+                           "relation": "separate", "source": "<annual report>"} ],   // entity by a separation; NOT its own
   "brand_domains": [ <brand domain>, ... ],   // domains operated by the entity itself
   "client_domains": [ <client domain>, ... ], // domains the entity operates for its clients (named after them)
   "summary": {

@@ -19,7 +19,8 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
   - `https://www.sec.gov/files/company_tickers.json` (listed companies);
   - `https://data.sec.gov/submissions/CIK##########.json` (company metadata and filings);
   - filing indexes under `https://www.sec.gov/Archives/edgar/data/`;
-  - full-text search at `https://efts.sec.gov/LATEST/search-index`.
+  - full-text search at `https://efts.sec.gov/LATEST/search-index`;
+  - company search at `https://www.sec.gov/cgi-bin/browse-edgar` (former names, for separately listed companies).
 - **Used for:**
   - the entity's own latest **Exhibit 21** (10-K) or **Exhibit 8** (20-F) subsidiary list (tier A);
   - **identifier linking:** the ticker file maps a Wikidata item's US stock ticker to its CIK, and tells whether a CIK is still exchange-listed (a delisted CIK on a Wikidata item is usually a predecessor; see METHODOLOGY §2);

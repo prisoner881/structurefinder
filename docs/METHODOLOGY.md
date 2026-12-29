@@ -297,6 +297,17 @@ Ultimate parents are preferred over direct ones. Climbing repeats from the paren
 
 **Uses.** Group members get domains like subsidiaries do, with their own lookup budget of 100 domain guesses (none for branch offices). The top's names and domains become verification reference points (a domain registered to, or redirecting to, the group top is the group's). Related domains operated by a group member are attributed `group`. An unconfirmed subsidiary claim that turns out to be a confirmed group member is annotated as such. `--no-group` turns all of this off.
 
+## 7b. Separately listed companies (evidence of what is not the entity's)
+
+After a spin-off, a split or a change of name, two listed companies can share a name, an address or a domain registrant although neither owns the other. `separate_companies` lists such companies. One is listed only if all of these hold:
+
+- the entity is an SEC registrant, and its **newest annual report** names the other company by its full legal name next to separation wording (spin-off, former parent, separation, tax matters or transition services agreement) or to a statement of common control;
+- the other company is in the SEC's list of **exchange-listed** companies today. A legal name that is not in the list is looked up once in EDGAR's company search, which also knows former names; it counts only if exactly one registrant has or had that name;
+- the other company's own newest annual report **states a website of its own** that is none of the entity's;
+- it is not an accepted parent or subsidiary of the entity.
+
+A name that is only the end of a longer name does not count. The list adds and removes no parent, subsidiary or domain. It is incomplete: a separation described in other words is missed, and a company still in the entity's latest Exhibit 21 is left out until the next annual report.
+
 ## 8. Known failure modes
 
 - **Name collisions.** These are handled by requiring identifiers or same-register matches. Name-only evidence is always tier B.

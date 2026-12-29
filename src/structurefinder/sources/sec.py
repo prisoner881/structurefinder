@@ -23,6 +23,7 @@ from .exhibit21 import Ex21Entry, parse_exhibit
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 ARCHIVE_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc_nodash}/"
+BROWSE_URL = "https://www.sec.gov/cgi-bin/browse-edgar"
 EFTS_URL = "https://efts.sec.gov/LATEST/search-index"
 
 ANNUAL_FORMS = ("10-K", "10-K405", "10-KT", "20-F", "10-K/A", "20-F/A")
@@ -51,8 +52,17 @@ class SubsidiaryList:
     entries: list[Ex21Entry]
 
 
+@dataclass
+class AnnualReport:
+    name: str               # the filer's current name
+    url: str
+    text: str
+    websites: list[str]     # stated as the filer's own
+
+
 class Sec:
     family = "sec"
+    clean_name = staticmethod(clean_sec_name)
 
     def __init__(self, ctx: Context):
         self.ctx = ctx
@@ -61,6 +71,7 @@ class Sec:
             ctx.mark(self.family, "skipped: no contact configured (SEC requires one; use --contact)")
         self._tickers: list[dict] | None = None
         self._sub_cache: dict[str, SubsidiaryList | None] = {}
+        self._reports: dict[int, AnnualReport | None] = {}
 
     def _get(self, url: str, params: dict | None = None):
         resp = self.ctx.http.get(url, params=params)
@@ -141,21 +152,49 @@ class Sec:
     def states_website(self, cik: str | int, domain: str) -> bool:
         """Does the registrant's newest annual report give ``domain`` as its own website?"""
         target = dom.registrable_domain(domain)
+        report = self.annual_report(cik) if target else None
+        return bool(report) and target in report.websites
+
+    def annual_report(self, cik: str | int) -> AnnualReport | None:
+        """The registrant's newest annual report (none older than the oldest usable exhibit)."""
+        if int(cik) not in self._reports:
+            self._reports[int(cik)] = self._annual_report(cik)
+        return self._reports[int(cik)]
+
+    def _annual_report(self, cik: str | int) -> AnnualReport | None:
         sub = self.submissions(cik)
-        if not target or not sub:
-            return False
+        if not sub:
+            return None
         for filing in self._annual_filings(sub):
             if not filing["document"] or filing["form"].endswith("/A"):
                 continue        # an amendment often repeats only a part of the report
             try:
                 if date.today() - date.fromisoformat(filing["filing_date"]) > MAX_EXHIBIT_AGE:
-                    return False
+                    return None
             except ValueError:
                 continue
-            resp = self._get(ARCHIVE_URL.format(cik=int(cik), acc_nodash=filing["accession"].replace("-", ""))
-                             + filing["document"])
-            return bool(resp) and target in stated_websites(resp.text, sub.get("name"))
-        return False
+            url = ARCHIVE_URL.format(cik=int(cik), acc_nodash=filing["accession"].replace("-", "")) + filing["document"]
+            resp = self._get(url)
+            if not resp:
+                return None
+            return AnnualReport(clean_sec_name(sub.get("name")), url, plain_text(resp.text),
+                                stated_websites(resp.text, sub.get("name")))
+        return None
+
+    def cik_by_any_name(self, name: str) -> int | None:
+        """The one registrant that has or had exactly this name (EDGAR's company search also
+        finds former names); None when it lists several or the name differs."""
+        if not self.enabled:
+            return None
+        resp = self._get(BROWSE_URL, {"action": "getcompany", "company": name.replace(",", "").rstrip("."),
+                                      "type": "10-K", "count": "10", "output": "atom"})
+        if not resp:
+            return None
+        ciks = {int(c) for c in re.findall(r"<cik>(\d+)</cik>", resp.text)}
+        if len(ciks) != 1:
+            return None
+        found = [html.unescape(n) for n in re.findall(r"<(?:conformed-name|name)>([^<]+)</", resp.text)]
+        return ciks.pop() if any(names.names_match(name, clean_sec_name(n)) for n in found) else None
 
     # -- subsidiary exhibits -----------------------------------------------
     def _annual_filings(self, sub: dict) -> list[dict]:
@@ -263,12 +302,15 @@ _HOST = re.compile(r"(?<![@\w.-])(?:https?://)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9]
 OWN_SITE_WINDOW = 160       # characters after "our website" in which its address follows
 
 
+def plain_text(document: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", document)))
+
+
 def stated_websites(document: str, filer: str | None = None) -> list[str]:
     """Registrable domains an annual report states as the filer's own website, in order of
     appearance.  The filing's XBRL namespace is no evidence: filing agents make such
     addresses up from the filer's name or reuse another filer's."""
-    text = html.unescape(re.sub(r"<[^>]+>", " ", document)).replace("\u2019", "'")
-    text = re.sub(r"\s+", " ", text)
+    text = plain_text(document).replace("\u2019", "'")
     first_word = re.match(r"[A-Za-z0-9.&-]{3,}", filer or "")
     self_ = _SELF + (("|" + re.escape(first_word.group(0))) if first_word else "")
     own = re.compile(rf"\b(?:(?:our|its|(?:{self_})(?: [a-z.,&]+){{0,3}}?'s?)\s+{_SITE}"

@@ -42,6 +42,7 @@ def to_dict(result: Result, show_unconfirmed: bool = False) -> dict:
         out["is_parent"] = True if result.accepted_subsidiaries else None
         out["subsidiary_status"] = subsidiary_status(result)
         out["subsidiaries"] = [s.to_dict() for s in result.accepted_subsidiaries]
+        out["separate_companies"] = [c.to_dict() for c in result.separate_companies]
         out["brand_domains"] = [b.to_dict() for b in result.brand_domains]
         out["client_domains"] = [b.to_dict() for b in result.client_domains]
         out["summary"] = {
@@ -171,6 +172,12 @@ def to_text(result: Result, show_unconfirmed: bool = False) -> str:
             w("   sits under the analysed entity or beside it.")
             for m in members:
                 _rel_text(w, m)
+            w("")
+        if result.separate_companies:
+            w(f"2c. Separately listed companies, NOT part of this one: {len(result.separate_companies)}")
+            w("   Named in its annual report next to a separation or common control; each states its own website.")
+            for c in result.separate_companies:
+                w(f"   - {c.name}  ({c.website}; CIK {c.cik})")
             w("")
         brands = result.brand_domains
         w(f"3. Brand/product domains operated by the entity itself: {len(brands)}")

@@ -439,6 +439,7 @@ def test_states_website_uses_the_newest_full_annual_report():
     from structurefinder.sources.sec import Sec
     day = lambda n: (date.today() - timedelta(days=n)).isoformat()
     src = Sec.__new__(Sec)
+    src._reports = {}
     recent = {"form": ["8-K", "10-K/A", "10-K", "10-K"], "accessionNumber": ["1-1", "2-2", "3-3", "4-4"],
               "primaryDocument": ["a.htm", "b.htm", "c.htm", "d.htm"], "filingDate": [day(1), day(5), day(30), day(400)]}
     src.submissions = lambda cik: {"name": "ACME CORP", "filings": {"recent": recent}}
@@ -447,6 +448,7 @@ def test_states_website_uses_the_newest_full_annual_report():
     assert src.states_website("1", "www.example.com") and got == ["https://www.sec.gov/Archives/edgar/data/1/33/c.htm"]
     assert not src.states_website("1", "example.org")
     recent["filingDate"] = [day(1), day(5), day(4000), day(4400)]
+    src._reports.clear()
     assert not src.states_website("1", "example.com")          # too old to rely on
 
 

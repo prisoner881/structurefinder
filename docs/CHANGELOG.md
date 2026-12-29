@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-29
+
+### Added
+- **Separately listed companies** (`separate_companies`, text section 2c): other exchange-listed companies that the entity's own annual report ties to it by a spin-off, a former parent or common control, each with the website it states itself. They are not the entity's; domainfinder can use them as evidence against ownership. No parent, subsidiary or domain result changes. Checked over 349 listed companies: 25 have at least one. See METHODOLOGY §7b.
+
 ## [0.23.0] - 2026-12-29
 
 ### Added
