@@ -198,12 +198,16 @@ def extract(html: str, url: str, info: SiteInfo) -> tuple[str, list[str]]:
 
     links = []
     for a in soup.find_all("a", href=True):
-        href = urljoin(url, a["href"])
+        try:
+            href = urljoin(url, a["href"])
+            link_path = urlsplit(href).path
+        except ValueError:   # malformed link, such as "http://[link]": skip it, keep the page
+            continue
         if not href.startswith("http"):
             continue
         if dom.registrable_domain(href) != (info.final_domain or info.domain):
             continue
-        label = (a.get_text(" ", strip=True) + " " + urlsplit(href).path).lower()
+        label = (a.get_text(" ", strip=True) + " " + link_path).lower()
         for kw, prio in LEGAL_LINK_KEYWORDS:
             if kw in label:
                 links.append((prio, href.split("#")[0]))

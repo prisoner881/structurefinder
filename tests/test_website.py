@@ -77,3 +77,10 @@ def test_jsonld_names_are_unescaped():
     got = {(n, how) for n, how, _ in info.legal_names}
     assert ("The Fishin' Co.", "jsonld-name") in got
     assert canonical("The Fishin' Co.") == canonical("The Fishin' Company")
+
+
+def test_malformed_link_is_skipped_and_the_page_kept():
+    info = SiteInfo(domain="acme.com")
+    page = '<a href="http://[link]">x</a><a href="/legal/terms">Terms of Use</a><p>&copy; 2026 Acme Corporation</p>'
+    text, links = extract(page, "https://acme.com/", info)
+    assert "Acme Corporation" in text and links == ["https://acme.com/legal/terms"]
