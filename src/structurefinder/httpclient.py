@@ -48,6 +48,7 @@ def _share(value: str | None, default: int) -> int:
         return default
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+LONGEST_WAIT = 120    # seconds; a server that asks for more is not asked again
 _SECRET_PARAMS = re.compile(r"((?:api_key|apikey|access-token|token|key)=)[^&\s'\"]+", re.I)
 
 
@@ -270,7 +271,10 @@ class HttpClient:
             if attempt < retries:
                 wait = 2 ** attempt
                 if retry_after and str(retry_after).isdigit():
-                    wait = min(int(retry_after), 30)
+                    wait = int(retry_after)
+                    if wait > LONGEST_WAIT:   # a block or a used-up quota: asking again sooner gets the same answer
+                        log.debug("not retried: %s asks for a wait of %ss", host, wait)
+                        break
                 log.debug("retrying %s in %ss (%s)", redact(full_url), wait, resp.describe())
                 time.sleep(wait)
         log.debug("GET %s -> %s in %.1fs", redact(full_url)[:200], resp.describe(), time.monotonic() - started)

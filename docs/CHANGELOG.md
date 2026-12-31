@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.28.3] - 2026-12-31
+
+### Fixed
+- A server that asked for a longer wait (`Retry-After`) was asked again after 30 seconds, up to three times. A wait of up to two minutes is now kept in full; when more is asked for, the request is not repeated. A run while a source is blocked no longer spends a minute waiting for it.
+
 ## [0.28.2] - 2026-12-31
 
 ### Added
