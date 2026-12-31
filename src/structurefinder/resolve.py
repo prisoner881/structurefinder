@@ -43,6 +43,9 @@ STRONG_DOMAIN_ANCHORS = {
 }
 # "Acme IP Holdings, LLC", "Acme Licensing Inc.": holds the trademarks a website names
 RIGHTS_HOLDER = re.compile(r"\b(?:IP|intellectual property|licen[cs](?:e|es|ing)|trademarks?)\b", re.I)
+# organisations whose full name has no legal form
+INSTITUTION = re.compile(r"\b(university|college|colleges|school|schools|school district|isd|academy|seminary|county|borough|"
+                         r"township|city of|town of|village of|state of|municipality|library|diocese|church|tribe)\b", re.I)
 MAX_REPORTS_READ = 8        # annual reports read to find the listed company behind a domain
 ID_SOURCES = {"gleif", "wikidata", "sec", "companies_house"}
 
@@ -549,12 +552,15 @@ class Resolver:
         from the registration must be the label or the supplied name, legal form apart.  A
         company that only holds trademarks or licences is not the one asked for.  Exactly one
         such company may be stated.  The result carries no registry identifiers unless a
-        registry record of exactly that name is already among the candidates."""
+        registry record of exactly that name is already among the candidates.  When no such
+        legal name is stated, the supplied name itself will do (_plain_name)."""
         said: dict[str, tuple[str, set[str]]] = {}
         for n, anchor in ([(n, f"domain:website-legal-name:{how}") for n, how, _u in site.legal_names]
                           + [(n, "domain:registration-org") for n in seed_orgs]):
             if names.has_legal_suffix(n) and self._begins_with(n, domain, name) and not RIGHTS_HOLDER.search(n):
                 said.setdefault(names.canonical(n), (n, set()))[1].add(anchor)
+        if not said:
+            said = self._plain_name(site, domain, name, seed_orgs)
         if len(said) != 1:
             return None
         (key, (legal, anchors)), = said.items()
@@ -572,6 +578,24 @@ class Resolver:
             return held[0]
         return Candidate(OrgRef(name=legal), {"website" if "its website" in where else "registrant"}, set(anchors),
                          {}, [domain])
+
+    @staticmethod
+    def _plain_name(site: SiteInfo, domain: str, name: str | None,
+                    seed_orgs: list[str]) -> dict[str, tuple[str, set[str]]]:
+        """The supplied name of an institution (college, school district, county), whose legal
+        name has no legal form, when the website or the registration gives the same name.  For
+        any other name without a legal form it could be a brand, so it stays unidentified."""
+        from .affiliation import possible_owners    # it imports from this module
+
+        core = names.core(name) if name else ""
+        which = re.sub(r"\b(the|of|community|state|public)\b", " ", INSTITUTION.sub(" ", core))
+        if not INSTITUTION.search(core) or len(which.replace(" ", "")) < 3 or possible_owners(name, domain, site, seed_orgs):
+            return {}
+        own = [] if site.redirected_offsite else ([(n, f"domain:website-legal-name:{how}") for n, how, _u in site.legal_names]
+                                                  + [(n, "domain:website-legal-name:site-name") for n in site.site_names])
+        anchors = {a for n, a in own + [(n, "domain:registration-org") for n in seed_orgs]
+                   if names.core(n) == core and not names.has_legal_suffix(n)}
+        return {names.canonical(name): (name, anchors)} if anchors else {}
 
     @classmethod
     def _begins_with(cls, legal: str, domain: str, name: str | None, *, whole: bool = False) -> bool:

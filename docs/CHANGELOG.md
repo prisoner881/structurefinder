@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.28.4] - 2026-12-31
+
+### Fixed
+- Colleges, school districts, towns and other institutions ended as "unresolved" when no registry knew them, because their full name has no legal form. The supplied name is now accepted when it is an institution's name and the domain's own website or registration gives exactly that name. It is not when these also point to an owner, when the domain forwards to another website, or for any other name without a legal form (it could be a brand).
+
 ## [0.28.3] - 2026-12-31
 
 ### Fixed

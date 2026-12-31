@@ -43,6 +43,24 @@ def test_stated_name(domain, name, site, registered, expected):
     assert stated(domain, name, site, registered)[0] == expected
 
 
+@pytest.mark.parametrize("name,site,registered,offsite,expected", [
+    ("Acme Community College", ["Acme Community College"], [], None, True),
+    ("Acme Community College", [], ["Acme Community College"], None, True),
+    ("Acme Community College", ["Globex University"], [], None, False),    # another name
+    ("Acme", ["Acme Community College"], [], None, False),                 # not the whole name
+    ("City of Acme", [], ["City of Acme"], None, True),
+    ("Acme Tools", ["Acme Tools"], ["Acme Tools"], None, False),           # could be a brand
+    ("Acme Academy", ["Acme Academy"], ["Globex Corporation"], None, False),   # an owner is known: a lead, not an identity
+    ("Acme Academy", ["Acme Academy"], [], "globex.example", False),       # the name stands on somebody else's website
+    ("The University", ["The University"], [], None, False),               # says nothing
+])
+def test_supplied_name_without_a_legal_form(name, site, registered, offsite, expected):
+    s = SiteInfo(domain="ac.example", reachable=True, final_domain=offsite or "ac.example", site_names=site)
+    notes = []
+    c = Resolver.__new__(Resolver)._stated_company([], s, "ac.example", name, registered, notes)
+    assert (c is not None and c.org.name == name) == expected
+
+
 def test_registry_record_of_that_name_is_used():
     rec = cand("Acme Holdings LLC", ["gleif"], ["domain:website-legal-name:copyright"], lei="X")
     _, c, notes = stated("acme.example", "Acme", ["Acme Holdings LLC"], cands=[rec])
