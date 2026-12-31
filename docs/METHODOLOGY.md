@@ -134,6 +134,15 @@ Names are a poor key, so clustering works in this order:
 
 An uncorroborated near-match (at least 85) is never merged. A rejected relationship that resembles an accepted one carries a `possible_match` note for a human to check.
 
+### The company's website as a second source
+
+The website is a source family of its own (tier B), read last, after the other sources have named possible parents:
+
+- **It supports a claimed parent** when one of its pages names that parent as copyright holder ("© 2026 Globex Corporation") or as owner ("Widget LLC, a Globex company"). The name must be complete: "© Globex Energy" does not name Globex. Denials and past tense ("formerly a Globex company") do not count. A name in a copyright notice that no other source connects with the company is ignored: agencies and platforms print theirs on customers' sites.
+- **It introduces a parent** only when three facts agree: the company's domain forwards to another website; that website's copyright notice names an organisation; and the company's domain is registered to that organisation (source family `registrant`). The entity itself, under any known name, and its own subsidiaries are excluded.
+
+The registrant alone never counts. After a sale or a spin-off, domains often stay registered to the former parent for years.
+
 ### Parent status
 
 | Status | Meaning |

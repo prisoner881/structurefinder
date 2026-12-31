@@ -67,7 +67,19 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
         ctx: Context | None = None) -> Result:
     config = config or Config.from_env()
     ctx = ctx or Context(config)
+    code = 1
+    try:
+        result = _run(name, domain, config, ctx)
+        code = 0
+        return result
+    finally:
+        ctx.progress.end(code)
+
+
+def _run(name: str | None, domain: str | None, config: Config, ctx: Context) -> Result:
     svc = Services(ctx)
+    progress = ctx.progress
+    progress.set(subject=domain or name)
 
     norm_domain = dom.normalize_input_domain(domain) if domain else None
     if domain and not norm_domain:
@@ -90,7 +102,7 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
     if not name and not norm_domain:
         ctx.warn("Nothing to look up: provide a company name and/or a domain.")
     else:
-        log.info("resolving entity")
+        progress.stage(1, "Identifying the company")
         hint_leis = [r.gleif["entity"]["lei"] for r in related.runs
                      if r.gleif and isinstance(r.gleif.get("entity"), dict) and r.gleif["entity"].get("lei")
                      and r.seed and r.seed == norm_domain]
@@ -99,6 +111,7 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
         entity = result.resolution.entity
         if entity:
             log.info("resolved to %s %s", entity.org.name, entity.org.identifiers())
+            progress.set(company=entity.org.name)
             collector = Collector(svc, entity, result.resolution.site)
             claims, parent_info = collector.run()
             analyzer = None
@@ -124,6 +137,12 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
             if drop_contradictions(result.parents, result.subsidiaries):
                 log.info("rejected subsidiary claims that are also accepted parents")
             result.parent_status = parent_status(result.parents, parent_info)
+            progress.count("Parents", len(result.accepted_parents))
+            progress.count("Subsidiaries", len(result.accepted_subsidiaries))
+            progress.count("Not confirmed", len([r for r in result.parents + result.subsidiaries if not r.accepted]))
+            for r in result.accepted_parents:
+                progress.found(r.org.name, "parent", ", ".join(sorted({e.source for e in r.evidence})))
+            progress.stage(3, "Looking at the group around it")
             try:
                 result.separate_companies = separate_companies(svc, entity, result.accepted_parents,
                                                                result.accepted_subsidiaries)
@@ -139,8 +158,8 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
             group_members = [m for m in result.group.members if m.accepted] if result.group else []
             if result.group:
                 log.info("group: top %s, %d further group members", result.group.top.org.name, len(group_members))
-            log.info("finding domains for %d accepted relationships",
-                     len(result.accepted_parents) + len(result.accepted_subsidiaries))
+            progress.stage(4, "Finding the companies' domains",
+                           len(result.accepted_parents) + len(result.accepted_subsidiaries))
             verifier = DomainVerifier(svc, entity)
             verifier.contact_profile = replace(profile, entity_names=list(profile.entity_names),
                                                domains=set(profile.domains), phones=dict(profile.phones),
@@ -155,12 +174,14 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
             accepted = result.accepted_parents + result.accepted_subsidiaries
             finder = DomainFinder(svc, entity, verifier)
             finder.run(accepted)
+            progress.count("Domains of these companies", sum(len(r.domains) for r in accepted))
             if group_members:
+                progress.stage(5, "Finding the group members' domains", len(group_members))
                 finder.run(group_members, max_lookups=config.max_group_domain_lookups, skip_branches=True)
             if analyzer:
                 result.attributions = analyzer.attribute(result.parents, result.subsidiaries, group_members)
             if config.brand_domains:
-                log.info("looking for brand/product domains")
+                progress.stage(6, "Looking for brand domains")
                 # supplied domains that attribution placed are settled; the ones it could not
                 # place stay open to brand-domain verification (Entra tenant, RDAP, redirect)
                 placed = {a.domain for a in result.attributions if a.attributed_to != UNDETERMINED}
@@ -185,6 +206,8 @@ def run(name: str | None, domain: str | None, config: Config | None = None,
                     result.attributions,
                     entity.org.all_names() + (result.group.top.org.all_names() if result.group else []))
 
+    progress.count("Brand domains", len(result.brand_domains))
+    progress.stage(7, "Writing the results")
     result.warnings = list(ctx.warnings)
     result.sources = dict(sorted(ctx.source_status.items()))
     return result

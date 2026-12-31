@@ -7,6 +7,7 @@ import threading
 
 from .config import Config
 from .httpclient import HttpClient
+from .progress import Progress
 
 log = logging.getLogger("structurefinder")
 
@@ -27,6 +28,8 @@ class Context:
         self._lock = threading.Lock()
         self.source_status: dict[str, str] = {}
         self.warnings: list[str] = []
+        self.progress = Progress()
+        self.progress.sources, self.progress.warnings = self.source_status, self.warnings
 
     def mark(self, source: str, status: str) -> None:
         """Record a source's status; errors and skips are never overwritten by 'ok'."""

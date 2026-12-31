@@ -13,7 +13,7 @@ It uses only free, publicly available sources: GLEIF, SEC EDGAR, Wikidata, UK Co
 
 The tool is **conservative by design**. It is better to omit a real relationship than to report one that does not exist. Every reported relationship carries the evidence behind it. "No parent found" means only that no parent was found with enough evidence, not that the company has none.
 
-Version: **0.25.0**. See the [changelog](CHANGELOG.md).
+Version: **0.26.0**. See the [changelog](CHANGELOG.md).
 
 ## Installation
 
@@ -44,6 +44,7 @@ pip install -e ".[dev]"
 | Danish CVR credentials | `--cvr-user`, `--cvr-password` | `STRUCTUREFINDER_CVR_USER`, `STRUCTUREFINDER_CVR_PASSWORD` | Optional, for Danish companies: free system-to-system access to the CVR register, requested from the Danish Business Authority (Erhvervsstyrelsen). **The CVR service only accepts plain HTTP, so these credentials travel unencrypted.** |
 | SAM.gov API key | `--sam-key` | `STRUCTUREFINDER_SAM_KEY` | Optional: owners reported by US federal contractors. Free public key from a SAM.gov account (Account Details → Public API Key). Without a role it allows 10 requests/day; answers are cached 30 days. |
 | Open PermID token | `--permid-key` | `STRUCTUREFINDER_PERMID_KEY` | Optional: corroborates fuzzy name matches only. |
+| Live progress | – | `STRUCTUREFINDER_PROGRESS_DIR` | Optional: a directory in which each run keeps `structurefinder-<pid>.json` up to date while it works. |
 | Public-suffix list | – | `STRUCTUREFINDER_SUFFIX_LIST` | Optional: a newer list than the one bundled with tldextract, as a file in publicsuffix.org's format. |
 | Federal Reserve NIC data | `--nic-dir` | `STRUCTUREFINDER_NIC_DIR` | Optional, for US banking organisations: a directory holding NIC's bulk files `CSV_ATTRIBUTES_ACTIVE` and `CSV_RELATIONSHIPS` (.csv or .zip), downloaded in a browser from the NIC *Data Download* page (<https://www.ffiec.gov/npw/FinancialReport/DataDownload>). The NIC site blocks automated downloads, so the tool cannot fetch these itself. Refresh them occasionally. |
 

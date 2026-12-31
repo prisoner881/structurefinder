@@ -12,7 +12,7 @@ from .services import Services
 from .sources import cms as cms_mod
 from .sources import fdic as fdic_mod
 from .sources import gleif as gleif_mod
-from .sources.website import SiteInfo
+from .sources.website import SiteInfo, names_owner
 
 log = logging.getLogger(__name__)
 
@@ -51,8 +51,12 @@ class Collector:
                  self.sec_children, self.fdic_relations, self.nic_relations, self.cms_relations,
                  self.irs990_relations, self.sam_parents,
                  self.norway_relations, self.denmark_relations,
-                 self.fcc_relations, self.brokercheck_parents, self.ferc_relations]
+                 self.fcc_relations, self.brokercheck_parents, self.ferc_relations,
+                 self.owner_named_by_website]  # last: it checks the parents the others claim
+        self.ctx.progress.stage(2, "Asking the sources about owners and subsidiaries", len(steps))
         for step in steps:
+            self.ctx.progress.advance(0 if step is steps[0] else 1)
+            self.ctx.progress.count("Statements collected", len(self.claims))
             try:
                 step()
             except Exception as exc:  # one failing source must not sink the run
@@ -141,6 +145,64 @@ class Collector:
             self.add(SUBSIDIARY, UNSPECIFIED, OrgRef(name=sname), Evidence(
                 source="website", method="website:jsonld-subOrganization", tier=TIER_B,
                 statement="Company website schema.org data lists it as a subOrganization.", url=url))
+
+    def owner_named_by_website(self) -> None:
+        """A second, independent source for a parent: the company's own website.
+
+        * A parent another source claims is supported when the company's website names it
+          as copyright holder or as owner ("a Globex company").
+        * A new parent is claimed only when three facts agree: the company's domain
+          forwards to another website, that website names an organisation as its copyright
+          holder, and the company's domain is registered to that organisation.  The
+          registrant alone never counts: a company sold or spun off often keeps domains
+          in its former parent's name for years."""
+        site = self.site
+        if not site or not site.reachable or site.domain not in self.entity.domains:
+            return
+        forwarded = f"{site.domain} forwards to {site.final_domain}. " if site.redirected_offsite else ""
+
+        def passage(org: OrgRef) -> tuple[str, str] | None:
+            own = {names.canonical(n) for n in self.entity.org.all_names()}
+            wanted = [n for n in org.all_names() if names.canonical(n) not in own]
+            for url, text in site.page_texts:
+                if found := names_owner(text, wanted):
+                    return found, url
+            return None
+
+        def support(org: OrgRef, found: tuple[str, str]) -> None:
+            self.add(PARENT, UNSPECIFIED, org, Evidence(
+                source="website", method="website:names-owner", tier=TIER_B,
+                statement=f'{forwarded}The website names it as owner or copyright holder: "{found[0][:200]}"',
+                url=found[1]))
+
+        claimed: list[OrgRef] = []
+        for c in list(self.claims):
+            if c.relation != PARENT or c.evidence.tier == TIER_C or c.evidence.source == "website":
+                continue
+            if any(c.org.id_pairs() & o.id_pairs() or names.any_names_match(c.org.all_names(), o.all_names())
+                   for o in claimed):
+                continue
+            claimed.append(c.org)
+            if found := passage(c.org):
+                support(OrgRef(**{**c.org.__dict__, "other_names": list(c.org.other_names),
+                                  "websites": list(c.org.websites),
+                                  "website_sources": dict(c.org.website_sources)}), found)
+        if not site.redirected_offsite:
+            return
+        registrant = self.svc.rdap.registrant(site.domain)
+        if not registrant:
+            return
+        org = OrgRef(name=registrant)
+        if (_is_self(self.entity, org) or names.any_names_match(self.entity.org.all_names(), [registrant])
+                or any(names.any_names_match(o.all_names(), [registrant]) for o in claimed)
+                or any(c.relation == SUBSIDIARY and names.any_names_match(c.org.all_names(), [registrant])
+                       for c in self.claims)):
+            return
+        if found := passage(org):
+            support(org, found)
+            self.add(PARENT, UNSPECIFIED, OrgRef(name=registrant), Evidence(
+                source="registrant", method="rdap:registrant-of-forwarded-domain", tier=TIER_B,
+                statement=f"{site.domain} is registered to {registrant}, whose website it forwards to."))
 
     def sec_reverse_parents(self) -> None:
         sec = self.svc.sec

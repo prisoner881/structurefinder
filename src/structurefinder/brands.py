@@ -179,7 +179,13 @@ class BrandDomainFinder:
         to_check, skipped = cands[:limit], cands[limit:]
         if to_check:
             with ThreadPoolExecutor(max_workers=max(1, self.ctx.config.workers)) as pool:
-                list(pool.map(self._verify, to_check))
+                self.ctx.progress.set(total=len(to_check))
+
+                def verify(c):
+                    self._verify(c)
+                    self.ctx.progress.advance()
+
+                list(pool.map(verify, to_check))
 
         confirmed: list[BrandDomain] = []
         unconfirmed: list[BrandDomain] = []

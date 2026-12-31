@@ -74,6 +74,7 @@ class SiteInfo:
     wikidata_qids: list[tuple[str, str]] = field(default_factory=list)           # (qid, url)
     site_names: list[str] = field(default_factory=list)  # names the home page gives itself (og:site_name, ...)
     normalized_text: str = " "
+    page_texts: list[tuple[str, str]] = field(default_factory=list)  # (url, text as written)
 
     @property
     def redirected_offsite(self) -> bool:
@@ -244,6 +245,40 @@ def extract(html: str, url: str, info: SiteInfo) -> tuple[str, list[str]]:
     return text, [h for _, h in sorted(links)]
 
 
+_YEARS = r"(?:\s*,?\s*(?:19|20)\d{2}(?:\s*[-–—]\s*(?:(?:19|20)?\d{2}|present))?)*\s*,?\s*(?:by\s+)?"
+# what may follow the holder's name in a page footer; any other word may continue the name
+# ("© Acme Energy" is not a notice of Acme)
+_FOOTER_WORDS = (r"(?i:all|privacy|terms|legal|cookies?|site|sitemap|contact|do|your|careers?|accessibility|trademarks?|"
+                 r"rights|and\s+its|or\s+its|and/or|registered|imprint|impressum|security|about|help|conditions|disclaimer)\b")
+_LEGAL_TAIL = (r"(?:,?\s+(?i:inc|incorporated|corp|corporation|company|co|llc|l\.l\.c|ltd|limited|plc|ag|se|sa|s\.a|nv|n\.v|"
+               r"bv|b\.v|gmbh|lp|l\.p|holdings?|group|international)\b\.?)*")
+
+
+def names_owner(text: str, owner_names: list[str]) -> str | None:
+    """The passage in which a page names one of ``owner_names`` as its copyright holder
+    ("© 2026 Acme, Inc.") or as the company's owner ("Widget LLC, an Acme company").
+
+    Made to check an owner another source already suggests, never to discover one:
+    web agencies and platforms also print their name on their customers' sites."""
+    for name in owner_names:
+        brand = re.sub(r"\s+", " ", name).strip()
+        while (cut := re.sub(_LEGAL_TAIL + r"$", "", brand).strip(" ,.")) and cut != brand:
+            brand = cut
+        if len(brand) < 3 or not names.is_distinctive(names.core(brand)):
+            continue
+        b = re.escape(brand).replace(r"\ ", r"\s+")
+        holder = re.compile(r"(?:©|\(c\)|\bcopyright\b)\s*(?:©|\(c\))?" + _YEARS + r"(?:the\s+)?" + b + _LEGAL_TAIL
+                            + r"(?=\s*(?:$|[^\w\s&'’\-]|(?:19|20)\d{2}\b|" + _FOOTER_WORDS + r"))", re.I)
+        member = re.compile(r"\ban?\s+" + b + r"\s+(?:group\s+)?(?:company|business|brand)\b", re.I)
+        for pattern in (holder, member):
+            for m in pattern.finditer(text):
+                if pattern is member and (_NEGATION.search(text[max(0, m.start() - 60): m.start() + 1])
+                                          or re.match(r"\s+(?:that|which|we|whose|like|such)\b", text[m.end():])):
+                    continue
+                return text[max(0, m.start() - 60): m.end() + 30].strip()
+    return None
+
+
 def fetch_site(ctx: Context, domain: str, max_extra_pages: int = 4, quick: bool = False) -> SiteInfo:
     """Fetch and analyse a site.  ``quick`` (used when verifying guessed domains,
     many of which do not answer) uses a short timeout and no retries."""
@@ -267,6 +302,7 @@ def fetch_site(ctx: Context, domain: str, max_extra_pages: int = 4, quick: bool 
     info.pages.append(resp.url)
     text, links = extract(resp.text, resp.url, info)
     texts.append(text)
+    info.page_texts.append((resp.url, text))
     to_visit = []
     for link in links:
         if link not in to_visit and link not in info.pages:
@@ -281,6 +317,7 @@ def fetch_site(ctx: Context, domain: str, max_extra_pages: int = 4, quick: bool 
         info.pages.append(r.url)
         t, _ = extract(r.text, r.url, info)
         texts.append(t)
+        info.page_texts.append((r.url, t))
     info.normalized_text = names.normalize_text(" \n ".join(texts))
     ctx.mark("website", "ok")
     return info

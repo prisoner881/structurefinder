@@ -118,6 +118,12 @@ class DomainFinder:
                 r.domains.append(DomainFinding(domain=cand, method="guessed-and-verified", signals=signals))
                 return
 
+    def _guess_and_report(self, rel: Relationship) -> None:
+        self._guess_one(rel)
+        for f in rel.domains:
+            self.ctx.progress.found(f.domain, "domain", rel.org.name)
+        self.ctx.progress.advance()
+
     def run(self, rels: list[Relationship], max_lookups: int | None = None, skip_branches: bool = False) -> None:
         rels = [r for r in rels if r.accepted]
         if not rels:
@@ -141,7 +147,8 @@ class DomainFinder:
         skipped = {id(r) for r in (todo[cap:] if cfg.domain_guessing else [])}
         if attempt:
             with ThreadPoolExecutor(max_workers=max(1, cfg.workers)) as pool:
-                list(pool.map(self._guess_one, attempt))
+                self.ctx.progress.advance(len(rels) - len(attempt))
+                list(pool.map(self._guess_and_report, attempt))
         for r in rels:
             if r.domains:
                 r.domain_status = "found"

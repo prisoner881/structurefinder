@@ -4,8 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-30
+
 ### Added
+- **The company's own website as a second source for its parent.** A parent that another source claims is supported when the website names it as copyright holder or owner ("Widget LLC, a Globex company"). In a test of seven bought companies, four parents had been found and rejected for want of a second source.
+- **A parent found through a forwarded domain**: the company's domain forwards to another website, that website names an organisation as its copyright holder, and the company's domain is registered to that organisation. All three must agree; the registrant alone never counts, because companies that were sold or spun off often keep domains in the former parent's name.
+- **Live progress** (`STRUCTUREFINDER_PROGRESS_DIR`): stage, counts, newest finds, sources and warnings of a running lookup in a small JSON file, for dashboards. With `-v` every stage is logged.
 - `STRUCTUREFINDER_SUFFIX_LIST`: a file in publicsuffix.org's format, used instead of the public-suffix snapshot bundled with tldextract. A path that does not exist stops the run.
+
+### Changed
+- After a refusal by Wikidata (HTTP 403, its robot policy) the question is asked again after 5 and 20 seconds instead of being given up at once.
 
 ### Fixed
 - A name under a privately run public ending (`acme.eu.com`, `acme.uk.com`, `acme.co.com`) was cut down to the ending itself, which belongs to its operator. It is now a domain of its own. Pages on the listed shared platforms are recognised as before.
