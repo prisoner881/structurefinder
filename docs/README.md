@@ -44,6 +44,7 @@ pip install -e ".[dev]"
 | Danish CVR credentials | `--cvr-user`, `--cvr-password` | `STRUCTUREFINDER_CVR_USER`, `STRUCTUREFINDER_CVR_PASSWORD` | Optional, for Danish companies: free system-to-system access to the CVR register, requested from the Danish Business Authority (Erhvervsstyrelsen). **The CVR service only accepts plain HTTP, so these credentials travel unencrypted.** |
 | SAM.gov API key | `--sam-key` | `STRUCTUREFINDER_SAM_KEY` | Optional: owners reported by US federal contractors. Free public key from a SAM.gov account (Account Details → Public API Key). Without a role it allows 10 requests/day; answers are cached 30 days. |
 | Open PermID token | `--permid-key` | `STRUCTUREFINDER_PERMID_KEY` | Optional: corroborates fuzzy name matches only. |
+| Public-suffix list | – | `STRUCTUREFINDER_SUFFIX_LIST` | Optional: a newer list than the one bundled with tldextract, as a file in publicsuffix.org's format. |
 | Federal Reserve NIC data | `--nic-dir` | `STRUCTUREFINDER_NIC_DIR` | Optional, for US banking organisations: a directory holding NIC's bulk files `CSV_ATTRIBUTES_ACTIVE` and `CSV_RELATIONSHIPS` (.csv or .zip), downloaded in a browser from the NIC *Data Download* page (<https://www.ffiec.gov/npw/FinancialReport/DataDownload>). The NIC site blocks automated downloads, so the tool cannot fetch these itself. Refresh them occasionally. |
 
 Responses are cached on disk for 24 hours (`~/.cache/structurefinder`; change with `--cache-dir`, `--cache-ttl` or `--no-cache`). Re-running the same company is fast.

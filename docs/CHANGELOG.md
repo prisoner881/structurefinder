@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- `STRUCTUREFINDER_SUFFIX_LIST`: a file in publicsuffix.org's format, used instead of the public-suffix snapshot bundled with tldextract. A path that does not exist stops the run.
+
+### Fixed
+- A name under a privately run public ending (`acme.eu.com`, `acme.uk.com`, `acme.co.com`) was cut down to the ending itself, which belongs to its operator. It is now a domain of its own. Pages on the listed shared platforms are recognised as before.
+
 ## [0.25.0] - 2026-12-29
 
 ### Changed

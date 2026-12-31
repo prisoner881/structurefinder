@@ -2,13 +2,29 @@
 
 from __future__ import annotations
 
+import os
 import re
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import tldextract
 
-# Use the public-suffix snapshot bundled with tldextract; never fetch it live.
-_EXTRACT = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
+
+def _extractor(private: bool) -> tldextract.TLDExtract:
+    """The public-suffix list: the file named by STRUCTUREFINDER_SUFFIX_LIST (in
+    publicsuffix.org's format), otherwise the snapshot bundled with tldextract.
+    Never fetched live."""
+    path = os.environ.get("STRUCTUREFINDER_SUFFIX_LIST")
+    if path and not Path(path).is_file():
+        raise SystemExit(f"STRUCTUREFINDER_SUFFIX_LIST: no such file: {path}")
+    urls = (Path(path).resolve().as_uri(),) if path else ()
+    return tldextract.TLDExtract(suffix_list_urls=urls, cache_dir=None, include_psl_private_domains=private)
+
+
+_EXTRACT = _extractor(private=False)
+# With the list's private section: endings such as eu.com or uk.com, under which
+# anybody can register a name.
+_EXTRACT_PRIVATE = _extractor(private=True)
 
 # Hosting / social platforms: a URL on one of these identifies a page on a
 # shared service, not a domain the organisation controls.
@@ -27,7 +43,13 @@ SPECIAL_USE_TLDS = frozenset({"onion", "i2p", "bit", "eth", "local", "localhost"
 
 
 def registrable_domain(value: str | None) -> str | None:
-    """Return the registrable domain ("example.co.uk") of a URL or hostname."""
+    """Return the registrable domain ("example.co.uk") of a URL or hostname.
+
+    A name under a privately run public ending is a domain of its own
+    ("example.eu.com", not "eu.com": the ending belongs to its operator, not to
+    the organisation).  Two exceptions give the shorter name: the ending itself
+    (its operator's domain) and pages on a listed shared platform, which are
+    recognised by the platform's name."""
     if not value:
         return None
     value = value.strip().lower()
@@ -44,7 +66,12 @@ def registrable_domain(value: str | None) -> str | None:
         return None
     if ext.suffix.split(".")[-1] in SPECIAL_USE_TLDS:
         return None
-    return f"{ext.domain}.{ext.suffix}"
+    dom = f"{ext.domain}.{ext.suffix}"
+    if dom not in SHARED_PLATFORMS:
+        private = _EXTRACT_PRIVATE(host)
+        if private.domain and private.suffix:
+            return f"{private.domain}.{private.suffix}"
+    return dom
 
 
 def normalize_input_domain(value: str | None) -> str | None:
