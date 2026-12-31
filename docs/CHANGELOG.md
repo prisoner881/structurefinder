@@ -7,8 +7,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [0.27.0] - 2026-12-31
 
 ### Added
-- **A company no registry knows is identified by the legal name it states itself**: on its own website (copyright line, schema.org) or in its domain's registration. Such runs used to end with "unresolved", without asking any source about owners. The name needs a legal form and must begin with the domain label or the supplied name, and only one such name may be stated. A group's name is not taken for its national company.
-- **A bought company whose domain forwards to its owner's website**: when several registry records match its name, the one the owner lists as a subsidiary in its SEC filing is used. The forwarding is also a second source, beside that list, for the owner as parent.
+- **A company no registry knows is identified by the legal name it states itself**: on its own website (copyright line, schema.org) or in its domain's registration. Such runs used to end with "unresolved", without asking any source about owners. The name needs a legal form and must begin with the domain label or the supplied name (a name known only from the registration must equal it), and only one such name may be stated. A group's name is not taken for its national company.
+- **A bought company whose domain forwards to its owner's website**: when several registry records match its name, the one the owner lists as a subsidiary in its SEC filing is used. If no record matches, or the owner itself was taken for the company, the one entry with its name on the owner's list is used. The forwarding is also a second source, beside that list, for the owner as parent.
 
 ### Fixed
 - Raised footnote numbers in an Exhibit 21 became part of the name ("Acme Tools, Inc. 2"), so the subsidiary was not found by its legal name. They are dropped, unless the list has companies that differ only by such a number.

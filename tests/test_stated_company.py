@@ -19,7 +19,11 @@ def stated(domain, name, site_names=(), registered=(), cands=()):
 
 @pytest.mark.parametrize("domain,name,site,registered,expected", [
     ("acme.example", "Acme", ["Acme International, Inc."], [], "Acme International, Inc."),
-    ("acmeusa.example", "Acme USA", [], ["Acme USA Plumbing, LLC"], "Acme USA Plumbing, LLC"),
+    ("acmeusa.example", "Acme USA", [], ["Acme USA, LLC"], "Acme USA, LLC"),
+    # a group's service, licence or trust company registers its domains
+    ("acme.example", "Acme", [], ["Acme Services, Inc."], None),
+    ("acme.example", "Acme", [], ["Acme License Company LLC"], None),
+    ("acme.example", "Acme, Inc.", [], ["Acme Agriscience MCS LLC"], None),
     ("globexmc.example", "Globex Management", ["Globex Management Company LLC"], [], "Globex Management Company LLC"),
     ("ac-me.example", None, ["Ac-Me Mfg. Co., LLC"], [], "Ac-Me Mfg. Co., LLC"),
     # a brand website that carries its owner's name: that is not the company asked for
@@ -107,3 +111,22 @@ def test_the_forwarded_website_names_the_filer(page, found):
     from structurefinder.resolve import runs_website
     site = SiteInfo(domain="widget.example", reachable=True, final_domain="globex.example", page_texts=[("u", page)])
     assert runs_website(FakeSec("investors.example"), "1", "GLOBEX PLC", site) is found
+
+
+@pytest.mark.parametrize("name,entries,website,expected", [
+    ("Widget", ["Widget Corporation", "Gadget LLC"], "globex.example", "Widget Corporation"),
+    ("Widget Medical", ["Widget Medical LLC", "Widget Medical (UK) Limited"], "globex.example", "Widget Medical LLC"),
+    ("Widget", ["Widget Corporation", "Widget B.V."], "globex.example", None),       # two of them
+    ("Widget", ["Widget Holdings Corporation"], "globex.example", None),             # another name
+    ("Widget", ["Widget Corporation"], "other.example", None),                       # not that filer's website
+    ("Globex", ["Globex LLC"], "globex.example", None),                              # the owner itself
+])
+def test_bought_company_from_its_owners_list(name, entries, website, expected):
+    from types import SimpleNamespace as N
+    sec = FakeSec("globex.example")
+    sec.list.entries = [N(name=e, jurisdiction="US-MN") for e in entries]
+    r = Resolver.__new__(Resolver)
+    r.svc = N(sec=sec)
+    site = SiteInfo(domain="widget.example", reachable=True, final_domain=website)
+    c = r._entry_of_owner([], site, "widget.example", name, [])
+    assert (c.org.name if c else None) == expected
