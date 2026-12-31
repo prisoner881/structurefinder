@@ -13,7 +13,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `STRUCTUREFINDER_SUFFIX_LIST`: a file in publicsuffix.org's format, used instead of the public-suffix snapshot bundled with tldextract. A path that does not exist stops the run.
 
 ### Changed
-- After a refusal by Wikidata (HTTP 403, its robot policy) the question is asked again after 5 and 20 seconds instead of being given up at once.
+- After a refusal by Wikidata (HTTP 403 or 429, its robot policy) nothing more is asked of it in that run, and the report says so. Asking on keeps the block alive.
 
 ### Fixed
 - A name under a privately run public ending (`acme.eu.com`, `acme.uk.com`, `acme.co.com`) was cut down to the ending itself, which belongs to its operator. It is now a domain of its own. Pages on the listed shared platforms are recognised as before.

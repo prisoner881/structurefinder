@@ -59,14 +59,14 @@ def test_forwarded_domain_needs_registrant_and_copyright():
     assert not collector(page, "globex.example", registrant="Globex Corporation", claims=[(SUBSIDIARY, "Globex Corporation")])
 
 
-def test_wikidata_refusal_is_asked_again_slowly(monkeypatch):
+def test_wikidata_is_not_asked_again_after_a_refusal(monkeypatch):
     from structurefinder.sources import wikidata as w
-    waits, answers = [], [403, 200]
-    monkeypatch.setattr(w.time, "sleep", waits.append)
-    ctx = Context(Config(cache_dir=None))
-    def get(*a, **k):
-        s = answers.pop(0)
-        return SimpleNamespace(status=s, ok=s == 200, describe=lambda: f"HTTP {s}", json=lambda: {"results": {"bindings": []}})
-    monkeypatch.setattr(ctx.http, "get", get)
-    assert w.Wikidata(ctx).sparql("SELECT") == []
-    assert waits == [0, 5.0] and not answers
+    for refusal in (403, 429):
+        asked = []
+        ctx = Context(Config(cache_dir=None))
+        def get(*a, **k):
+            asked.append(1)
+            return SimpleNamespace(status=refusal, ok=False, describe=lambda: f"HTTP {refusal}")
+        monkeypatch.setattr(ctx.http, "get", get)
+        d = w.Wikidata(ctx)
+        assert d.sparql("SELECT 1") == d.sparql("SELECT 2") == [] and len(asked) == 1

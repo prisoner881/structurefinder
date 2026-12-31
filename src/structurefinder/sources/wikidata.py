@@ -12,7 +12,6 @@ are ignored.
 from __future__ import annotations
 
 import re
-import time
 
 from dataclasses import dataclass, field
 
@@ -22,7 +21,6 @@ from ..context import Context
 from ..models import OrgRef
 
 ENDPOINT = "https://query.wikidata.org/sparql"
-BUSY_PAUSES = (5.0, 20.0)  # seconds to wait before asking again after a refusal
 ENTITY_PREFIX = "http://www.wikidata.org/entity/"
 LABEL_SERVICE = 'SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }'
 BATCH = 40
@@ -139,14 +137,18 @@ class Wikidata:
         self.ctx = ctx
         self._details: dict[str, WDItem] = {}
         self._networks: dict[str, bool] = {}
+        self._refused = False
 
     def sparql(self, query: str) -> list[dict]:
-        for pause in (0, *BUSY_PAUSES):
-            time.sleep(pause)
-            resp = self.ctx.http.get(ENDPOINT, params={"query": query},
-                                     headers={"Accept": "application/sparql-results+json"}, timeout=65, retries=3)
-            if resp.status != 403:  # 403: Wikimedia's robot policy asks for a slower pace
-                break
+        if self._refused:
+            return []
+        resp = self.ctx.http.get(ENDPOINT, params={"query": query},
+                                 headers={"Accept": "application/sparql-results+json"}, timeout=65, retries=2)
+        if resp.status in (403, 429):  # its robot policy: whoever goes on asking stays blocked
+            self._refused = True
+            self.ctx.error(self.family, f"Wikidata refuses questions for now ({resp.describe()}); not asked again in "
+                                        "this run. Companies without an LEI or SEC filings may stay unidentified")
+            return []
         if not resp.ok:
             self.ctx.error(self.family, f"SPARQL query failed: {resp.describe()}")
             return []
