@@ -48,7 +48,7 @@ class _Http:
         self.items, self.search, self.rows, self.body, self.asked = {e["id"]: e for e in items}, search, rows, body, []
 
     def get(self, url, params=None, **kw):
-        self.asked.append((url, params))
+        self.asked.append((url, dict(params)))
         assert kw["max_bytes"] >= 50_000_000   # 50 large companies in one answer; cut off, it is no JSON
         if self.body is not None:
             data = self.body
@@ -128,8 +128,25 @@ def test_a_merged_item_keeps_the_id_that_was_asked_for():
         assert wd.details(["Q1"])["Q1"].label == "Acme"
 
 
+def test_a_busy_server_is_asked_again_after_a_pause(monkeypatch):
+    from structurefinder.sources import wikidata as w
+    slept = []
+    monkeypatch.setattr(w.time, "sleep", slept.append)
+    http = _Http(body={"error": {"code": "cirrussearch-too-busy-error"}})
+    wd = over(http)
+    assert wd.qids_by_name("Acme") == [] and slept == [10, 30] and len(http.asked) == 3
+    assert "too-busy" in str(wd.ctx.source_status)
+    # each repeat has its own address, so a cache cannot answer it with the stored error
+    assert len({p.get("requestid") for _, p in http.asked}) == 3
+    answers = [{"error": {"code": "maxlag"}}, {"search": [{"id": "Q1"}]}]
+    http = _Http()
+    http.get = lambda *a, **k: SimpleNamespace(status=200, ok=True, json=lambda d=answers.pop(0): d)
+    wd = over(http)
+    assert wd.qids_by_name("Acme") == ["Q1"] and wd.ctx.source_status["wikidata"] == "ok"
+
+
 def test_an_error_in_a_200_answer_is_a_failure():
-    wd = over(_Http(body={"error": {"code": "maxlag", "info": "Waiting"}}))
+    wd = over(_Http(body={"error": {"code": "no-such-entity", "info": "x"}}))
     assert wd.qids_by_name("Acme") == [] and wd.entities(["Q1"]) == {}
     assert "Q1" not in wd._entities   # asked again when it is needed again
-    assert "maxlag" in str(wd.ctx.source_status)
+    assert "no-such-entity" in str(wd.ctx.source_status)

@@ -18,6 +18,7 @@ are ignored.
 from __future__ import annotations
 
 import re
+import time
 
 from dataclasses import dataclass, field
 
@@ -31,6 +32,8 @@ API = "https://www.wikidata.org/w/api.php"
 ENTITY_PREFIX = "http://www.wikidata.org/entity/"
 BATCH = 50   # the Action API's most items per request
 LANGUAGES = ("en", "mul")
+BUSY_WAITS = (10, 30)   # seconds before the same question is asked again
+_BUSY = re.compile(r"too-busy|maxlag|ratelimited|readonly|internal_api_error", re.I)
 MAX_ANSWER = 64_000_000   # 50 large companies are about 10 MB
 
 # "Is this an organisation?": an item counts as one if it has a property that only
@@ -213,15 +216,22 @@ class Wikidata:
     def api(self, **params: str) -> dict | None:
         """One question to the Action API; None when it failed (it reports errors with HTTP 200)."""
         what = f"API request {params.get('action')}"
-        data = self._get(API, {**params, "format": "json", "formatversion": "2"}, "application/json", what)
-        if data is None:
-            return None
-        if data.get("error") or data.get("errors"):
-            err = data.get("error") or data["errors"][0]
-            self.ctx.error(self.family, f"{what} failed: {err.get('code') if isinstance(err, dict) else err}")
-            return None
-        self.ctx.mark(self.family, "ok")
-        return data
+        params = {**params, "format": "json", "formatversion": "2"}
+        for wait in (*BUSY_WAITS, None):
+            data = self._get(API, params, "application/json", what)
+            if data is None:
+                return None
+            err = data.get("error") or (data.get("errors") or [None])[0]
+            if not err:
+                self.ctx.mark(self.family, "ok")
+                return data
+            code = str(err.get("code") if isinstance(err, dict) else err)
+            if wait is None or not _BUSY.search(code):
+                break
+            time.sleep(wait)
+            params["requestid"] = str(time.time_ns())   # a new address: no cache on the way repeats the error
+        self.ctx.error(self.family, f"{what} failed: {code}")
+        return None
 
     def entities(self, qids: list[str]) -> dict[str, dict]:
         """Labels, aliases and statements of items, each asked for once per run. Items that could not

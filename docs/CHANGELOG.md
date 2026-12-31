@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-31
+
+### Fixed
+- When Wikidata's API says that it is too busy (an error in an answer with HTTP 200), the question is asked again after 10 and 30 seconds, at a new address so that a cache cannot repeat the error. Before, the name search was given up.
+
 ## [0.29.0] - 2026-12-31
 
 ### Changed
