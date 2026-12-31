@@ -49,6 +49,7 @@ class Config:
     # related domains supplied by the user (domainfinder JSON files, plain lists, inline lists)
     domainfinder_files: list = field(default_factory=list)
     related_lists: list = field(default_factory=list)
+    ownership_history: str | None = None   # JSON file: who held domains in earlier scans (see history.py)
     related_inline: list = field(default_factory=list)
     domainfinder_min_score: int = 70  # only domainfinder 'owned' domains scoring at least this
     max_related_lookups: int = 300   # RDAP registrant lookups for plain-list domains

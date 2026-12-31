@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-31
+
+### Added
+- `--ownership-history FILE`: who held the company's domains according to earlier scans (registrants and certificate organisations, with dates). Used only for domains about which today's sources name no organisation; old facts are leads to a possible owner, never evidence.
+
+### Fixed
+- Domain resellers (such as the holder of an expired domain that is for sale) and further brand-protection services are no longer taken for the organisation operating a domain.
+
 ## [0.29.1] - 2026-12-31
 
 ### Fixed

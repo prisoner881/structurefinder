@@ -19,9 +19,10 @@ from .contacts import build_profile
 from .context import Context
 from .domainfind import DomainFinder
 from .group import Group, GroupBuilder
+from .history import History
 from .matching import IdentifierAssigner
 from .models import PARENT, SUBSIDIARY, BrandDomain, Relationship
-from .related import RelatedInput, load_inputs
+from .related import RelatedInput, is_operator_name, load_inputs
 from .resolve import Resolution, Resolver
 from .separate import SeparateCompany, separate_companies
 from .services import Services
@@ -101,6 +102,12 @@ def _run(name: str | None, domain: str | None, config: Config, ctx: Context) -> 
         result.related = related
         result.domainfinder_min_score = config.domainfinder_min_score
         log.info("loaded %d related domains", len(related.domains))
+    history = History()
+    if config.ownership_history:
+        try:
+            history = History.load(config.ownership_history)
+        except (OSError, ValueError) as exc:
+            ctx.warn(f"Could not read the ownership history: {exc}")
     if not name and not norm_domain:
         ctx.warn("Nothing to look up: provide a company name and/or a domain.")
     else:
@@ -109,10 +116,13 @@ def _run(name: str | None, domain: str | None, config: Config, ctx: Context) -> 
                      if r.gleif and isinstance(r.gleif.get("entity"), dict) and r.gleif["entity"].get("lei")
                      and r.seed and r.seed == norm_domain]
         seed_orgs = [n for r in related.runs if r.seed and r.seed == norm_domain for n in r.seed_orgs]
+        earlier = None if any(is_operator_name(n) for n in seed_orgs) else history.holder(norm_domain)
+        if earlier and earlier.current:
+            seed_orgs = seed_orgs + [earlier.organisation]
         result.resolution = Resolver(svc).resolve(name, norm_domain, hint_leis=hint_leis, seed_orgs=seed_orgs)
         entity = result.resolution.entity
         if not entity:
-            result.possible_owners = possible_owners(name, norm_domain, result.resolution.site, seed_orgs)
+            result.possible_owners = possible_owners(name, norm_domain, result.resolution.site, seed_orgs, earlier)
         if entity:
             log.info("resolved to %s %s", entity.org.name, entity.org.identifiers())
             progress.set(company=entity.org.name)
@@ -132,6 +142,9 @@ def _run(name: str | None, domain: str | None, config: Config, ctx: Context) -> 
                 for w in analyzer.warnings():
                     ctx.warn(w)
                 analyzer.enrich_from_rdap()
+                n = history.fill(related)
+                if n:
+                    log.info("operator of %d related domains known from earlier scans only", n)
                 claims += analyzer.claims(claims)
             n = IdentifierAssigner(svc, config.max_identifier_lookups).assign(claims)
             if n:

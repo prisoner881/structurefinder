@@ -37,7 +37,7 @@ from .contacts import DomainContacts, contacts_from_domainfinder
 log = logging.getLogger(__name__)
 
 # Organisation names that describe a registrar, brand-protection service,
-# privacy proxy or infrastructure provider rather than the domain's operator.
+# privacy proxy, domain reseller or infrastructure provider rather than the domain's operator.
 _NOT_OPERATORS = re.compile(
     r"\b(?:markmonitor|csc corporate domains|corporation service company|safenames|com laude|"
     r"brandsight|clarivate|domain(?:s)? by proxy|whoisguard|contact privacy|perfect privacy|"
@@ -46,6 +46,7 @@ _NOT_OPERATORS = re.compile(
     r"privacy service|redacted|withheld|data protected|identity protection|registrar|"
     r"cloudflare|akamai|fastly|amazon(?:\.com)?(?: web services)?|google (?:llc|trust services)|"
     r"microsoft corporation|digicert|sectigo|let'?s encrypt|globalsign|entrust|godaddy|"
+    r"csc digital brand services|hugedomains(?:\.com)?|buydomains(?:\.com)?|namebright(?:\.com)?|turncommerce|dropcatch(?:\.com)?|"
     r"automattic|wix\.com|squarespace|shopify|hubspot|salesforce|incapsula|imperva|zscaler)\b",
     re.I)
 

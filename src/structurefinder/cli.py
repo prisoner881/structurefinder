@@ -70,6 +70,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "entities and used as subsidiary leads (repeatable; 'needs review' is ignored)")
     p.add_argument("--domainfinder-min-score", type=int, default=None, metavar="N",
                    help="only use domainfinder 'owned' domains scoring at least N (default: 70)")
+    p.add_argument("--ownership-history", metavar="FILE",
+                   help="JSON file with the registrants and certificate organisations that earlier scans saw for the "
+                        "company's domains; used only where today's sources name none (see docs/SOURCES.md)")
     p.add_argument("--related-domains", action="append", default=[], metavar="FILE",
                    help="file of domains known to belong to the group, one per line or comma-separated "
                         "('#' comments; '-' reads stdin; repeatable)")
@@ -170,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
         config.domain_guessing = False
     config.domainfinder_files = list(args.domainfinder)
     config.related_lists = list(args.related_domains)
+    config.ownership_history = args.ownership_history
     config.related_inline = list(args.related_domain)
     if args.nic_dir:
         config.nic_dir = Path(args.nic_dir)

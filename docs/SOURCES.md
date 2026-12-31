@@ -104,6 +104,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 
 - **Inputs:** domainfinder's JSON output (`--domainfinder`, only `owned` domains scoring at least 70 (`--domainfinder-min-score`), with their RDAP registrant, registration contacts and certificate organisation), and plain domain lists (`--related-domains`, `--related-domain`).
 - **Seed domain:** for the domain being analysed, domainfinder's GLEIF match and the organisation named by the domain's own registration or certificate (`seed_fingerprint.org_names`) are weak resolution anchors (METHODOLOGY section 2).
+- **Earlier scans** (`--ownership-history FILE`, optional): JSON with the registrants and certificate organisations that whoever scans the same companies repeatedly saw before: `{"format": 1, "domains": {"example.com": [{"kind": "registrant", "organisation": "…", "seen": "2026-05-01"}, {"kind": "certificate", "organisation": "…", "seen": "2026-05-01", "valid_until": "2027-01-31"}]}}`. Used only for a domain about which today's sources name no organisation. The rules are in [METHODOLOGY.md](METHODOLOGY.md), section 7.
 - **Trust:** the domains are taken as belonging to the group without re-verification. The organisation names on them are evidence only through the rules in METHODOLOGY section 7: tier B for subsidiary claims, and attribution of domains.
 - **Lookups:** RDAP registrant for plain-list domains (capped), and GLEIF name searches for organisations named on related domains (capped).
 

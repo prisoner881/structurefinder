@@ -287,6 +287,8 @@ Domains supplied with `--domainfinder` (only the **owned** section, and only sco
 
 **Operating organisation.** The RDAP registrant organisation is used. If there is none, the TLS certificate's organisation is used instead, since certificates can belong to a hosting vendor. Registrars, brand-protection services, privacy proxies and infrastructure providers (CDNs, certificate authorities, cloud hosts) are not operators, unless they are the analysed company. For any domain without an organisation name (plain-list domains, or domainfinder results without a registrant), the registrant is looked up with RDAP. Registration contacts come from domainfinder's RDAP data or from that lookup; they are used only for domains with no usable operator name and never override a registrant organisation.
 
+**Earlier scans** (`--ownership-history`). When today's sources name no organisation for a domain, the one an earlier scan saw takes that place, with its date in the evidence. Today's sources always win: an earlier name can be a former owner's. The newest registrant counts, if it was seen within 400 days; without one, the certificates that are still valid count, and only if all of them name the same organisation (a certificate can be shared by several customers of one host). For the root domain, a registrant last seen up to two years ago or a certificate that expired up to two years ago is still reported as a *possible owner* of low confidence, but never used as evidence. Such a name carries no more weight than the same name would have today: an organisation not yet known stays a tier-B lead that needs a second source.
+
 **Attribution:**
 
 | Outcome | Rule |

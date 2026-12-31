@@ -12,19 +12,24 @@ Three kinds of evidence:
   of it.  Its front page can also mean a new name of the same company.
 * ``states``: the company's own website calls it another company's subsidiary or
   "a Globex company".
-* ``registered``: the domain's registration or certificate names a company with
-  another name; stronger when the website names that company too.
+* ``registered``: the domain's registration or certificate (today's, or else the one an
+  earlier scan saw) names a company with another name; stronger when the website names that
+  company too.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from . import domains as dom
 from . import names
 from .resolve import RIGHTS_HOLDER
 from .sources.website import SiteInfo, names_owner
+
+if TYPE_CHECKING:
+    from .history import Holder
 
 # besides names.ORGANISATION_WORDS: enough to tell a registrant from a private person
 _BUSINESS = re.compile(r"[&+]|\b(?:manufacturing|mfg|industries|products|systems|solutions|technolog\w+|brands?|media|"
@@ -124,7 +129,7 @@ def named_like(org: str, domain: str | None) -> bool:
 
 
 def possible_owners(name: str | None, domain: str | None, site: SiteInfo | None,
-                    registered: list[str]) -> list[PossibleOwner]:
+                    registered: list[str], earlier: Holder | None = None) -> list[PossibleOwner]:
     if not domain or site is None:
         return []
     own = [n for n in (name, _label(domain)) if n]
@@ -168,8 +173,9 @@ def possible_owners(name: str | None, domain: str | None, site: SiteInfo | None,
             add(org, None, PART, "states", f"{url} says: \"{snippet}\"", weak=slogan)
 
     text = "\n".join(t for _, t in site.page_texts)
+    known = [n for n in registered if not (earlier and n == earlier.organisation)]
     itself = any(same_company(n, own) and names.has_legal_suffix(n) for n in registered)
-    for org in dict.fromkeys(_NOTICE.sub("", n).strip() for n in registered):
+    for org in dict.fromkeys(_NOTICE.sub("", n).strip() for n in known + ([earlier.organisation] if earlier else [])):
         if not usable(org):
             continue
         if not (names.looks_like_organisation(org) or _BUSINESS.search(org) or len(org.split()) == 1):
@@ -177,6 +183,7 @@ def possible_owners(name: str | None, domain: str | None, site: SiteInfo | None,
         passage = names_owner(text, [org])
         if itself and not passage:
             continue    # the company's own legal name is known: the other one may be a former owner or a supplier
-        add(org, None, PART, "registered", f"the registration, certificate or website notice of {domain} names {org}"
+        add(org, None, PART, "registered", (earlier.describe(domain) if earlier and org == earlier.organisation else
+                                       f"the registration, certificate or website notice of {domain} names {org}")
             + (f"; the website {'it forwards to' if site.redirected_offsite else 'there'} says: \"{passage}\"" if passage else ""), weak=not passage)
     return out
