@@ -124,7 +124,7 @@ When no entity is identified, the acceptance rules below have nothing to work on
 
 Two kinds that agree on one organisation give high confidence.
 
-Left out: a name that may be the company itself (longer, shorter or abbreviated), pages that offer the domain for sale, hosting platforms, the same name under another ending, companies that only hold trademarks, and statements in which the company itself is not named (a director's biography names other companies' owners). If the registration also names the company's own legal name, another registered name counts only when the website names it too.
+Left out: a name that may be the company itself (longer, shorter or abbreviated), pages that offer the domain for sale, hosting platforms, the same name under another ending, companies that only hold trademarks, private persons who registered the domain, and statements in which the company itself is not named (a director's biography names other companies' owners). If the registration also names the company's own legal name, another registered name counts only when the website names it too.
 
 ## 3. Evidence tiers
 

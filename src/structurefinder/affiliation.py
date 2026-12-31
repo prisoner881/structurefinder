@@ -26,6 +26,9 @@ from . import names
 from .resolve import RIGHTS_HOLDER
 from .sources.website import SiteInfo, names_owner
 
+# besides names.ORGANISATION_WORDS: enough to tell a registrant from a private person
+_BUSINESS = re.compile(r"[&+]|\b(?:manufacturing|mfg|industries|products|systems|solutions|technolog\w+|brands?|media|"
+                       r"payments|foods?|energy|software|networks?|labs?|studios?|laborator\w+)\b", re.I)
 PART = "part_of"                    # subsidiary, brand or product
 RENAMED = "renamed_or_part_of"      # the front page does not tell which
 _LOCALE = re.compile(r"[a-z]{2}(?:[-_][a-z]{2,4})?", re.I)
@@ -169,6 +172,8 @@ def possible_owners(name: str | None, domain: str | None, site: SiteInfo | None,
     for org in dict.fromkeys(_NOTICE.sub("", n).strip() for n in registered):
         if not usable(org):
             continue
+        if not (names.looks_like_organisation(org) or _BUSINESS.search(org) or len(org.split()) == 1):
+            continue    # a private person who registered it
         passage = names_owner(text, [org])
         if itself and not passage:
             continue    # the company's own legal name is known: the other one may be a former owner or a supplier

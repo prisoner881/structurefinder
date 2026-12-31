@@ -135,3 +135,9 @@ def test_statement_must_be_about_the_company(snippet, found):
 def test_registration_counts_without_the_website():
     [p] = possible_owners("Widget", "widget.example", SiteInfo(domain="widget.example"), ["Globex Corporation"])
     assert (p.organisation, p.confidence) == ("Globex Corporation", "low")
+
+
+@pytest.mark.parametrize("registrant,owner", [("John Quincy Doe", False), ("Globex Manufacturing", True), ("Bolt & Nut", True)])
+def test_a_private_registrant_is_not_reported(registrant, owner):
+    got = possible_owners("Widget", "widget.example", own_site(), [registrant])
+    assert [p.organisation for p in got] == ([registrant] if owner else [])

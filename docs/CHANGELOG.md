@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-31
+
+### Fixed
+- A private person who registered the domain was reported as a possible owner. Only registrants that look like an organisation are.
+
 ## [0.28.0] - 2026-12-31
 
 ### Added
