@@ -11,6 +11,8 @@ The rest of the pipeline is only as good as this step, so it is strict:
 * With only a name, the match must be corroborated by at least two
   independent registries/sources sharing an identifier, or be an exact,
   unique legal-name match (including legal form) in GLEIF.
+* If no registry can be tied to the domain, the full legal name the company's own
+  website or registration states is used, if it fits the domain or the supplied name.
 * If more than one candidate survives, the result is "ambiguous" and nothing
   further is reported.
 """
@@ -25,7 +27,7 @@ from .models import Entity, OrgRef
 from .services import Services
 from .sources import gleif as gleif_mod
 from .sources import sec as sec_mod
-from .sources.website import SiteInfo, fetch_site
+from .sources.website import SiteInfo, fetch_site, names_owner
 
 # shortest company name a domain label may start with for the copyright-plus-registration rule
 MIN_LABEL_PREFIX = 4
@@ -165,6 +167,14 @@ def merge_candidates(cands: list[Candidate]) -> list[Candidate]:
                 result.append(c)
         out = result
     return out
+
+
+def runs_website(sec, cik: str, filer: str, site: SiteInfo) -> bool:
+    """Is the website ``site`` ended on the SEC filer's own?  Its annual report gives the
+    address, or the website names the filer as its copyright holder (some reports give only
+    the investor relations website)."""
+    return bool(site.final_domain) and (sec.states_website(cik, site.final_domain) or any(
+        names_owner(text, [sec_mod.clean_sec_name(filer)]) for _url, text in site.page_texts))
 
 
 class Resolver:
@@ -452,6 +462,18 @@ class Resolver:
                 chosen, status, how = [listed], "resolved", "domain:sec-annual-report-website"
         if status == "resolved" and domain:
             chosen = [self._absorb_consistent(chosen[0], relevant, name, notes)]
+        if (status == "ambiguous" and domain and site is not None and site.redirected_offsite
+                and not any(c.domain_anchors for c in chosen)):
+            bought = [c for c in chosen if self._listed_by_owner_of(site, c)]
+            if len(bought) == 1:
+                notes.append(f"{domain} forwards to {site.final_domain}; the company that runs this website "
+                             f"lists '{bought[0].org.name}' as a subsidiary.")
+                bought[0].domains.insert(0, domain)
+                chosen, status, how = bought, "resolved", "domain:forwards-to-listing-parent"
+        if domain and site is not None and (status == "unresolved" or not any(c.domain_anchors for c in chosen)):
+            stated = self._stated_company(cands, site, domain, name, seed_orgs or [], notes)
+            if stated is not None:
+                chosen, status, how = [stated], "resolved", "domain:stated-legal-name"
         notes[:] = list(dict.fromkeys(notes))
         res = Resolution(status=status, notes=notes, site=site)
         if status == "ambiguous":
@@ -469,6 +491,63 @@ class Resolver:
                 notes.append(f"Using the supplied legal name '{name}' as an alias of the resolved entity.")
             res.entity = self._to_entity(c, domain, notes)
         return res
+
+    def _listed_by_owner_of(self, site: SiteInfo, c: Candidate) -> bool:
+        """Does the SEC filer that runs the website the domain forwards to list the
+        candidate, by its exact legal name, as a subsidiary?"""
+        sec = self.svc.sec
+        for n in [n for n in c.org.all_names() if names.has_legal_suffix(n)][:2]:
+            for cik in sec.filers_listing(n)[:3]:
+                sl = sec.subsidiary_list(cik)
+                if (sl and any(names.canonical(e.name) == names.canonical(n)
+                               and jurisdictions.compatible(e.jurisdiction, c.org.jurisdiction) for e in sl.entries)
+                        and runs_website(sec, cik, sl.filer_name, site)):
+                    return True
+        return False
+
+    def _stated_company(self, cands: list[Candidate], site: SiteInfo, domain: str, name: str | None,
+                        seed_orgs: list[str], notes: list[str]) -> Candidate | None:
+        """The company no registry could be tied to, known by the full legal name its own
+        website (copyright line, schema.org) or its domain's registration states.
+
+        Brand websites often carry the owner's name, so the stated name must also fit the
+        company: it begins with the domain label or with the supplied name.  Exactly one
+        such company may be stated.  The result carries no registry identifiers unless a
+        registry record of exactly that name is already among the candidates."""
+        said: dict[str, tuple[str, set[str]]] = {}
+        for n, anchor in ([(n, f"domain:website-legal-name:{how}") for n, how, _u in site.legal_names]
+                          + [(n, "domain:registration-org") for n in seed_orgs]):
+            if names.has_legal_suffix(n) and self._begins_with(n, domain, name):
+                said.setdefault(names.canonical(n), (n, set()))[1].add(anchor)
+        if len(said) != 1:
+            return None
+        (key, (legal, anchors)), = said.items()
+        held = [c for c in cands if c.sources & ID_SOURCES and c.domain_anchors
+                and any(names.canonical(n) == key for n in c.org.all_names())]
+        where = " and ".join(w for w, on in (
+            ("its website", any("website" in a for a in anchors)),
+            ("the domain's registration", "domain:registration-org" in anchors)) if on)
+        notes.append(f"The company is known as '{legal}' from {where}"
+                     + ("." if len(held) == 1 else "; no registry record was tied to it."))
+        if len(held) == 1:
+            held[0].anchors |= anchors
+            return held[0]
+        return Candidate(OrgRef(name=legal), {"website" if "its website" in where else "registrant"}, set(anchors),
+                         {}, [domain])
+
+    @classmethod
+    def _begins_with(cls, legal: str, domain: str, name: str | None) -> bool:
+        """Do the first words of a legal name spell the domain label ("Acme Widgets, Inc."
+        on acme.com), or do they repeat the supplied name ("Acme" -> "Acme Holdings LLC")?"""
+        words = names.core(legal).split()
+        given = names.core(name).split() if name else []
+        if len(words) < len(given) and given[:len(words)] == words:
+            return False    # "Acme SE" for "Acme Brasil": the group, not the company asked for
+        starts = {"".join(words[:i]) for i in range(1, len(words) + 1)}
+        labels = cls._label_variants(domain.split(".")[0].replace("-", ""))
+        if any(len(s) >= MIN_LABEL_PREFIX and s in labels for s in starts):
+            return True
+        return bool(given) and names.is_distinctive(" ".join(given)) and words[:len(given)] == given
 
     def _listed_by_report(self, cands: list[Candidate], site: SiteInfo, domain: str) -> Candidate | None:
         """The one exchange-listed SEC registrant that is named like a candidate, like the site

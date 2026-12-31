@@ -268,6 +268,24 @@ def _row_variants(tr) -> list[list[str]]:
     return rows
 
 
+_FOOTNOTE_MARK = re.compile(r"^(?P<name>.*\S)\s+\d{1,2}$")
+
+
+def _drop_footnote_marks(entries: list[Ex21Entry]) -> None:
+    """A raised footnote number becomes part of the text: "Acme Tools, Inc. 2".  A number
+    after the legal form is dropped, unless the list has several companies that differ only
+    by it ("Acme Funding LLC 1", "Acme Funding LLC 2")."""
+    bare = {}
+    for e in entries:
+        m = _FOOTNOTE_MARK.match(e.name)
+        if m and names.has_legal_suffix(m.group("name")):
+            bare.setdefault(names.canonical(m.group("name")), {}).setdefault(e.name, []).append(e)
+    for same in bare.values():
+        if len(same) == 1:
+            for e in next(iter(same.values())):
+                e.name = _FOOTNOTE_MARK.match(e.name).group("name")
+
+
 def parse_exhibit(content: str, filer_names: list[str] | None = None) -> list[Ex21Entry]:
     """Parse an Exhibit 21 document (HTML or plain text) into subsidiary entries.
 
@@ -350,6 +368,7 @@ def parse_exhibit(content: str, filer_names: list[str] | None = None) -> list[Ex
             trade_names = False
             entries.append(e)
 
+    _drop_footnote_marks(entries)
     seen, out = set(), []
     for e in entries:
         key = names.canonical(e.name)

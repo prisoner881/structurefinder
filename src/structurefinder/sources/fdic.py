@@ -81,6 +81,14 @@ def _bank(row: dict) -> Bank:
         hc_state=row.get("STALPHCR") or None)
 
 
+# an employee stock ownership plan or a trust for one owns shares; it is not the group's company
+_SHARE_PLAN = re.compile(r"\b(?:employees?'?s? (?:sto?c?k|savings|share) .*(?:plan|trust)|esop)\b", re.I)
+
+
+def is_share_plan(name: str | None) -> bool:
+    return bool(_SHARE_PLAN.search(name or ""))
+
+
 INSTITUTION_FIELDS = "NAME,CERT,FED_RSSD,STALP,WEBADDR,NAMEHCR,RSSDHCR,STALPHCR,ACTIVE"
 
 

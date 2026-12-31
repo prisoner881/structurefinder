@@ -1,0 +1,109 @@
+"""A company no registry knows, identified by the legal name its website or registration states."""
+import pytest
+
+from structurefinder.resolve import Resolver
+from structurefinder.sources import website
+from structurefinder.sources.fdic import is_share_plan
+from structurefinder.sources.website import SiteInfo
+
+from test_resolve import cand
+
+
+def stated(domain, name, site_names=(), registered=(), cands=()):
+    site = SiteInfo(domain=domain, reachable=True, final_domain=domain,
+                    legal_names=[(n, "copyright", "https://x.example/") for n in site_names])
+    notes = []
+    c = Resolver.__new__(Resolver)._stated_company(list(cands), site, domain, name, list(registered), notes)
+    return (c.org.name if c else None), c, notes
+
+
+@pytest.mark.parametrize("domain,name,site,registered,expected", [
+    ("acme.example", "Acme", ["Acme International, Inc."], [], "Acme International, Inc."),
+    ("acmeusa.example", "Acme USA", [], ["Acme USA Plumbing, LLC"], "Acme USA Plumbing, LLC"),
+    ("globexmc.example", "Globex Management", ["Globex Management Company LLC"], [], "Globex Management Company LLC"),
+    ("ac-me.example", None, ["Ac-Me Mfg. Co., LLC"], [], "Ac-Me Mfg. Co., LLC"),
+    # a brand website that carries its owner's name: that is not the company asked for
+    ("widget.example", "Widget", ["Globex Worldwide LLC"], [], None),
+    ("widget.example", "Widget", [], ["Globex Corporation"], None),
+    # no legal form: could be a brand
+    ("widget.example", "Widget", ["Widget"], [], None),
+    # two different companies stated
+    ("acme.example", "Acme", ["Acme Tools, Inc."], ["Acme Foods, Inc."], None),
+    # the label is only part of the first word
+    ("acme.example", None, ["Acmeistic Verlag GmbH"], [], None),
+])
+def test_stated_name(domain, name, site, registered, expected):
+    assert stated(domain, name, site, registered)[0] == expected
+
+
+def test_registry_record_of_that_name_is_used():
+    rec = cand("Acme Holdings LLC", ["gleif"], ["domain:website-legal-name:copyright"], lei="X")
+    _, c, notes = stated("acme.example", "Acme", ["Acme Holdings LLC"], cands=[rec])
+    assert c is rec and "no registry record" not in notes[0]
+    # found by name only: another company may have the same name
+    rec = cand("Acme Holdings LLC", ["gleif"], ["name:core"], lei="X")
+    _, c, notes = stated("acme.example", "Acme", ["Acme Holdings LLC"], cands=[rec])
+    assert c.org.lei is None and "no registry record" in notes[0]
+
+
+@pytest.mark.parametrize("line", ["© Copyright 2025 Acme Tools, Inc. All rights reserved", "Copyright © 2025 Acme Tools, Inc.",
+                                  "(c) Copyright 2019-2025, Acme Tools, Inc.", "© 2025 Acme Tools, Inc."])
+def test_copyright_sign_and_word_together(line):
+    m = website._COPYRIGHT.search(line)
+    assert website._clean_name(m.group("n")).rstrip(".") == "Acme Tools, Inc"
+
+
+@pytest.mark.parametrize("name,plan", [
+    ("ACME BANCSHARES EMPLOYEE STK OWNERSHIP PLAN", True), ("Acme Employees' Stock Ownership Trust", True),
+    ("ACME BANCORP ESOP", True), ("ACME BANCSHARES, INC.", False), ("ACME FINANCIAL TRUST CORP", False)])
+def test_share_plan_is_no_parent_company(name, plan):
+    assert is_share_plan(name) is plan
+
+
+def test_group_name_is_not_the_national_company():
+    assert stated("acme.example", "Acme Brasil", [], ["Acme SE"])[0] is None
+    assert stated("acme.example", "Acme", [], ["Acme SE"])[0] == "Acme SE"
+
+
+def test_footnote_numbers_after_the_legal_form():
+    from structurefinder.sources.exhibit21 import parse_exhibit
+    rows = [("Acme Tools, Inc.<font style='font-size:6pt'>2</font>", "California"), ("Acme Pumps Company <sup>4</sup>", "Indiana"),
+            ("Acme Funding LLC 1", "Delaware"), ("Acme Funding LLC 2", "Delaware"), ("Sauna360", "Finland"), ("Hotel 21", "Ohio")]
+    got = [e.name for e in parse_exhibit("<table>" + "".join(f"<tr><td>{a}</td><td>{b}</td></tr>" for a, b in rows) + "</table>")]
+    assert got == ["Acme Tools, Inc.", "Acme Pumps Company", "Acme Funding LLC 1", "Acme Funding LLC 2", "Sauna360", "Hotel 21"]
+
+
+class FakeSec:
+    enabled = True
+
+    def __init__(self, website, entry="Widget Inc.", jurisdiction="US-MN"):
+        from types import SimpleNamespace as N
+        self.website = website
+        self.list = N(entries=[N(name=entry, jurisdiction=jurisdiction)], filer_name="GLOBEX PLC", accession="a")
+
+    def filers_listing(self, name):
+        return ["1"]
+
+    def subsidiary_list(self, cik):
+        return self.list
+
+    def states_website(self, cik, domain):
+        return domain == self.website
+
+
+@pytest.mark.parametrize("sec,found", [
+    (FakeSec("globex.example"), True), (FakeSec("other.example"), False),
+    (FakeSec("globex.example", entry="Widget Holdings Inc."), False), (FakeSec("globex.example", jurisdiction="FR"), False)])
+def test_bought_company_listed_by_the_site_it_forwards_to(sec, found):
+    from types import SimpleNamespace as N
+    r = Resolver.__new__(Resolver)
+    r.svc = N(sec=sec)
+    site = SiteInfo(domain="widget.example", reachable=True, final_domain="globex.example")
+    assert r._listed_by_owner_of(site, cand("Widget Inc.", ["gleif"], ["name:core"], jurisdiction="US-MN")) is found
+
+
+@pytest.mark.parametrize("page,found", [("© 2026 GLOBEX. All rights reserved.", True), ("© 2026 Initech, Inc.", False)])
+def test_the_forwarded_website_names_the_filer(page, found):
+    from structurefinder.resolve import runs_website
+    site = SiteInfo(domain="widget.example", reachable=True, final_domain="globex.example", page_texts=[("u", page)])
+    assert runs_website(FakeSec("investors.example"), "1", "GLOBEX PLC", site) is found

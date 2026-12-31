@@ -8,6 +8,7 @@ import re
 from . import jurisdictions, names
 from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, TIER_C, ULTIMATE, UNSPECIFIED,
                      BrandHint, BrandOrigin, Claim, Entity, Evidence, OrgRef)
+from .resolve import runs_website
 from .services import Services
 from .sources import cms as cms_mod
 from .sources import fdic as fdic_mod
@@ -260,8 +261,19 @@ class Collector:
                                    + f" as a subsidiary in its {sl.form} {sl.exhibit_type} filed {sl.filing_date}"
                                    + basis),
                         url=sl.url, as_of=sl.filing_date))
+                    if self._forwards_to_filer(cik, sl.filer_name):
+                        self.add(PARENT, UNSPECIFIED, org, Evidence(
+                            source="website", method="website:forwards-to-parent", tier=TIER_B,
+                            statement=(f"{self.site.domain} forwards to {self.site.final_domain}, the website of "
+                                       f"{sl.filer_name}."),
+                            url=self.site.final_url))
                     done_ciks.add(cik)
                     break
+
+    def _forwards_to_filer(self, cik: str, filer: str) -> bool:
+        site = self.site
+        return bool(site and site.reachable and site.redirected_offsite and site.domain in self.entity.domains
+                    and runs_website(self.svc.sec, cik, filer, site))
 
     # -- subsidiaries ------------------------------------------------------------
     def _own_accessions(self) -> set[str]:
@@ -353,7 +365,10 @@ class Collector:
                 e.fdic_cert = e.fdic_cert or bank.cert
                 e.rssd = e.rssd or bank.rssd
                 group_certs.append(bank.cert)
-                if bank.hc_name and bank.hc_rssd:
+                if fdic_mod.is_share_plan(bank.hc_name):
+                    self.ctx.warn(f"FDIC names {fdic_mod.expand(bank.hc_name)} as the top holder of {bank.name}: "
+                                  "a shareholder, not reported as a parent company.")
+                elif bank.hc_name and bank.hc_rssd:
                     self.add(PARENT, ULTIMATE, OrgRef(name=fdic_mod.expand(bank.hc_name), rssd=bank.hc_rssd), Evidence(
                         source="fdic", method="fdic:regulatory-high-holder", tier=TIER_A,
                         statement=(f"FDIC BankFind: {bank.name} (FDIC cert {bank.cert}) is held by "

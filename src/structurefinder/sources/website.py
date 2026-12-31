@@ -48,7 +48,7 @@ _UK_NUMBER = re.compile(
     r"(?:company|registration|registered|reg\.?)\s*(?:no\.?|number|num\.?|nr\.?)\s*[:#.]?\s*"
     r"(?P<n>(?:SC|NI|OC|SO|NC|R0|FC|SF|NF|LP|SL|NL|IP|SP|RC|ZC)?\s?\d{6,8})\b", re.I)
 _COPYRIGHT = re.compile(
-    r"(?:©|\(c\)|copyright)\s*(?:©\s*)?(?:(?:19|20)\d{2}\s*(?:[-–—]\s*(?:19|20)?\d{2,4})?\s*,?\s*)?"
+    r"(?:(?:©|\(c\)|copyright)\s*)+(?:(?:19|20)\d{2}\s*(?:[-–—]\s*(?:19|20)?\d{2,4})?\s*,?\s*)?"
     r"(?P<n>[A-Z][\w&'’.,\- ]{1,80}?)(?=\s*(?:\.\s|All rights|\||$|\s{2,}|·|•|;))", re.I)
 
 LEGAL_LINK_KEYWORDS = [

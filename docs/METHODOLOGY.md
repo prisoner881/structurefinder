@@ -98,6 +98,14 @@ Selection rules:
 - **SEC linking.** If the resolved entity has no SEC CIK, its exact legal name is looked up in SEC's company list. The CIK is kept only if exactly one filer matches and its state of incorporation is compatible. For filers incorporated outside the US, the jurisdiction is left unknown: Wikidata records the head-office country, so a US-based company incorporated in Curaçao or Ireland would otherwise look inconsistent with its own SEC record (an oilfield-services company lost its CIK this way in 0.16.0).
 - **GLEIF linking.** If the resolved entity has no LEI, its exact legal names are looked up in GLEIF. These are the names carrying a legal form, including the Wikidata item's legal-name aliases that share its first word ("Acme AG" for the item "Acme"). If the entity has an SEC CIK, only the SEC legal name is used, so that the LEI and the CIK belong to the same company. The LEI is kept only if exactly one live record matches, its jurisdiction is compatible and its identifiers don't conflict.
 - **With only a name**, the candidate must be corroborated by at least two independent sources linked by identifiers (e.g. GLEIF and Wikidata via the LEI). Alternatively, the supplied name must include a legal form and match exactly **one** GLEIF record.
+- **A domain that forwards to its owner's website.** If only name matches are left and the domain forwards elsewhere, a candidate is chosen (anchor `domain:forwards-to-listing-parent`) when the SEC filer that runs the target website lists it, by its exact legal name and in a compatible jurisdiction, as a subsidiary. The filer runs the website if its annual report gives the address or the website's copyright notice names it. Exactly one candidate may qualify.
+- **The company's own statement, as a last resort.** Many privately held companies are in no registry this tool can search. If nothing was tied to the domain, the full legal name stated by the company's website (copyright line, schema.org) or by the domain's registration is used (anchor `domain:stated-legal-name`). All of these must hold:
+  - the name has a legal form;
+  - its first words spell the domain label, or it begins with the supplied name. Brand websites often carry only their owner's name ("© Globex LLC" on widget.example), which is not the company asked for;
+  - it is not merely the beginning of the supplied name ("Acme SE" for "Acme Brasil" is the group);
+  - no second name qualifies.
+
+  Such an entity usually has no identifiers, so its parents rest on names and need two independent sources. A note in the result says where the name comes from.
 - If more than one candidate survives, the result is **ambiguous**: the candidates are listed and no relationships are reported.
 
 ## 3. Evidence tiers
@@ -141,6 +149,8 @@ The website is a source family of its own (tier B), read last, after the other s
 - **It supports a claimed parent** when one of its pages names that parent as copyright holder ("© 2026 Globex Corporation") or as owner ("Widget LLC, a Globex company"). The name must be complete: "© Globex Energy" does not name Globex. Denials and past tense ("formerly a Globex company") do not count. A name in a copyright notice that no other source connects with the company is ignored: agencies and platforms print theirs on customers' sites.
 - **It introduces a parent** only when three facts agree: the company's domain forwards to another website; that website's copyright notice names an organisation; and the company's domain is registered to that organisation (source family `registrant`). The entity itself, under any known name, and its own subsidiaries are excluded.
 
+- **It confirms a parent that lists the company in its SEC filing** when the company's domain forwards to that parent's own website.
+
 The registrant alone never counts. After a sale or a spin-off, domains often stay registered to the former parent for years.
 
 ### Parent status
@@ -161,7 +171,7 @@ The registrant alone never counts. After a sale or a spin-off, domains often sta
 
 For banks and bank holding companies, two regulatory sources add tier-A relationships:
 
-- **FDIC BankFind:** a holding company's active insured banks; a bank's top-tier holding company.
+- **FDIC BankFind:** a holding company's active insured banks; a bank's top-tier holding company. An employee stock ownership plan recorded there is a shareholder and is not reported as a parent.
 - **Federal Reserve NIC** (optional local files): every organisation the entity controls, banks and non-banks.
 
 The entity is linked to FDIC only by an exact, unique legal-name match (FDIC abbreviations expanded), and to NIC by LEI or by the RSSD ID from FDIC. A non-bank matches nothing, so these sources add no claims for it.
