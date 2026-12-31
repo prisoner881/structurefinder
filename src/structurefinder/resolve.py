@@ -19,6 +19,7 @@ The rest of the pipeline is only as good as this step, so it is strict:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from . import domains as dom
@@ -40,6 +41,8 @@ STRONG_DOMAIN_ANCHORS = {
     # an item found by the name the website gives itself, whose website is the domain
     "domain:wikidata-website-site-name", "domain:wikidata-website-of-redirect-target-site-name",
 }
+# "Acme IP Holdings, LLC", "Acme Licensing Inc.": holds the trademarks a website names
+RIGHTS_HOLDER = re.compile(r"\b(?:IP|intellectual property|licen[cs](?:e|es|ing)|trademarks?)\b", re.I)
 MAX_REPORTS_READ = 8        # annual reports read to find the listed company behind a domain
 ID_SOURCES = {"gleif", "wikidata", "sec", "companies_house"}
 
@@ -543,13 +546,14 @@ class Resolver:
         Brand websites often carry the owner's name, so the stated name must also fit the
         company: it begins with the domain label or with the supplied name.  Large groups
         register domains to a service, licence or trust company of theirs, so a name known
-        from the registration must be the label or the supplied name, legal form apart.  Exactly one
+        from the registration must be the label or the supplied name, legal form apart.  A
+        company that only holds trademarks or licences is not the one asked for.  Exactly one
         such company may be stated.  The result carries no registry identifiers unless a
         registry record of exactly that name is already among the candidates."""
         said: dict[str, tuple[str, set[str]]] = {}
         for n, anchor in ([(n, f"domain:website-legal-name:{how}") for n, how, _u in site.legal_names]
                           + [(n, "domain:registration-org") for n in seed_orgs]):
-            if names.has_legal_suffix(n) and self._begins_with(n, domain, name):
+            if names.has_legal_suffix(n) and self._begins_with(n, domain, name) and not RIGHTS_HOLDER.search(n):
                 said.setdefault(names.canonical(n), (n, set()))[1].add(anchor)
         if len(said) != 1:
             return None

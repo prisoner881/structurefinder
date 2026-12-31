@@ -104,6 +104,7 @@ Selection rules:
   - its first words spell the domain label, or it begins with the supplied name. Brand websites often carry only their owner's name ("© Globex LLC" on widget.example), which is not the company asked for;
   - a name known only from the registration **is** the domain label or the supplied name, legal form apart. Large groups register their domains to a service, licence or trust company ("Acme Services, Inc.");
   - it is not merely the beginning of the supplied name ("Acme SE" for "Acme Brasil" is the group);
+  - it is not a company that holds the trademarks or licences ("Acme IP Holdings, LLC");
   - no second name qualifies.
 
   Such an entity usually has no identifiers, so its parents rest on names and need two independent sources. A note in the result says where the name comes from.

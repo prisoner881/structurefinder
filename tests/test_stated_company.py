@@ -29,6 +29,9 @@ def stated(domain, name, site_names=(), registered=(), cands=()):
     # a brand website that carries its owner's name: that is not the company asked for
     ("widget.example", "Widget", ["Globex Worldwide LLC"], [], None),
     ("widget.example", "Widget", [], ["Globex Corporation"], None),
+    # it only holds the trademarks
+    ("acme.example", "Acme", ["Acme IP Holdings, LLC"], ["Acme IP Holdings, LLC"], None),
+    ("acme.example", "Acme", ["Acme Licensing, Inc."], [], None),
     # no legal form: could be a brand
     ("widget.example", "Widget", ["Widget"], [], None),
     # two different companies stated
