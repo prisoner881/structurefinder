@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__
+
+
+# an e-mail or web address: what the data services ask for as a contact
+_ADDRESS = re.compile(r"[\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+|https?://\w|\bwww\.\w", re.I)
 
 
 def default_cache_dir() -> Path:
@@ -97,7 +102,7 @@ class Config:
     @property
     def api_user_agent(self) -> str:
         """User-Agent for data APIs (identifies the tool and, if set, a contact)."""
-        if self.contact:
+        if self.contact and _ADDRESS.search(self.contact):  # shell text sent by mistake is no contact
             return f"structurefinder/{__version__} ({self.contact})"
         return f"structurefinder/{__version__}"
 

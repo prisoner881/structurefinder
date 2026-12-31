@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.28.2] - 2026-12-31
+
+### Added
+- MIT license.
+
+### Fixed
+- A `--contact` (or `STRUCTUREFINDER_CONTACT`) without an e-mail or web address in it was sent to the data services as it was. It is now left out of the User-Agent.
+
 ## [0.28.1] - 2026-12-31
 
 ### Fixed
