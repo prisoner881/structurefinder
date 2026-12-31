@@ -78,6 +78,22 @@
 }
 ```
 
+### Possible owners (only when the entity was not identified)
+
+`possible_owners` is present when `entity` is null; it is empty when nothing was found.
+
+```jsonc
+"possible_owners": [
+  {"organisation": "Example Group, LLC",   // null when only the domain is known
+   "domain": "examplegroup.example",       // where the company's domain forwards to; null otherwise
+   "relationship": "part_of",              // part_of | renamed_or_part_of (forwards to a front page: may be a new name)
+   "confidence": "high",                   // high: two kinds of evidence agree; medium; low
+   "evidence": [{"kind": "forwards", "statement": "..."}, {"kind": "registered", "statement": "..."}]}
+]
+```
+
+These are leads to check, not confirmed parents. See [METHODOLOGY.md](METHODOLOGY.md#leads-to-the-owner-of-an-unidentified-company).
+
 ### Group section
 
 Present when the entity was climbed to the top of its group (METHODOLOGY section 7a):
@@ -166,7 +182,7 @@ A domain the entity registers or runs for one of its clients (METHODOLOGY §6, "
 
 ## Text
 
-A human-readable summary: the entity, then "1. Is it a subsidiary?", "2. Is it a parent?" (each relationship with its domain or the notice, and evidence tiers), "2b. Group" (the group top, how it was reached, and the group members), "3. Brand/product domains" (each domain with its brands, confidence and verification), "3b. Domains the entity operates for its clients" (when there are any) and, when related domains were supplied, "4. Related domains" (grouped by attribution), and "5. Needs further research" (accepted subsidiaries with very strong ownership evidence but no domain, each with its source families), followed by warnings and source status.
+A human-readable summary: the entity (when it was not identified, its possible owners), then "1. Is it a subsidiary?", "2. Is it a parent?" (each relationship with its domain or the notice, and evidence tiers), "2b. Group" (the group top, how it was reached, and the group members), "3. Brand/product domains" (each domain with its brands, confidence and verification), "3b. Domains the entity operates for its clients" (when there are any) and, when related domains were supplied, "4. Related domains" (grouped by attribution), and "5. Needs further research" (accepted subsidiaries with very strong ownership evidence but no domain, each with its source families), followed by warnings and source status.
 
 ## CSV
 

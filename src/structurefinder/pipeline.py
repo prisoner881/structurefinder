@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from . import __version__
 from . import domains as dom
+from .affiliation import PossibleOwner, possible_owners
 from .aggregate import aggregate, drop_contradictions, needs_domain_research, parent_status
 from .attribution import ENTITY, UNDETERMINED, Attribution, RelatedAnalyzer
 from .brands import BrandDomainFinder
@@ -44,6 +45,7 @@ class Result:
     group: Group | None = None
     parent_status: dict = field(default_factory=dict)
     separate_companies: list[SeparateCompany] = field(default_factory=list)   # listed on their own; not the entity's
+    possible_owners: list[PossibleOwner] = field(default_factory=list)   # leads, only when the entity was not identified
     warnings: list[str] = field(default_factory=list)
     sources: dict = field(default_factory=dict)
     generated_at: str = ""
@@ -109,6 +111,8 @@ def _run(name: str | None, domain: str | None, config: Config, ctx: Context) -> 
         seed_orgs = [n for r in related.runs if r.seed and r.seed == norm_domain for n in r.seed_orgs]
         result.resolution = Resolver(svc).resolve(name, norm_domain, hint_leis=hint_leis, seed_orgs=seed_orgs)
         entity = result.resolution.entity
+        if not entity:
+            result.possible_owners = possible_owners(name, norm_domain, result.resolution.site, seed_orgs)
         if entity:
             log.info("resolved to %s %s", entity.org.name, entity.org.identifiers())
             progress.set(company=entity.org.name)

@@ -83,7 +83,7 @@ class SiteInfo:
 
 def _clean_name(raw: str) -> str:
     raw = re.sub(r"\s+", " ", raw)
-    raw = re.split(r"\.\s+(?=[A-Z])", raw)[0]  # stop at the end of the sentence
+    raw = re.split(r"(?<!\b[A-Z])\.\s+(?=[A-Z])", raw)[0]  # stop at the end of the sentence, not at an initial ("J. Doe")
     raw = raw.strip(" ,;:-")
     raw = re.split(r",\s+(?=[a-z])", raw)[0]
     tokens = raw.split()[:10]

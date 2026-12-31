@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-31
+
+### Added
+- **Possible owner of a company that could not be identified** (JSON `possible_owners`, also in the text output). Brands and bought companies are often in no registry, so the run ended "unresolved" although their website says whose they are. Now reported as leads with their evidence: the domain forwards to a page within another organisation's website; the company's own website calls it another company's subsidiary; or the domain's registration or certificate names another company. They are not accepted parents, and an identified company never gets them. In a test with 169 unidentified companies, 46 got at least one lead.
+
+### Fixed
+- A company name with an initial ("John D. Acme Company") was cut after the initial when read from a website.
+
 ## [0.27.1] - 2026-12-31
 
 ### Fixed

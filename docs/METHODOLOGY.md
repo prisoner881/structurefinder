@@ -110,6 +110,22 @@ Selection rules:
   Such an entity usually has no identifiers, so its parents rest on names and need two independent sources. A note in the result says where the name comes from.
 - If more than one candidate survives, the result is **ambiguous**: the candidates are listed and no relationships are reported.
 
+### Leads to the owner of an unidentified company
+
+When no entity is identified, the acceptance rules below have nothing to work on. The run then reports `possible_owners`, from the website and the domain's registration only:
+
+| Evidence | Meaning | Confidence |
+|---|---|---|
+| The domain forwards to a page *within* another organisation's website (language pages do not count) | a brand, product or bought company of it | medium |
+| The domain forwards to another website's front page | the company was renamed, or belongs to it | low |
+| The company's own website says it is a subsidiary of, or owned by, another company, or names a `parentOrganization` | part of that company | medium |
+| A slogan ("A Globex Company") | same, but such phrases can also be praise | low |
+| The domain's registration or certificate names another company | part of it, or its supplier or former owner | low; medium when the website names that company too |
+
+Two kinds that agree on one organisation give high confidence.
+
+Left out: a name that may be the company itself (longer, shorter or abbreviated), pages that offer the domain for sale, hosting platforms, the same name under another ending, companies that only hold trademarks, and statements in which the company itself is not named (a director's biography names other companies' owners). If the registration also names the company's own legal name, another registered name counts only when the website names it too.
+
 ## 3. Evidence tiers
 
 | Tier | Meaning | Sources |

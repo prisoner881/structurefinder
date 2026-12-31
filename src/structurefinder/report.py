@@ -34,6 +34,8 @@ def to_dict(result: Result, show_unconfirmed: bool = False) -> dict:
         "resolution": res.to_dict(),
         "entity": entity,
     }
+    if not res.entity:
+        out["possible_owners"] = [p.to_dict() for p in result.possible_owners]
     if res.entity:
         out["is_subsidiary"] = bool(result.accepted_parents)
         out["parent_status"] = result.parent_status
@@ -138,6 +140,14 @@ def to_text(result: Result, show_unconfirmed: bool = False) -> str:
                 w(f"    - {c.org.name} [{c.org.jurisdiction or '?'}] {ids}")
         w("")
         w("No relationships reported because the entity could not be resolved unambiguously.")
+        if result.possible_owners:
+            w("")
+            w("Possible owner (a lead with its evidence, not a confirmed parent):")
+            for p in result.possible_owners:
+                w(f"  - {p.organisation or p.domain} ({p.relationship}, confidence: {p.confidence})"
+                  + (f" {p.domain}" if p.organisation and p.domain else ""))
+                for _, statement in p.evidence:
+                    w(f"      {statement}")
     else:
         e = res.entity
         ids = ", ".join(f"{k}={v}" for k, v in e.org.identifiers().items())
