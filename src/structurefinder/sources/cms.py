@@ -70,6 +70,7 @@ class Cms:
 
     def __init__(self, ctx: Context):
         self.ctx = ctx
+        self._refused = False
 
     @staticmethod
     def _token(name: str) -> str | None:
@@ -84,7 +85,10 @@ class Cms:
         for page in range(MAX_PAGES):
             resp = self.ctx.http.get(f"{BASE}/{DATASETS[dataset]}/data", params={
                 "filter[c][condition][path]": column, "filter[c][condition][operator]": "CONTAINS",
-                "filter[c][condition][value]": token, "size": PAGE, "offset": page * PAGE}, retries=2, timeout=60)
+                "filter[c][condition][value]": token, "size": PAGE, "offset": page * PAGE},
+                retries=0 if self._refused else 2, timeout=60)
+            if resp.status in (403, 429):   # later questions are asked once: a shared cache may hold their answers
+                self._refused = True
             if not resp.ok:
                 self.ctx.error(self.family, f"{dataset}: {resp.describe()}")
                 break

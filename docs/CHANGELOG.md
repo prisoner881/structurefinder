@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-31
+
+### Fixed
+- When the Medicare ownership data (CMS) refused a question, each of the up to 12 questions per name was still retried twice with long waits, which added about 10 minutes to a run. After a refusal, the remaining ones are asked only once.
+
 ## [0.27.0] - 2026-12-31
 
 ### Added
