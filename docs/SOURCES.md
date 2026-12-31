@@ -33,7 +33,10 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 
 ## Wikidata
 
-- **Endpoint:** SPARQL at `https://query.wikidata.org/sparql`. Name search uses the `mwapi` EntitySearch service inside SPARQL, because the plain search API is aggressively rate-limited.
+- **Endpoints**, by the job each is meant for (<https://www.wikidata.org/wiki/Wikidata:Data_access>):
+  - **names → items:** the Action API, `https://www.wikidata.org/w/api.php`, `wbsearchentities`;
+  - **known items** (labels, aliases, identifiers, websites, tickers, networks, operators): the Action API's `wbgetentities`, up to 50 items per request. Each item is asked for once per run;
+  - **relationships, and items by website or identifier:** SPARQL at `https://query.wikidata.org/sparql`. The country codes are one small query, the same in every run.
 - **Used for:**
   - domain → organisation (P856 official website);
   - brand/product domain candidates: websites of the entity's brands (P1716) and of items it owns where the statement indicates control (P1830 "owner of", P127 "owned by"), skipping discontinued products (P2669, P730);
@@ -42,7 +45,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
   - membership networks: an item that is an instance of "professional services network" (Q7248095) is a network of independent firms; its P749/P355 statements are tier C (METHODOLOGY §4);
   - official websites of parents/subsidiaries (domain discovery).
 - **Filters:** deprecated statements, statements with an end time (P582) and dissolved organisations (P576) are ignored. Only items that look like organisations count: they carry an organisation-only property (legal form, headquarters, LEI, industry…) or are an instance of a common organisation class.
-- **Policy:** a descriptive User-Agent is required (the contact is included if configured). The tool waits 1 s between queries.
+- **Policy:** a descriptive User-Agent is required (the contact is included if configured). The tool asks one question at a time and waits 1 s between questions. After a 403 or 429 it asks nothing more in that run. The API allows an identified tool 200 requests a minute.
 - **Terms:** CC0.
 
 ## UK Companies House

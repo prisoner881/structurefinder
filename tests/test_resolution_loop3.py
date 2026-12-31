@@ -190,8 +190,12 @@ def test_ticker_replaces_stale_cik_and_inconsistent_lei():
 
 
 def test_wikidata_us_tickers():
+    from conftest import wd_entity, wd_statement as S
     wd = Wikidata.__new__(Wikidata)
-    wd.sparql = lambda q: [{"t": "ntr"}, {"t": "NTR"}, {"t": " MAN "}]
+    wd._entities = {"Q1": wd_entity("Q1", "X", S("P414", "Q13677", P249="ntr"), S("P414", "Q82059", P249="NTR"),
+                                    S("P414", "Q846626", P249=" MAN "), S("P414", "Q171240", P249="LON"),
+                                    S("P414", "Q13677", P249="OLD", P582="2020"),
+                                    S("P414", "Q13677", P249="BAD", rank="deprecated"))}
     assert wd.us_tickers("Q1") == ["NTR", "MAN"]
 
 

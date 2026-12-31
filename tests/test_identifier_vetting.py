@@ -1,5 +1,6 @@
 """Regression tests for identifiers borrowed from conflated Wikidata items."""
 
+from conftest import wd_entity, wd_statement as S
 from structurefinder.config import Config
 from structurefinder.context import Context
 from structurefinder.models import OrgRef
@@ -26,14 +27,16 @@ def test_records_consistent():
     assert not records_consistent(OrgRef("ExxonMobil"), OrgRef("EXXON MOBIL CORPORATION", jurisdiction="US-NJ"))
 
 
-def test_multi_valued_wikidata_identifiers_are_dropped():
+def _wd(*items):
     wd = Wikidata(Context(Config(cache_dir=None)))
-    wd.sparql = lambda q: [
-        {"item": E + "Q1", "itemLabel": "Group", "lei": "LEI-A", "iso": "DE", "isOrg": "true"},
-        {"item": E + "Q1", "itemLabel": "Group", "lei": "LEI-B", "iso": "DE", "isOrg": "true"},
-        {"item": E + "Q2", "itemLabel": "Single", "lei": "LEI-C", "iso": "US", "isOrg": "true"},
-        {"item": E + "Q2", "itemLabel": "Single", "lei": "LEI-C", "iso": "GB", "isOrg": "true"},
-    ]
+    wd._entities = {e["id"]: e for e in items}
+    wd._countries = {"Q183": "DE", "Q30": "US", "Q145": "GB"}
+    return wd
+
+
+def test_multi_valued_wikidata_identifiers_are_dropped():
+    wd = _wd(wd_entity("Q1", "Group", S("P1278", "LEI-A"), S("P1278", "LEI-B"), S("P17", "Q183")),
+             wd_entity("Q2", "Single", S("P1278", "LEI-C"), S("P17", "Q30"), S("P17", "Q145")))
     d = wd.details(["Q1", "Q2"])
     assert d["Q1"].lei is None and d["Q1"].country == "DE"
     assert d["Q2"].lei == "LEI-C" and d["Q2"].country is None  # two countries -> unknown
@@ -122,13 +125,8 @@ def test_vetting_accepts_record_named_like_the_domain():
 
 
 def test_wikidata_ein_single_value_only():
-    wd = Wikidata(Context(Config(cache_dir=None)))
-    wd.sparql = lambda q: [
-        {"item": E + "Q1", "itemLabel": "Harvard University", "ein": "04-2103580", "iso": "US", "isOrg": "true"},
-        {"item": E + "Q2", "itemLabel": "Conflated", "ein": "11-1111111", "isOrg": "true"},
-        {"item": E + "Q2", "itemLabel": "Conflated", "ein": "22-2222222", "isOrg": "true"},
-    ]
-    d = wd.details(["Q1", "Q2"])
+    d = _wd(wd_entity("Q1", "Harvard University", S("P1297", "04-2103580")),
+            wd_entity("Q2", "Conflated", S("P1297", "11-1111111"), S("P1297", "22-2222222"))).details(["Q1", "Q2"])
     assert d["Q1"].ein == "042103580" and d["Q1"].orgref().ein == "042103580"
     assert d["Q2"].ein is None
 

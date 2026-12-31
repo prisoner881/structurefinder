@@ -1,4 +1,10 @@
-"""Wikidata via the SPARQL query service.
+"""Wikidata, by the access method its operators ask for in each case
+(https://www.wikidata.org/wiki/Wikidata:Data_access):
+
+* names -> items: the Action API's search (wbsearchentities);
+* everything about known items: the Action API's wbgetentities, up to 50 items
+  per request, each item asked for once per run;
+* relationships, and items by website or identifier: the SPARQL query service.
 
 Used for: domain -> organisation (P856 official website), identifier
 cross-references (P1278 LEI, P5531 SEC CIK, P2622 Companies House number),
@@ -21,21 +27,19 @@ from ..context import Context
 from ..models import OrgRef
 
 ENDPOINT = "https://query.wikidata.org/sparql"
+API = "https://www.wikidata.org/w/api.php"
 ENTITY_PREFIX = "http://www.wikidata.org/entity/"
-LABEL_SERVICE = 'SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }'
-BATCH = 40
+BATCH = 50   # the Action API's most items per request
+LANGUAGES = ("en", "mul")
+MAX_ANSWER = 64_000_000   # 50 large companies are about 10 MB
 
-# Fast "is this an organisation?" test.  Walking the class hierarchy
-# (P31/P279*) is too slow on the public endpoint, so instead an item counts as
-# an organisation if it has a property that only organisations carry (legal
-# form, headquarters, LEI, SEC CIK, Companies House number, industry,
-# employees, revenue, parent organisation) or is an instance of a common
-# organisation class.
-_ORG_PROPS = "wdt:P1454 wdt:P159 wdt:P1278 wdt:P5531 wdt:P2622 wdt:P452 wdt:P1128 wdt:P2139 wdt:P749"
-_ORG_CLASSES = ("wd:Q43229 wd:Q4830453 wd:Q783794 wd:Q6881511 wd:Q891723 wd:Q658255 wd:Q167037 "
-                "wd:Q1589009 wd:Q219577 wd:Q22687 wd:Q1631111 wd:Q2085381 wd:Q18388277")
-ORG_TEST = ("(EXISTS { VALUES ?op { " + _ORG_PROPS + " } ?item ?op ?anyValue } || "
-            "EXISTS { VALUES ?oc { " + _ORG_CLASSES + " } ?item wdt:P31 ?oc })")
+# "Is this an organisation?": an item counts as one if it has a property that only
+# organisations carry (legal form, headquarters, LEI, SEC CIK, Companies House
+# number, industry, employees, revenue, parent organisation) or is an instance of
+# a common organisation class.
+_ORG_PROPS = ("P1454", "P159", "P1278", "P5531", "P2622", "P452", "P1128", "P2139", "P749")
+_ORG_CLASSES = frozenset(("Q43229", "Q4830453", "Q783794", "Q6881511", "Q891723", "Q658255", "Q167037",
+                          "Q1589009", "Q219577", "Q22687", "Q1631111", "Q2085381", "Q18388277"))
 
 # Classes of membership networks: independent firms sharing a brand ("professional
 # services network").  Their Wikidata "parent organization" / "has subsidiary"
@@ -126,6 +130,37 @@ def _controlled_children(rows: list[dict]) -> list[str]:
 US_EXCHANGES = ("Q13677", "Q82059", "Q846626")
 
 
+def _statements(entity: dict, prop: str, *, current: bool = False) -> list[dict]:
+    """Statements of ``prop`` that are not deprecated; ``current``: and have no end time (P582)."""
+    return [st for st in (entity.get("claims") or {}).get(prop, [])
+            if st.get("rank") != "deprecated" and not (current and _qualified(st, "P582"))]
+
+
+def _best(entity: dict, prop: str) -> list[dict]:
+    """The best-ranked statements of ``prop`` that say something (SPARQL's ``wdt:``)."""
+    sts = _statements(entity, prop)
+    sts = [st for st in sts if st.get("rank") == "preferred"] or sts
+    return [st for st in sts if (st.get("mainsnak") or {}).get("snaktype") in ("value", "somevalue")]
+
+
+def _qualified(st: dict, prop: str) -> bool:
+    return any(q.get("snaktype") != "novalue" for q in (st.get("qualifiers") or {}).get(prop, []))
+
+
+def _value(snak: dict | None) -> str | None:
+    """A snak's value as text: an item's id, a string, or the text of a monolingual string."""
+    if not snak or snak.get("snaktype") != "value":
+        return None
+    v = (snak.get("datavalue") or {}).get("value")
+    if isinstance(v, dict):
+        v = v.get("id") or v.get("text")
+    return v if isinstance(v, str) else None
+
+
+def _values(statements: list[dict]) -> list[str]:
+    return list(dict.fromkeys(v for v in (_value(st.get("mainsnak")) for st in statements) if v))
+
+
 def _lit(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -136,42 +171,87 @@ class Wikidata:
     def __init__(self, ctx: Context):
         self.ctx = ctx
         self._details: dict[str, WDItem] = {}
-        self._networks: dict[str, bool] = {}
+        self._entities: dict[str, dict] = {}
+        self._countries: dict[str, str] | None = None
         self._refused = False
 
-    def sparql(self, query: str) -> list[dict]:
+    def _get(self, url: str, params: dict, accept: str, what: str) -> dict | None:
+        """One question; None when it failed. After a refusal nothing more is asked in this run."""
         if self._refused:
-            return []
-        resp = self.ctx.http.get(ENDPOINT, params={"query": query},
-                                 headers={"Accept": "application/sparql-results+json"}, timeout=65, retries=2)
+            return None
+        resp = self.ctx.http.get(url, params=params, headers={"Accept": accept}, timeout=65, retries=2,
+                                 max_bytes=MAX_ANSWER)
         if resp.status in (403, 429):  # its robot policy: whoever goes on asking stays blocked
             self._refused = True
             self.ctx.error(self.family, f"Wikidata refuses questions for now ({resp.describe()}); not asked again in "
                                         "this run. Companies without an LEI or SEC filings may stay unidentified")
-            return []
+            return None
         if not resp.ok:
-            self.ctx.error(self.family, f"SPARQL query failed: {resp.describe()}")
+            self.ctx.error(self.family, f"{what} failed: {resp.describe()}")
+            return None
+        try:
+            data = resp.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            self.ctx.error(self.family, f"{what} returned invalid JSON")
+            return None
+        return data
+
+    def sparql(self, query: str) -> list[dict]:
+        data = self._get(ENDPOINT, {"query": query}, "application/sparql-results+json", "SPARQL query")
+        if data is None:
             return []
         try:
-            rows = resp.json()["results"]["bindings"]
-        except (ValueError, KeyError):
+            rows = data["results"]["bindings"]
+        except (KeyError, TypeError):
             self.ctx.error(self.family, "SPARQL query returned invalid JSON")
             return []
         self.ctx.mark(self.family, "ok")
         return [{k: v.get("value") for k, v in row.items()} for row in rows]
 
-    def networks(self, qids: list[str]) -> set[str]:
-        """The items among ``qids`` that are membership networks (NETWORK_CLASSES)."""
-        todo = [q for q in dict.fromkeys(qids) if q and q not in self._networks]
-        classes = " ".join(f"wd:{c}" for c in NETWORK_CLASSES)
+    def api(self, **params: str) -> dict | None:
+        """One question to the Action API; None when it failed (it reports errors with HTTP 200)."""
+        what = f"API request {params.get('action')}"
+        data = self._get(API, {**params, "format": "json", "formatversion": "2"}, "application/json", what)
+        if data is None:
+            return None
+        if data.get("error") or data.get("errors"):
+            err = data.get("error") or data["errors"][0]
+            self.ctx.error(self.family, f"{what} failed: {err.get('code') if isinstance(err, dict) else err}")
+            return None
+        self.ctx.mark(self.family, "ok")
+        return data
+
+    def entities(self, qids: list[str]) -> dict[str, dict]:
+        """Labels, aliases and statements of items, each asked for once per run. Items that could not
+        be fetched or do not exist are left out."""
+        todo = [q for q in dict.fromkeys(qids) if q and q not in self._entities]
         for i in range(0, len(todo), BATCH):
             chunk = todo[i:i + BATCH]
-            rows = self.sparql("SELECT ?item WHERE { VALUES ?item { " + " ".join(f"wd:{q}" for q in chunk)
-                               + " } VALUES ?nc { " + classes + " } ?item wdt:P31 ?nc }")
-            found = {_qid(r["item"]) for r in rows if r.get("item")}
+            data = self.api(action="wbgetentities", ids="|".join(chunk), props="labels|aliases|claims",
+                            languages="|".join(LANGUAGES))
+            if data is None:
+                continue
+            found = data.get("entities") or {}
+            merged = {(e.get("redirects") or {}).get("from"): e for e in found.values() if e.get("redirects")}
             for q in chunk:
-                self._networks[q] = q in found
-        return {q for q in qids if self._networks.get(q)}
+                e = found.get(q) or merged.get(q) or {}
+                self._entities[q] = {} if "missing" in e else e
+        return {q: self._entities[q] for q in qids if self._entities.get(q)}
+
+    def _country_code(self, qid: str) -> str | None:
+        """ISO 3166 code (P297) of a country item: one question for the whole table, the same in every run."""
+        if self._countries is None:
+            codes: dict[str, set[str]] = {}
+            for r in self.sparql("SELECT ?item ?v WHERE { ?item wdt:P297 ?v }"):
+                codes.setdefault(_qid(r["item"]), set()).add(r["v"])
+            self._countries = {q: next(iter(v)) for q, v in codes.items() if len(v) == 1}
+        return self._countries.get(qid)
+
+    def networks(self, qids: list[str]) -> set[str]:
+        """The items among ``qids`` that are membership networks (NETWORK_CLASSES)."""
+        return {q for q, e in self.entities(qids).items() if set(_values(_best(e, "P31"))) & set(NETWORK_CLASSES)}
 
     def is_network(self, qid: str | None) -> bool:
         return bool(qid) and qid in self.networks([qid])
@@ -190,21 +270,14 @@ SELECT DISTINCT ?item WHERE {{
     def operators(self, qid: str) -> list[str]:
         """The single operator / owner / developer of a product or service item
         (P137, P127, P178), e.g. Netflix, Inc. for the streaming service Netflix."""
-        rows = self.sparql(f"""
-SELECT DISTINCT ?o WHERE {{ VALUES ?p {{ wdt:P137 wdt:P127 wdt:P178 }} wd:{qid} ?p ?o . }} LIMIT 10""")
-        owners = list(dict.fromkeys(_qid(r["o"]) for r in rows if r.get("o", "").startswith(ENTITY_PREFIX)))
+        e = self.entities([qid]).get(qid, {})
+        owners = list(dict.fromkeys(v for p in ("P137", "P127", "P178") for v in _values(_best(e, p))))
         return owners if len(owners) == 1 else []
 
     def qids_by_name(self, name: str, limit: int = 10) -> list[str]:
-        rows = self.sparql(f"""
-SELECT ?item WHERE {{
-  SERVICE wikibase:mwapi {{
-    bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "EntitySearch";
-                    mwapi:search {_lit(name)}; mwapi:language "en"; mwapi:limit "{limit}" .
-    ?item wikibase:apiOutputItem mwapi:item .
-  }}
-}}""")
-        return [_qid(r["item"]) for r in rows if r.get("item")]
+        data = self.api(action="wbsearchentities", search=name, language="en", uselang="en", type="item",
+                        limit=str(limit))
+        return [r["id"] for r in (data or {}).get("search", []) if r.get("id")]
 
     def qids_by_identifier(self, prop: str, values: list[str]) -> dict[str, str]:
         """Map identifier value -> QID for property ``prop`` (P1278, P5531, P2622)."""
@@ -221,67 +294,36 @@ SELECT ?item ?v WHERE {{ VALUES ?v {{ {" ".join(_lit(v) for v in chunk)} }} ?ite
     def details(self, qids: list[str]) -> dict[str, WDItem]:
         """Fetch labels, identifiers, websites and type information for items."""
         todo = [q for q in dict.fromkeys(qids) if q and q not in self._details]
-        for i in range(0, len(todo), BATCH):
-            chunk = todo[i:i + BATCH]
-            values = " ".join(f"wd:{q}" for q in chunk)
-            items = {q: WDItem(qid=q) for q in chunk}
-            rows = self.sparql(f"""
-SELECT ?item ?itemLabel ?lei ?cik ?ch ?ein ?site ?offname ?iso ?dissolved ?discontinued ?isOrg WHERE {{
-  VALUES ?item {{ {values} }}
-  OPTIONAL {{ ?item wdt:P1278 ?lei }}
-  OPTIONAL {{ ?item wdt:P5531 ?cik }}
-  OPTIONAL {{ ?item wdt:P2622 ?ch }}
-  OPTIONAL {{ ?item wdt:P1297 ?ein }}
-  OPTIONAL {{ ?item p:P856 ?ws . ?ws ps:P856 ?site ; wikibase:rank ?wr .
-             FILTER(?wr != wikibase:DeprecatedRank) FILTER NOT EXISTS {{ ?ws pq:P582 ?wend }} }}
-  OPTIONAL {{ ?item wdt:P1448 ?offname . FILTER(LANG(?offname) IN ("en", "mul", "")) }}
-  OPTIONAL {{ ?item wdt:P17 ?c . ?c wdt:P297 ?iso }}
-  OPTIONAL {{ ?item wdt:P576 ?dissolved }}
-  OPTIONAL {{ ?item wdt:P2669|wdt:P730 ?discontinued }}
-  BIND({ORG_TEST} AS ?isOrg)
-  {LABEL_SERVICE}
-}}""")
-            values: dict[str, dict[str, set]] = {q: {"lei": set(), "cik": set(), "ch": set(), "ein": set(),
-                                                      "iso": set()} for q in chunk}
-            for r in rows:
-                q = _qid(r["item"])
-                it = items.get(q)
-                if it is None:
-                    continue
-                label = r.get("itemLabel") or ""
-                if label and label != it.qid:
-                    it.label = label
-                if r.get("lei"):
-                    values[q]["lei"].add(r["lei"].strip().upper())
-                if r.get("cik"):
-                    values[q]["cik"].add(r["cik"].strip().zfill(10))
-                if r.get("ch"):
-                    values[q]["ch"].add(r["ch"].strip().upper().zfill(8))
-                if r.get("ein"):
-                    digits = re.sub(r"\D", "", r["ein"])
-                    if len(digits) == 9:
-                        values[q]["ein"].add(digits)
-                if r.get("iso"):
-                    values[q]["iso"].add(r["iso"])
-                if r.get("site") and r["site"] not in it.websites:
-                    it.websites.append(r["site"])
-                if r.get("offname") and r["offname"] not in it.official_names:
-                    it.official_names.append(r["offname"])
-                it.dissolved = it.dissolved or bool(r.get("dissolved"))
-                it.discontinued = it.discontinued or bool(r.get("discontinued"))
-                it.is_org = it.is_org or r.get("isOrg") == "true"
-            # An item carrying several values for an identifier usually conflates
-            # several legal entities (e.g. a group and its national subsidiaries);
-            # such identifiers cannot be trusted, so none is used.
-            for q, it in items.items():
-                v = values[q]
-                it.lei = next(iter(v["lei"])) if len(v["lei"]) == 1 else None
-                it.cik = next(iter(v["cik"])) if len(v["cik"]) == 1 else None
-                it.ch_number = next(iter(v["ch"])) if len(v["ch"]) == 1 else None
-                it.ein = next(iter(v["ein"])) if len(v["ein"]) == 1 else None
-                it.country = next(iter(v["iso"])) if len(v["iso"]) == 1 else None
-            self._details.update(items)
+        for q, e in self.entities(todo).items():
+            self._details[q] = self._item(q, e)
+        for q in todo:
+            self._details.setdefault(q, WDItem(qid=q))
         return {q: self._details[q] for q in qids if q in self._details}
+
+    def _item(self, qid: str, e: dict) -> WDItem:
+        # An item carrying several values for an identifier usually conflates several legal entities
+        # (e.g. a group and its national subsidiaries); such identifiers cannot be trusted, so none is used.
+        def one(prop: str, clean) -> str | None:
+            found = {v for v in (clean(x) for x in _values(_best(e, prop))) if v}
+            return next(iter(found)) if len(found) == 1 else None
+
+        def ein(value: str) -> str | None:
+            digits = re.sub(r"\D", "", value)
+            return digits if len(digits) == 9 else None
+
+        labels = e.get("labels") or {}
+        label = next((labels[lang]["value"] for lang in LANGUAGES if (labels.get(lang) or {}).get("value")), "")
+        names_ = [st for st in _best(e, "P1448")
+                  if ((st["mainsnak"].get("datavalue") or {}).get("value") or {}).get("language") in (*LANGUAGES, "")]
+        countries = {c for c in map(self._country_code, _values(_best(e, "P17"))) if c}
+        return WDItem(
+            qid=qid, label=label, official_names=_values(names_),
+            lei=one("P1278", lambda v: v.strip().upper()), cik=one("P5531", lambda v: v.strip().zfill(10)),
+            ch_number=one("P2622", lambda v: v.strip().upper().zfill(8)), ein=one("P1297", ein),
+            websites=_values(_statements(e, "P856", current=True)),
+            country=next(iter(countries)) if len(countries) == 1 else None,
+            is_org=(any(_best(e, p) for p in _ORG_PROPS) or bool(_ORG_CLASSES & set(_values(_best(e, "P31"))))),
+            dissolved=bool(_best(e, "P576")), discontinued=bool(_best(e, "P2669") or _best(e, "P730")))
 
     # -- relationships ----------------------------------------------------------
     def _related(self, qid: str, direction: str) -> list[tuple[str, str]]:
@@ -411,17 +453,12 @@ SELECT DISTINCT ?other ?how WHERE {{
     def us_tickers(self, qid: str) -> list[str]:
         """Current ticker symbols of an item on a US stock exchange (NYSE, Nasdaq, NYSE
         American): P414 statements that are not deprecated and have no end date."""
-        exchanges = " ".join(f"wd:{q}" for q in US_EXCHANGES)
-        rows = self.sparql(f"""
-SELECT DISTINCT ?t WHERE {{
-  VALUES ?ex {{ {exchanges} }}
-  wd:{qid} p:P414 ?s . ?s ps:P414 ?ex ; pq:P249 ?t ; wikibase:rank ?r .
-  FILTER(?r != wikibase:DeprecatedRank)
-  FILTER NOT EXISTS {{ ?s pq:P582 ?end }}
-}} LIMIT 20""")
+        e = self.entities([qid]).get(qid, {})
+        rows = [_value(q) for st in _statements(e, "P414", current=True)
+                if _value(st.get("mainsnak")) in US_EXCHANGES for q in (st.get("qualifiers") or {}).get("P249", [])]
         out: list[str] = []
         for r in rows:
-            t = (r.get("t") or "").strip().upper()
+            t = (r or "").strip().upper()
             if t and t not in out:
                 out.append(t)
         return out
@@ -430,11 +467,11 @@ SELECT DISTINCT ?t WHERE {{
         """English aliases of an item that look like legal names (they carry a
         legal form), e.g. "Dell Computer Corporation" for Dell Inc.  Used as
         additional (often former) names of the analysed entity."""
-        rows = self.sparql(f"""
-SELECT ?alias WHERE {{ wd:{qid} skos:altLabel ?alias . FILTER(LANG(?alias) IN ("en", "mul")) }} LIMIT 200""")
+        aliases = self.entities([qid]).get(qid, {}).get("aliases") or {}
+        rows = [a.get("value") for lang in LANGUAGES for a in aliases.get(lang, [])]
         out = []
         for r in rows:
-            a = (r.get("alias") or "").strip()
+            a = (r or "").strip()
             if a and names.has_legal_suffix(a) and a not in out:
                 out.append(a)
         return out

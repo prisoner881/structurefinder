@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-31
+
+### Changed
+- Wikidata is asked the way its operators recommend: names and known items at the Action API (`wbsearchentities`, `wbgetentities` with up to 50 items per request), and the query service only for relationships and for items by website or identifier. An item's aliases, tickers, network membership and operators come from the same answer as its details, so a company needs fewer questions.
+
 ## [0.28.4] - 2026-12-31
 
 ### Fixed
