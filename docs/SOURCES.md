@@ -115,6 +115,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Used for:**
   - providers owned by the entity: above 50% is tier A; a role without a percentage is tier B;
   - organisation owners of the entity if it is an enrolled provider (parents).
+- **Not used:** the same files list security and mortgage interests (lenders), managing control, directors, officers and trustees, also with percentages. None of these is ownership. A limited partnership interest is tier B at any percentage. A public body (hospital district, hospital authority, county) is never a subsidiary: it holds the licence of a home that a company runs, and the stake listed is in the home.
 - **Updates:** monthly (hospitals, nursing facilities) or quarterly (others).
 
 ## Running several processes at once

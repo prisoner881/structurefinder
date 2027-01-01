@@ -145,6 +145,7 @@ def _run(name: str | None, domain: str | None, config: Config, ctx: Context) -> 
                 n = history.fill(related)
                 if n:
                     log.info("operator of %d related domains known from earlier scans only", n)
+                claims += analyzer.listed_parent()
                 claims += analyzer.claims(claims)
             n = IdentifierAssigner(svc, config.max_identifier_lookups).assign(claims)
             if n:

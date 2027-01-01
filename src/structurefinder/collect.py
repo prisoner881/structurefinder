@@ -427,30 +427,20 @@ class Collector:
             return
         cms = self.svc.cms
         names_ = e.all_names()
-        seen = set()
-        for row in cms.owned_by(names_):
-            key = (row.provider_id or row.provider, row.dataset)
-            if key in seen or not row.provider:
+        for row in cms_mod.strongest(cms.owned_by(names_), lambda r: (r.provider_id or r.provider, r.dataset)):
+            if not row.provider or cms_mod.public_body(row.provider):
                 continue
-            seen.add(key)
-            controlling = row.percent is not None and row.percent > 50
             pct = f"{row.percent:g}%" if row.percent is not None else "no percentage stated"
             self.add(SUBSIDIARY, DIRECT if row.direct else INDIRECT, OrgRef(name=row.provider), Evidence(
-                source="cms", method="cms:all-owners", tier=TIER_A if controlling else TIER_B,
+                source="cms", method="cms:all-owners", tier=TIER_A if row.controlling else TIER_B,
                 statement=(f"CMS {row.dataset} enrolment data: {row.owner} holds a {row.role.lower()} "
                            f"({pct}) in {row.provider}."),
                 url=f"https://data.cms.gov/data-api/v1/dataset/{cms_mod.DATASETS[row.dataset]}/data",
                 details={"pecos_associate_id": row.provider_id, "percent_owned": row.percent}))
-        seen = set()
-        for row in cms.owners_of(names_):
-            key = row.owner_id or row.owner
-            if key in seen:
-                continue
-            seen.add(key)
-            controlling = row.percent is not None and row.percent > 50
+        for row in cms_mod.strongest(cms.owners_of(names_), lambda r: r.owner_id or r.owner):
             pct = f"{row.percent:g}%" if row.percent is not None else "no percentage stated"
             self.add(PARENT, DIRECT if row.direct else UNSPECIFIED, OrgRef(name=row.owner), Evidence(
-                source="cms", method="cms:all-owners", tier=TIER_A if controlling else TIER_B,
+                source="cms", method="cms:all-owners", tier=TIER_A if row.controlling else TIER_B,
                 statement=(f"CMS {row.dataset} enrolment data: {row.owner} holds a {row.role.lower()} "
                            f"({pct}) in {row.provider}."),
                 url=f"https://data.cms.gov/data-api/v1/dataset/{cms_mod.DATASETS[row.dataset]}/data",

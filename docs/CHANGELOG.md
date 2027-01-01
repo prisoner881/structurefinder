@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-31
+
+### Added
+- A parent is now also found in an SEC registrant's subsidiary list when the company is known by its brand name or under another legal form than in the filing ("Widget Company" and "Widget Corporation"). The same list must also contain another organisation that holds the company's domains, or the registrant must hold them itself; a matching name alone is never enough.
+
+### Fixed
+- Medicare enrolment data (CMS) also lists lenders, managers, directors and trustees of a provider, with percentages. A bank holding a mortgage or security interest was reported as the provider's parent, and its borrowers as its subsidiaries. Only ownership and partnership interests count now, and a limited partner's share is never control.
+- When the data has several rows for the same owner and provider, the strongest ownership row is used; before it was the first row, so a loan or a management role could hide a full ownership.
+- A public hospital district or county that holds the licence of a nursing home run by a company is no longer reported as that company's subsidiary.
+
 ## [0.30.0] - 2026-12-31
 
 ### Added

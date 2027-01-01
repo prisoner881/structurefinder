@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -37,6 +38,20 @@ class Attribution:
         if self.related.score is not None:
             d["domainfinder_score"] = self.related.score
         return d
+
+
+# research registers name national branches so: "Widget (United States)"
+_COUNTRY_NOTE = re.compile(r"\s*\((?:United States|United Kingdom|Canada|Germany|France|Ireland|Netherlands|Switzerland|"
+                           r"Japan|Australia|India|China|Italy|Spain|Sweden|Brazil|Mexico)\)\s*$", re.I)
+
+
+def _telling(core: str) -> bool:
+    """A name two strangers are unlikely to share: two words, or one long one."""
+    return names.is_distinctive(core) and (len(core.split()) >= 2 or len(core) >= 7)
+
+
+def listed_names(sl) -> set[str]:
+    return {names.canonical(x.name) for x in sl.entries}
 
 
 def _label(domain: str) -> str:
@@ -168,6 +183,63 @@ class RelatedAnalyzer:
                 to_check.setdefault((names.canonical(name), org.jurisdiction), (name, org.jurisdiction))
         out += self._gleif_upward(list(to_check.values()))
         return out
+
+    def listed_parent(self) -> list[Claim]:
+        """A parent from an SEC registrant's subsidiary list, for an entity whose own name
+        does not find it: it is known by a brand name or under another legal form ("Widget
+        Company" on the website, "Widget Corporation" in the filing).
+
+        A name alone is not enough, as strangers share names.  The same list must also hold a
+        second organisation that operates the entity's domains: one with another name, or the
+        registrant itself.  Both facts are tier B, from two source families."""
+        sec, e = self.svc.sec, self.entity.org
+        if self.network or not sec.enabled or not self.ctx.config.reverse_sec_search:
+            return []
+        own_cores = {c for c in (names.core(_COUNTRY_NOTE.sub("", n)) for n in self.entity_names) if _telling(c)}
+        holders: dict[str, tuple[str, list[str]]] = {}
+        for d, rd in sorted(self.related.domains.items()):
+            op = rd.operator(self.entity_names)
+            if op and names.has_legal_suffix(op[0]) and names.is_distinctive(names.core(op[0])):
+                holders.setdefault(names.canonical(op[0]), (op[0], []))[1].append(d)
+        others = {k: v for k, v in holders.items() if names.core(v[0]) not in own_cores}
+        if not own_cores or not others:
+            return []
+        own = [v[0] for k, v in holders.items() if k not in others] + [
+            n for n in self.entity_names if names.has_legal_suffix(n)]
+        searches = list(dict.fromkeys(own[:2] + sorted(own_cores)[:2]))
+        own_filings = set()
+        if e.cik:
+            recent = ((sec.submissions(e.cik) or {}).get("filings") or {}).get("recent", {})
+            own_filings = set(recent.get("accessionNumber") or [])
+        found = []
+        for cik in dict.fromkeys(c for q in searches for c in sec.filers_listing(q)):
+            sl = None if e.cik and int(cik) == int(e.cik) else sec.subsidiary_list(cik)
+            if not sl or sl.accession in own_filings or names.core(sl.filer_name) in own_cores:
+                continue
+            entry = next((x for x in sl.entries if names.core(x.name) in own_cores
+                          and jurisdictions.compatible(x.jurisdiction, e.jurisdiction)), None)
+            listed = listed_names(sl)
+            second = [(k, *v) for k, v in others.items()
+                      if k in listed or names.names_match(v[0], sl.filer_name, allow_missing_suffix=False)]
+            if entry and second:
+                found.append((sl.filing_date, cik, sl, entry, max(second, key=lambda x: len(x[2]))))
+        if not found:
+            return []
+        _, cik, sl, entry, (key, holder, doms) = max(found, key=lambda x: x[0])
+        org = sec.orgref(cik) or OrgRef(name=sl.filer_name, cik=sl.cik)
+        listed_as = (f"{holder}, which {sl.filer_name} lists as a subsidiary too" if key in listed_names(sl)
+                     else f"{holder}, the listed company itself")
+        return [
+            Claim(PARENT, UNSPECIFIED, org, Evidence(
+                source="sec", method="sec:exhibit21-reverse", tier=TIER_B,
+                statement=(f"{sl.filer_name} lists '{entry.name}' as a subsidiary in its {sl.form} {sl.exhibit_type} "
+                           f"filed {sl.filing_date}; matched on the name without its legal form."),
+                url=sl.url, as_of=sl.filing_date)),
+            Claim(PARENT, UNSPECIFIED, org, Evidence(
+                source="domain_ownership", method="related-domain:held-by-listed-group", tier=TIER_B,
+                statement=(f"{len(doms)} domain(s) supplied as the entity's are held by {listed_as}: "
+                           + ", ".join(doms[:5]) + (f" and {len(doms) - 5} more" if len(doms) > 5 else "") + "."),
+                details={"domains": doms}))]
 
     def _gleif_upward(self, org_names: list[tuple[str, str | None]]) -> list[Claim]:
         """For organisations named on group domains: does GLEIF show their parent

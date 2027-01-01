@@ -5,7 +5,9 @@ facility, home health agency, hospice, FQHC and rural health clinic, each
 organisation or person holding a 5%-or-greater direct or indirect ownership
 interest, with the percentage.  These are attested enrolment filings, so a
 stated stake above 50% is tier-A evidence of control; an ownership role
-without a percentage is tier B.
+without a percentage is tier B.  The same files list lenders (security and
+mortgage interests), managers, directors and trustees, also with percentages:
+those are not owners and are left out.
 
 API: https://data.cms.gov/data-api/v1/dataset/{uuid}/data (no key).  The
 "latest" dataset UUIDs below are stable across monthly/quarterly releases.
@@ -47,6 +49,42 @@ class OwnershipRow:
     @property
     def direct(self) -> bool:
         return "INDIRECT" not in self.role.upper()
+
+    @property
+    def ownership(self) -> bool:
+        """The role is a share in the provider, not a loan to it or a post in it."""
+        return bool(_OWNERSHIP.search(self.role))
+
+    @property
+    def controlling(self) -> bool:
+        """A stated stake above 50%.  Limited partners do not run a partnership, whatever their share."""
+        return self.percent is not None and self.percent > 50 and "LIMITED PARTNERSHIP" not in self.role.upper()
+
+
+# The public holder of a licence: "... Hospital District", "... County Hospital Authority", "County of ...".
+# Companies run nursing homes under such licences and are listed as owners of the home, not of the district.
+# A company may have the same words in its name, but then with a legal form at the end ("... County HMA LLC").
+_PUBLIC_BODY = re.compile(
+    r"\b(?:(?:hospital|health|health ?care|medical|healthcare service) (?:service )?(?:district|authority)(?: no\.? ?\d+| #? ?\d+)?"
+    r"|county|parish)$|^(?:county|city|town|village|state|parish|commonwealth) of\b", re.I)
+
+
+def public_body(name: str) -> bool:
+    return not names.has_legal_suffix(name) and bool(_PUBLIC_BODY.search(name.strip().rstrip(".,")))
+
+
+_OWNERSHIP = re.compile(r"\b(?:OWNERSHIP|PARTNERSHIP) INTEREST\b", re.I)
+
+
+def strongest(rows: list[OwnershipRow], key) -> list[OwnershipRow]:
+    """One ownership row per key: a controlling stake first, then the larger one, then a direct one."""
+    best: dict = {}
+    for row in rows:
+        k = key(row)
+        rank = (row.controlling, row.percent or 0, row.direct)
+        if row.ownership and (k not in best or rank > best[k][0]):
+            best[k] = (rank, row)
+    return [row for _, row in best.values()]
 
 
 def _percent(value: str | None) -> float | None:
