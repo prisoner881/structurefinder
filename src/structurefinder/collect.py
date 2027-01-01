@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 
+from . import domains as dom
 from . import jurisdictions, names
 from .models import (DIRECT, INDIRECT, PARENT, SUBSIDIARY, TIER_A, TIER_B, TIER_C, ULTIMATE, UNSPECIFIED,
                      BrandHint, BrandOrigin, Claim, Entity, Evidence, OrgRef)
@@ -13,6 +14,7 @@ from .services import Services
 from .sources import cms as cms_mod
 from .sources import fdic as fdic_mod
 from .sources import gleif as gleif_mod
+from .sources import ownerlist
 from .sources.website import SiteInfo, names_owner
 
 log = logging.getLogger(__name__)
@@ -22,6 +24,8 @@ FERC1_URL = "https://s3.us-west-2.amazonaws.com/pudl.catalyst.coop/stable/ferc1_
 WIKIDATA_URL = "https://www.wikidata.org/wiki/{qid}"
 WD_PROPS = {"P749": "parent organization (P749)", "P355": "has subsidiary (P355)",
             "P127": "owned by (P127) as sole or majority owner"}
+
+MAX_PARENTS_CHECKED = 3   # supposed parents whose own website is read
 
 
 def _is_self(entity: Entity, org: OrgRef) -> bool:
@@ -53,7 +57,7 @@ class Collector:
                  self.irs990_relations, self.sam_parents,
                  self.norway_relations, self.denmark_relations,
                  self.fcc_relations, self.brokercheck_parents, self.ferc_relations,
-                 self.owner_named_by_website]  # last: it checks the parents the others claim
+                 self.owner_named_by_website, self.listed_by_parent]  # last: they check the parents the others claim
         self.ctx.progress.stage(2, "Asking the sources about owners and subsidiaries", len(steps))
         for step in steps:
             self.ctx.progress.advance(0 if step is steps[0] else 1)
@@ -204,6 +208,53 @@ class Collector:
             self.add(PARENT, UNSPECIFIED, OrgRef(name=registrant), Evidence(
                 source="registrant", method="rdap:registrant-of-forwarded-domain", tier=TIER_B,
                 statement=f"{site.domain} is registered to {registrant}, whose website it forwards to."))
+
+    def listed_by_parent(self) -> None:
+        """A second, independent source for a parent only one source names: the supposed
+        parent's own website lists the company among its companies or brands."""
+        groups: list[tuple[OrgRef, set[str]]] = []
+        for c in self.claims:
+            if c.relation != PARENT or c.evidence.tier == TIER_C:
+                continue
+            for org, families in groups:
+                if c.org.id_pairs() & org.id_pairs() or names.any_names_match(c.org.all_names(), org.all_names()):
+                    families.add(c.evidence.source if c.evidence.tier != TIER_A else TIER_A)
+                    break
+            else:
+                groups.append((c.org, {c.evidence.source if c.evidence.tier != TIER_A else TIER_A}))
+        open_ = [org for org, families in groups if len(families) == 1 and TIER_A not in families
+                 and not _is_self(self.entity, org)]
+        # one source naming several different parents describes a joint venture or former owners
+        several = {f for f in {next(iter(fs)) for _o, fs in groups if len(fs) == 1}
+                   if f != "website" and sum(f in fs for _o, fs in groups) > 1}
+        open_ = [org for org in open_ if not any(org is o and fs & several for o, fs in groups)]
+        for org in open_[:MAX_PARENTS_CHECKED]:
+            for domain in self._parent_domains(org):
+                if domain in self.entity.domains:
+                    continue
+                if found := ownerlist.listed_by(self.ctx, domain, self.entity.domains, self.entity.org.all_names()):
+                    self.add(PARENT, UNSPECIFIED, OrgRef(**{**org.__dict__, "other_names": list(org.other_names),
+                                                            "websites": list(org.websites),
+                                                            "website_sources": dict(org.website_sources)}), Evidence(
+                        source="parent_website", method="website:parent-lists-company", tier=TIER_B,
+                        statement=f"The website of {org.name} ({domain}) presents {found[1]} as one of its own companies or brands.",
+                        url=found[0]))
+                    break
+
+    def _parent_domains(self, org: OrgRef) -> list[str]:
+        """The website of a supposed parent: as recorded with it, else of the one Wikidata
+        organisation of that name, else the .com domain of its name.  A wrong guess does no
+        harm: the website found there must present the company as its own."""
+        found = list(dict.fromkeys(d for d in (dom.website_domain(w) for w in org.websites) if d))
+        if not found:
+            wd = self.svc.wikidata
+            items = [i for i in wd.details(wd.qids_by_name(org.name)).values() if i.is_org and not i.dissolved
+                     and i.domains and names.any_names_match([org.name], i.orgref().all_names())]
+            if len(items) == 1:
+                found = items[0].domains
+        if not found:
+            found = [f"{label}.com" for label in sorted(names.label_forms(org.name), key=len, reverse=True) if len(label) >= 5]
+        return found[:2]
 
     def sec_reverse_parents(self) -> None:
         sec = self.svc.sec

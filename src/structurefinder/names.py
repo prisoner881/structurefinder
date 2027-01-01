@@ -268,6 +268,70 @@ def text_contains_name(normalized_text: str, name: str, *, require_suffix: bool 
     return bool(needle) and f" {needle} " in normalized_text
 
 
+_MARKS = re.compile(r"[\u00a9\u00ae\u2122\u2120]|\((?:c|r|tm)\)", re.I)
+_DBA_OF = re.compile(r"^(?P<trade>.+?),?\s+(?:is\s+)?(?:an?\s+)?(?:registered\s+)?(?:d\.?/?b\.?/?a\.?|trade\s?name|trading\s+name)"
+                     r"\s+(?:of|for)\s+(?P<legal>.+)$", re.I)
+_DBA = re.compile(r"^(?P<legal>.+?),?\s+(?:d\.?/?b\.?/?a\.?|doing\s+business\s+as|trading\s+as|t/a)\s+(?P<trade>.+)$", re.I)
+
+
+_OWNER_TAIL = re.compile(r"(?P<n>.+?)[\s,.;:|\u2013-]+an?\s+[^,]{2,60}?\s+company\.?$", re.I)
+
+
+def clean_stated(name: str) -> str:
+    """A name as a website or a registrant writes it, without copyright and trademark signs."""
+    text = re.sub(r"\s+", " ", _MARKS.sub(" ", name)).strip(" ,;:-|\u2013\u2014")
+    # "Acme, LLC. A Globex company": the rest says whose company it is
+    m = _OWNER_TAIL.match(text)
+    return m["n"] if m and has_legal_suffix(m["n"]) else text
+
+
+def legal_and_trade(name: str) -> tuple[str, str | None]:
+    """("Widget Holdings LLC", "Acme") for "Widget Holdings LLC dba Acme" and for "Acme is a
+    registered DBA of Widget Holdings LLC"; (name, None) for any other name."""
+    name = clean_stated(name)
+    m = _DBA_OF.match(name) or _DBA.match(name)
+    if not m:
+        return name, None
+    return clean_stated(m["legal"]), clean_stated(m["trade"])
+
+
+# legal forms as they are written in running text
+_FORM = (r"(?:Incorporated|Inc|Corporation|Corp|Company|Co|L\.\s?L\.\s?C|LLC|Limited|Ltd|L\.L\.P|LLP|L\.P|LP|PLC|plc|GmbH|AG|SE|"
+         r"S\.A\.S|SAS|S\.A|SA|B\.V|BV|N\.V|NV|Pty\.?\s(?:Ltd|Limited)|Pte\.?\s(?:Ltd|Limited)|Pvt\.?\s(?:Ltd|Limited)|s\.\s?r\.\s?o|"
+         r"a\.\s?s|AB|ApS|A/S|AS|Oy|S\.?r\.?l|S\.p\.A|P\.C|PC)")
+# words that make a short name the full one without naming a part of the company ("Acme Investment Advisors LLC" is an arm of Acme)
+_GENERIC = re.compile(r"(?:\W|\b(?:technolog(?:y|ies)|software|systems?|solutions?|group|holdings?|international|global|worldwide|networks?|"
+                      r"labs?|laboratories|manufacturing|industries|enterprises?|services?|usa?|of|and)\b)*", re.I)
+
+
+def legal_names_in(text: str, starts: list[str | None]) -> list[str]:
+    """Every place where one of ``starts`` (a name or a domain label) is followed in running
+    text by a legal form, with at most three generic words between them: "Acme, Inc.",
+    "Acme Technologies LLC".  The same name is returned once per mention."""
+    patterns = []
+    for start in starts:
+        words = re.findall(r"[\w&'\u2019]+", clean_stated(start or ""))
+        while len(words) > 1 and words[-1].lower().strip(".") in LEGAL_SUFFIXES | {"incorporated", "corporation", "company"}:
+            words.pop()
+        if len("".join(words)) >= 4:
+            one = len(words) == 1 and words[0].isascii()
+            # a label runs the words of the name together ("nextepsystems")
+            patterns.append(r"[\s\-]?".join(map(re.escape, words[0])) if one else r"[\s,.\-]*".join(map(re.escape, words)))
+    out, seen = [], set()
+    for p in dict.fromkeys(patterns):
+        rx = re.compile(r"(?<![\w.@/\-])(?P<b>(?i:" + p + r"))(?P<m>(?:,?\s+(?:[A-Z][\w&'\u2019\-]*|&|and|of)){0,3}?),?\s+"
+                        + _FORM + r"\b\.?(?![\w\u2019'&])")
+        for m in rx.finditer(text):
+            if m.start() in seen or not re.match(r"[A-Z0-9]", m["b"]) or not _GENERIC.fullmatch(m["m"]):
+                continue
+            # "Company" is also a menu entry ("Acme Academy  Company  Careers"): there the next word has a capital
+            if re.search(r"\b(?:Company|Co)$", m.group(0)) and not re.match(r"\s*(?:[,;:()\"\u201d]|[a-z]|$)", text[m.end():]):
+                continue
+            seen.add(m.start())
+            out.append(clean_stated(m.group(0)))
+    return out
+
+
 def display_name(*candidates: str | None) -> str:
     """Pick a human-friendly name: prefer Latin script (a Japanese legal name is shown
     only if no other spelling exists), and mixed case over ALL CAPS."""

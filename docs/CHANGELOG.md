@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.32.0] - 2027-01-01
+
+### Added
+- A private company no registry knows is now also identified by the full legal name in the text of its own pages (terms, privacy notice, "about us"), not only by its copyright line or schema.org data. The name must be the supplied name or the domain label followed by a legal form, be mentioned several times, and be the only one of its kind.
+- Trade names: "Widget Holdings LLC dba Acme" and "Acme is a registered DBA of Widget Holdings LLC" identify the company Widget Holdings LLC when the trade name is the supplied name or the domain label.
+- A parent that only one source names is confirmed when that parent's own website presents the company as one of its companies or brands (source family `parent_website`). When one source names several parents, as for a joint venture, none is confirmed this way.
+
+### Fixed
+- With a domain given, a company known only by the same name was accepted when two registries described it, so a company of another country could be reported. It now also needs a website named like the domain; otherwise the result is "ambiguous".
+- A product's Wikidata item that lists its maker's website (a search engine with its owner's domain) was reported as the company. The maker is used when it is the only one recorded and the domain is named after it.
+- Copyright and trademark signs, and a description of the owner ("Acme, LLC. A Globex company"), are no longer part of a company's name.
+
 ## [0.31.0] - 2026-12-31
 
 ### Added

@@ -303,9 +303,20 @@ class Resolver:
                 out.append(self._from_wd(item, how))
 
         exact = wd.details(wd.qids_by_website(domain))
-        for item in exact.values():
-            add(item)
         label = domain.split(".")[0].replace("-", "")
+        for item in exact.values():
+            # a product's item that lists its maker's website, which is named after the maker
+            # ("Acme Search" with acme.com): the maker, if it is the only one recorded
+            org = item.orgref()
+            if (item.is_org and not (org.lei or org.cik or org.ch_number)
+                    and not any(names.has_legal_suffix(n) or label in names.label_forms(n, holding=True)
+                                for n in org.all_names())):
+                makers = [o for o in wd.details(wd.operators(item.qid)).values() if o.is_org and not o.dissolved
+                          and any(label in names.label_forms(n, holding=True) for n in o.orgref().all_names())]
+                if makers:
+                    add(makers[0], anchor + "-operator")
+                    continue
+            add(item)
         for item in wd.details(wd.qids_by_name(label)).values():
             if domain in item.domains and (not out or any(
                     label in names.label_forms(n) for n in item.orgref().all_names())):
@@ -555,16 +566,25 @@ class Resolver:
         registry record of exactly that name is already among the candidates.  When no such
         legal name is stated, the supplied name itself will do (_plain_name)."""
         said: dict[str, tuple[str, set[str]]] = {}
+        trades: dict[str, str] = {}
         for n, anchor in ([(n, f"domain:website-legal-name:{how}") for n, how, _u in site.legal_names]
                           + [(n, "domain:registration-org") for n in seed_orgs]):
-            if names.has_legal_suffix(n) and self._begins_with(n, domain, name) and not RIGHTS_HOLDER.search(n):
+            n, trade = names.legal_and_trade(n)
+            # "Widget Holdings LLC dba Acme" on acme.com: the trade name has to fit, whole
+            fits = self._begins_with(trade, domain, name, whole=True) if trade else self._begins_with(n, domain, name)
+            if names.has_legal_suffix(n) and fits and not RIGHTS_HOLDER.search(n):
+                if trade:
+                    trades[names.canonical(n)] = trade
                 said.setdefault(names.canonical(n), (n, set()))[1].add(anchor)
+        if not said:
+            said = self._named_on_own_pages(site, domain, name)
         if not said:
             said = self._plain_name(site, domain, name, seed_orgs)
         if len(said) != 1:
             return None
         (key, (legal, anchors)), = said.items()
-        if anchors == {"domain:registration-org"} and not self._begins_with(legal, domain, name, whole=True):
+        if (anchors == {"domain:registration-org"} and key not in trades
+                and not self._begins_with(legal, domain, name, whole=True)):
             return None
         held = [c for c in cands if c.sources & ID_SOURCES and c.domain_anchors
                 and any(names.canonical(n) == key for n in c.org.all_names())]
@@ -576,8 +596,30 @@ class Resolver:
         if len(held) == 1:
             held[0].anchors |= anchors
             return held[0]
-        return Candidate(OrgRef(name=legal), {"website" if "its website" in where else "registrant"}, set(anchors),
+        return Candidate(OrgRef(name=legal, other_names=[trades[key]] if key in trades else []),
+                         {"website" if "its website" in where else "registrant"}, set(anchors),
                          {}, [domain])
+
+    @classmethod
+    def _named_on_own_pages(cls, site: SiteInfo, domain: str, name: str | None) -> dict[str, tuple[str, set[str]]]:
+        """The full legal name in the running text of the company's own pages (terms, privacy
+        notice, "about us"): the supplied name or the domain label, followed by a legal form.
+
+        A name that is the supplied name or the label, legal form apart, comes first ("Acme
+        LLC" before "Acme Payment Services, Inc."); it has to stand there at least twice, a
+        longer name three times, and no other name may qualify in the same way: one mention
+        can be a headline about another company."""
+        if site.redirected_offsite:
+            return {}
+        found: dict[str, list] = {}
+        for text in (t for _u, t in site.page_texts):
+            for legal in names.legal_names_in(text, [name, domain.split(".")[0]]):
+                if cls._begins_with(legal, domain, name) and not RIGHTS_HOLDER.search(legal):
+                    found.setdefault(names.canonical(legal), [legal, 0])[1] += 1
+        whole = {k: v for k, (v, n) in found.items() if n >= 2 and cls._begins_with(v, domain, name, whole=True)}
+        longer = {k: v for k, (v, n) in found.items() if n >= 3 and k not in whole}
+        said = whole or longer
+        return {k: (v, {"domain:website-legal-name:own-pages"}) for k, v in said.items()} if len(said) == 1 else {}
 
     @staticmethod
     def _plain_name(site: SiteInfo, domain: str, name: str | None,
@@ -840,7 +882,13 @@ class Resolver:
         exact = [c for c in corroborated if "name:exact" in c.anchors]
         pool = exact or corroborated
         if len(pool) == 1:
-            return pool, "resolved", "name:corroborated-by-identifiers"
+            # two registries describing the same company say that it exists, not that it is the
+            # one asked for: companies of other countries share short names.  With a domain given,
+            # the company's own website must be named like it (acme.net for acme.com)
+            if not domain or self._same_label(pool[0], domain):
+                return pool, "resolved", "name:corroborated-by-identifiers"
+            notes.append(f"'{pool[0].org.name}' has the name '{name}', but nothing ties it to {domain}.")
+            return pool, "ambiguous", None
         if len(pool) > 1:
             notes.append(f"Several organisations match the name '{name}'.")
             return pool, "ambiguous", None
@@ -862,6 +910,14 @@ class Resolver:
             return named[:10], "ambiguous", None
         notes.append(f"No organisation matching '{name}' was found.")
         return [], "unresolved", None
+
+    @classmethod
+    def _same_label(cls, c: Candidate, domain: str) -> bool:
+        """Is one of the company's own websites named like ``domain`` under another ending?"""
+        def label(d: str) -> str:
+            return (dom.registrable_domain(d) or d).split(".")[0].replace("-", "").lower()
+        own = {dom.website_domain(u) or "" for u in c.org.websites} | {d for d in c.domains if d != domain}
+        return bool(label(domain)) and label(domain) in {label(d) for d in own if d}
 
     # corporate words some groups append to their name in the domain (exeloncorp.com)
     DOMAIN_LABEL_TAILS = ("corp", "inc", "group", "holdings", "global", "usa", "hq")
