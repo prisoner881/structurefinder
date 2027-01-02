@@ -27,7 +27,7 @@ from .. import names
 from ..context import Context
 from ..models import OrgRef
 
-ENDPOINT = "https://query.wikidata.org/sparql"
+ENDPOINT = "https://query-next.wikidata.org/sparql"   # the query service, version 2
 API = "https://www.wikidata.org/w/api.php"
 ENTITY_PREFIX = "http://www.wikidata.org/entity/"
 BATCH = 50   # the Action API's most items per request

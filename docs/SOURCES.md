@@ -36,7 +36,7 @@ All sources are free. Only Companies House needs an API key, which is free. Requ
 - **Endpoints**, by the job each is meant for (<https://www.wikidata.org/wiki/Wikidata:Data_access>):
   - **names → items:** the Action API, `https://www.wikidata.org/w/api.php`, `wbsearchentities`;
   - **known items** (labels, aliases, identifiers, websites, tickers, networks, operators): the Action API's `wbgetentities`, up to 50 items per request. Each item is asked for once per run;
-  - **relationships, and items by website or identifier:** SPARQL at `https://query.wikidata.org/sparql`. The country codes are one small query, the same in every run.
+  - **relationships, and items by website or identifier:** SPARQL at `https://query-next.wikidata.org/sparql`. The country codes are one small query, the same in every run.
 - **Used for:**
   - domain → organisation (P856 official website);
   - brand/product domain candidates: websites of the entity's brands (P1716) and of items it owns where the statement indicates control (P1830 "owner of", P127 "owned by"), skipping discontinued products (P2669, P730);

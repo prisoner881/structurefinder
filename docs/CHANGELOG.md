@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.32.1] - 2027-01-02
+
+### Changed
+- Wikidata questions go to version 2 of its query service (`query-next.wikidata.org`), which replaces the overloaded first one. The answers are the same.
+
 ## [0.32.0] - 2027-01-01
 
 ### Added

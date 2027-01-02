@@ -27,6 +27,7 @@ HOST_INTERVALS = {
     "www.sec.gov": 0.15,
     "efts.sec.gov": 0.15,
     "api.gleif.org": 1.05,  # ~60 requests/minute
+    "query-next.wikidata.org": 1.0,
     "query.wikidata.org": 1.0,
     "www.wikidata.org": 1.0,
     "api.company-information.service.gov.uk": 0.55,  # 600 per 5 minutes
